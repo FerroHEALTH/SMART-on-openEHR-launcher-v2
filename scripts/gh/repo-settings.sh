@@ -10,7 +10,8 @@
 #     auto-merge on, the head branch deleted on merge;
 #   * the `main` ruleset: a pull request with 0 required approvals, the one
 #     required check `conclusion` from GitHub Actions, the merge queue
-#     (squash, all-green grouping), linear history, signed commits, and no
+#     (squash, all-green grouping), linear history, signed commits, the
+#     organisation-admin bypass (.claude/memory/admin-bypass-stays.md), and no
 #     force push or deletion;
 #   * the `release-branches` ruleset on `release/**`: the `main` rules
 #     without the merge queue;
@@ -161,7 +162,7 @@ apply() {
   "name": "main",
   "target": "branch",
   "enforcement": "active",
-  "bypass_actors": [],
+  "bypass_actors": [{ "actor_id": 1, "actor_type": "OrganizationAdmin", "bypass_mode": "always" }],
   "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
   "rules": [
     { "type": "deletion" },
