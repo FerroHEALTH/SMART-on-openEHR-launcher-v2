@@ -8,9 +8,9 @@ Vendored verbatim by `scripts/vendor/rfcs.sh` from the RFC Editor
 change the pin in docs/VERSIONS.md and re-run the script.
 
 - Fetched: 2026-12-10
-- Files: 15
+- Files: 17
 - Tree digest (sha256 over the sorted per-file `sha256  path` listing,
-  `PROVENANCE.md` excluded): `f4476aa1be0d7412aa5ab886866b4df4e89ba1e7712da912f6b84d57f5fad7e5`
+  `PROVENANCE.md` excluded): `b61d08fe30bce536419787da5330bcaebdf60c283cc14bd0efd3d0ee8001f56f`
 - Licence: each RFC is "Copyright (c) <year> IETF Trust and the persons
   identified as the document authors. All rights reserved." and "subject to
   BCP 78 and the IETF Trust's Legal Provisions Relating to IETF Documents
@@ -34,6 +34,7 @@ change the pin in docs/VERSIONS.md and re-run the script.
 | RFC 6750 | The OAuth 2.0 Authorization Framework: Bearer Token Usage | October 2012 | PROPOSED STANDARD | RFC8996, RFC9700 | `9dc385cf4ecdd85024e5a95e447ede9230e11700bf35251906b25b37557d604b` |
 | RFC 7009 | OAuth 2.0 Token Revocation | August 2013 | PROPOSED STANDARD | none | `b2f346d5a87ba9d7f09047901257a65f7ac0b26352095969c25821afab447829` |
 | RFC 7515 | JSON Web Signature (JWS) | May 2015 | PROPOSED STANDARD | none | `ecbf84674118e62526511c1237e1deaa86aada86d25b247623a2a7e04ae62e40` |
+| RFC 7516 | JSON Web Encryption (JWE) | May 2015 | PROPOSED STANDARD | none | `722cfcddc15f58e746891ba4b846853d3711153a774e4dd55ad6db100474a21f` |
 | RFC 7517 | JSON Web Key (JWK) | May 2015 | PROPOSED STANDARD | none | `681c19b92a85068716b7e89c5815aa821bd3f11c755ff1c641b40ae9851bb33c` |
 | RFC 7518 | JSON Web Algorithms (JWA) | May 2015 | PROPOSED STANDARD | RFC9864 | `9a9ae524b09ea700ad3f189bac115df95ba69af84b26ffdbe3cdfb8d2152b1fc` |
 | RFC 7519 | JSON Web Token (JWT) | May 2015 | PROPOSED STANDARD | RFC7797, RFC8725 | `fecd930e9ccf2276b95c0017c6c4ff5d09352e4bc3c7629946447894e0f97248` |
@@ -44,6 +45,7 @@ change the pin in docs/VERSIONS.md and re-run the script.
 | RFC 8414 | OAuth 2.0 Authorization Server Metadata | June 2018 | PROPOSED STANDARD | none | `16c816e4e0fdbffb7e910ff3017867bf39debe9cb7f52f5cbc508a052ed660e8` |
 | RFC 8725 | JSON Web Token Best Current Practices | February 2020 | BEST CURRENT PRACTICE | none | `737b7013a2495dcfd5481cf4c57c87e2455d537c4cec1140c9096a71fcef0812` |
 | RFC 9068 | JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens | October 2021 | PROPOSED STANDARD | none | `68d3ff3910c0f2340fd7b93b430e00053da845b6eebe095ebef0c8bfda5e14c5` |
+| RFC 9110 | HTTP Semantics | June 2022 | INTERNET STANDARD | none | `21c1cdce6ab0e5509b04d84a28000836c7a087cf786efe6f04877ebfff47232a` |
 | RFC 9700 | Best Current Practice for OAuth 2.0 Security | January 2025 | BEST CURRENT PRACTICE | none | `9919d061d40a97886ca866b51c69389b6c81c65cd4b979056c14fdbebfcf622a` |
 
 An "Updated by" entry names an RFC that changes the document without

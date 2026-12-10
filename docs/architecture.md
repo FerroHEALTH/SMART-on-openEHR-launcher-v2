@@ -190,7 +190,7 @@ carries the grounds.
 | HL7 SMART App Launch | 2.2.0 (STU 2.2, on FHIR R4 4.0.1) | The newest published edition on 2026-12-10. SMART on openEHR defers to it for the authorization code flow, PKCE, client authentication, backend services, introspection and the conformance document (`soe master08`, opening: it "aligns with FHIR's SMART App Launch Framework"). |
 | openEHR ITS-REST API | Release 1.1.0 (2026-07-19) | The first ITS-REST release that ships SMART on openEHR; its EHR, Query and Definition APIs are STABLE. SMART on openEHR pins no release, and its `master08` link to the REST APIs points at the moving `development` text, so Release 1.1.0 is the nearest fixed text (#8, owner decision 2026-12-10). A CDR that reports 1.0.2 or 1.0.3 is accepted for the proxied endpoints (section 3.12). |
 | openEHR AQL | QUERY Release 1.1.0 (2021-05-14, AQL STABLE) | The release the ITS-REST 1.1.0 Query API links through `QUERY/latest`. The proxy parses patient AQL with its grammar (section 3.10). |
-| IETF RFCs | 6749, 6750, 7009, 7515, 7517, 7518, 7519, 7523, 7636, 7638, 7662, 8414, 8725, 9068, 9700 | None is obsoleted. RFC 9700 updates 6749 and 6750, and RFC 8725 updates 7519, so each is read with its update. |
+| IETF RFCs | 6749, 6750, 7009, 7515, 7516, 7517, 7518, 7519, 7523, 7636, 7638, 7662, 8414, 8725, 9068, 9110, 9700 | None is obsoleted. RFC 9700 updates 6749 and 6750, and RFC 8725 updates 7519, so each is read with its update. |
 | OpenID Connect Core 1.0 | errata set 2 (2023-12-15) | The `openid` and `profile` scopes, the `id_token`, `prompt` and the UserInfo endpoint. |
 | OpenID Connect Discovery 1.0 | errata set 2 (2023-12-15) | The `openid-configuration` document and the rule that `issuer` equals the discovery prefix (`oidc discovery §4.3`). |
 | WCAG | 2.2 | Every page; the axe scan in the end-to-end tests. |
@@ -198,10 +198,6 @@ carries the grounds.
 Cited here and not vendored yet, each vendored by the change that first
 implements against it (`.claude/rules/vendored-inputs.md`):
 
-- RFC 7516 (JWE), for decision D1: <https://www.rfc-editor.org/rfc/rfc7516>,
-  with the launch code of #10.
-- RFC 9110 §4.1, the request-line length behind the `launch` size budget:
-  <https://www.rfc-editor.org/rfc/rfc9110>.
 - The openEHR Reference Model Release 1.1.0, for the EHR directory and
   `EHR_STATUS`:
   <https://specifications.openehr.org/releases/RM/Release-1.1.0/ehr.html>
@@ -497,8 +493,12 @@ launcher issues one format and always advertises `launch-base64-json`:
 - the authorize endpoint trusts only `__launch`. A visible `ehrId` or
   `episodeId` that differs from the sealed value, or an unknown member, is
   refused with `invalid_request` naming the member;
-- the value is at most 4096 octets. RFC 9110 §4.1 asks for request lines of
-  at least 8000 octets, and the app's authorize URL repeats the value.
+- the value is at most 4096 octets. RFC 9110 §4.1 recommends that senders
+  and recipients support URIs of at least 8000 octets, and the app's
+  authorize URL repeats the value. The value wraps the sealed options in
+  base64url a second time, so options whose code is near its 3072-octet
+  budget do not fit it; the launcher refuses to issue such a value, with the
+  same advice to use a JWKS URL.
 
 ```json
 { "ehrId": "c89b7177-a5be-41bd-9d4f-92815ff2b310",
@@ -1334,7 +1334,6 @@ Open points:
   `profile` from the token.
 - **E4** is confirmed on the box once FerroEHR#7453 is deployed (#34), with
   the form of `Location` on create.
-- **RFC 7516 and RFC 9110** are vendored with #10.
 - **No EHRbase run.** The EHRbase differences come from documentation and
   source; a CI job against an EHRbase container would test them.
 - **ITS-REST 1.2.0** is in progress; the SMART on openEHR vendor check
@@ -1386,7 +1385,7 @@ corrected D6, S4 and S7 and changed P1.
 | P5: `OPTIONS /` is forwarded for any valid token | our own design (capability data, no record data) | none |
 | P6: `user/` scopes are held to the patient's own EHR when the simulated user is a patient | `sal scopes-and-launch-context`; the policy is our own design | none |
 | P7: template and stored-query lists are filtered to what the scopes cover | `sal scopes-and-launch-context` (results omitted) | none |
-| D1: the launch options code, `launch`, the code, the refresh token and the session are sealed with JWE (`dir`, `A256GCM`) | RFC 7516; `rfc7518 §4.5`, `§5.3`; `rfc9700 §4.3` | RFC 7516 is vendored with #10 |
+| D1: the launch options code, `launch`, the code, the refresh token and the session are sealed with JWE (`dir`, `A256GCM`) | RFC 7516; `rfc7518 §4.5`, `§5.3`; `rfc9700 §4.3` | none |
 | D2: an in-memory store of spent ids for codes, assertion `jti`s and refresh families, lost on restart, one replica | `rfc6749 §4.1.2`; `sal client-confidential-asymmetric`; `rfc9700 §4.14.2`; the store is our own design | none |
 | D3: `prompt=none` uses a sealed session cookie from the simulated sign-in | `oidc core §3.1.2.1`, `§3.1.2.6` | none |
 | D4: lifetimes: code 60 s, access token and `id_token` 1 h, refresh 8 h online and 30 days offline, session 8 h, `launch` 1 h, options code 30 days | `sal app-launch` for the code and access token bounds; the rest our own design | none |
