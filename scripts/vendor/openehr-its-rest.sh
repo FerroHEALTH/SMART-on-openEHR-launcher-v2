@@ -8,9 +8,8 @@
 # the OpenAPI sources under specifications/, the bundled validation documents
 # under computable/OAS/, and the repository's LICENSE, README.adoc and
 # manifest.json, from openEHR/specifications-ITS-REST at the release commit
-# the "openEHR ITS-REST source" row of docs/VERSIONS.md pins (the same pin as
-# scripts/vendor/smart-on-openehr.sh, because SMART on openEHR is part of
-# that release).
+# the "openEHR ITS-REST source" row of docs/VERSIONS.md pins: the release
+# that SMART on openEHR first shipped in.
 #
 # Usage:
 #   scripts/vendor/openehr-its-rest.sh          fetch and stamp

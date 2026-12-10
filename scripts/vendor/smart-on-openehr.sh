@@ -6,8 +6,11 @@
 #
 # Vendors the SMART on openEHR specification into docs/specs/smart-on-openehr/:
 # the docs/smart_app_launch/ tree of openEHR/specifications-ITS-REST, with the
-# repository's LICENSE, at the commit the "openEHR ITS-REST source" row of
-# docs/VERSIONS.md pins. The specification declares its status in
+# repository's LICENSE, at the commit the "SMART on openEHR source" row of
+# docs/VERSIONS.md pins: the newest commit touching that tree on the default
+# branch. The script diffs the tree against the ITS-REST release tag the
+# "openEHR ITS-REST source" row pins and records the result, so a reader sees
+# whether the pages differ from the release. The specification declares its status in
 # manifest_vars.adoc; the script refuses a status other than the one the
 # "SMART on openEHR" row records, because a development specification is
 # pinned and tracked, never assumed stable.
@@ -37,14 +40,15 @@ cd "$root"
 dest="docs/specs/smart-on-openehr"
 path="docs/smart_app_launch"
 
-pin="$(corpus_pin_cell "openEHR ITS-REST source")"
+pin="$(corpus_pin_cell "SMART on openEHR source")"
 repo="$(corpus_pin_repo "$pin")"
-tag="$(corpus_pin_field tag "$pin")"
 commit="$(corpus_pin_commit "$pin")"
-last_change="$(corpus_pin_field change "$pin")"
+release_pin="$(corpus_pin_cell "openEHR ITS-REST source")"
+tag="$(corpus_pin_field tag "$release_pin")"
+release="$(corpus_pin_commit "$release_pin")"
 status="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "SMART on openEHR")")"
-grep -qE '^[0-9a-f]{40}$' <<< "$last_change" || die "the pin names no 'change' commit"
-[[ -n "$tag" ]] || die "the pin names no tag"
+[[ "$(corpus_pin_repo "$release_pin")" = "$repo" ]] || die "the two pins name different repositories"
+[[ -n "$tag" ]] || die "the release pin names no tag"
 
 manifest_status() {
   sed -n 's/^:spec_status: *//p' "$1" | head -n1 | tr -d '[:space:]'
@@ -55,7 +59,7 @@ case "${1:-}" in
     corpus_require shasum awk
     corpus_check_provenance "$dest"
     corpus_check_pin "$dest/PROVENANCE.md" Pin "commit $commit"
-    corpus_check_pin "$dest/PROVENANCE.md" "Last change" "commit $last_change"
+    corpus_check_pin "$dest/PROVENANCE.md" "Release" "commit $release"
     declared="$(manifest_status "$dest/$path/manifest_vars.adoc")"
     [[ "$declared" = "$status" ]] ||
       corpus_fail "$dest declares spec_status '$declared', $corpus_matrix records $status"
@@ -69,11 +73,11 @@ case "${1:-}" in
     corpus_require curl jq
     newest="$(corpus_newest_change "$repo" "$path")"
     [[ -n "$newest" ]] || die "cannot read the newest commit touching $path"
-    if [[ "$newest" = "$last_change" ]]; then
-      say "upstream unchanged: $path last changed at $last_change"
+    if [[ "$newest" = "$commit" ]]; then
+      say "upstream unchanged: $path last changed at $commit"
       exit 0
     fi
-    die "upstream moved: $path last changed at $newest, the pin records $last_change; re-pin and re-vendor"
+    die "upstream moved: $path last changed at $newest, the pin records $commit; re-pin and re-vendor"
     ;;
   "") ;;
   *) die "usage: scripts/vendor/smart-on-openehr.sh [--check | --upstream]" ;;
@@ -84,15 +88,26 @@ corpus_require curl tar shasum jq
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-say "$repo tag $tag at $commit"
-resolved="$(corpus_resolve_tag "$repo" "$tag")"
-[[ "$resolved" = "$commit" ]] || die "tag $tag of $repo now names $resolved, the pin $commit"
+say "$repo at $commit"
 newest="$(corpus_newest_change "$repo" "$path")"
-[[ "$newest" = "$last_change" ]] ||
-  die "the newest commit touching $path is $newest, the pin records $last_change; move the pin"
+[[ "$newest" = "$commit" ]] ||
+  die "the newest commit touching $path is $newest, the pin records $commit; move the pin"
 committed="$(corpus_commit_date "$repo" "$commit")"
 [[ -n "$committed" ]] || die "cannot read the date of $commit"
-tree_root="$(corpus_fetch "$repo" "$commit" "$tmp")"
+resolved="$(corpus_resolve_tag "$repo" "$tag")"
+[[ "$resolved" = "$release" ]] || die "tag $tag of $repo now names $resolved, the release pin $release"
+mkdir -p "$tmp/pin" "$tmp/release"
+tree_root="$(corpus_fetch "$repo" "$commit" "$tmp/pin")"
+release_root="$(corpus_fetch "$repo" "$release" "$tmp/release")"
+[[ -d "$release_root/$path" ]] || die "tag $tag has no $path"
+# What differs from the release, file by file, as `diff -rq` reports it.
+changed="$(diff -rq "$release_root/$path" "$tree_root/$path" | sed "s#$release_root/##g; s#$tree_root/##g" || true)"
+if [[ -z "$changed" ]]; then
+  release_diff="none: \`$path\` at the pin is byte-identical to tag \`$tag\`"
+else
+  release_diff="$(wc -l <<< "$changed" | tr -d '[:space:]') file(s) differ from tag \`$tag\` (\`diff -rq\`):
+$(awk '{ print "  - " $0 }' <<< "$changed")"
+fi
 [[ -f "$tree_root/LICENSE" ]] || die "the archive has no LICENSE"
 [[ -d "$tree_root/$path" ]] || die "the archive has no $path"
 
@@ -121,7 +136,7 @@ cat > "$dest/PROVENANCE.md" << PROV
 
 **Status: $status.** The specification declares \`:spec_status: $status\`
 in its \`manifest_vars.adoc\`; its amendment record's latest entry is
-$latest_issue, dated $latest_date, under ITS-REST Release 1.1.0. It is
+$latest_issue, dated $latest_date, under ITS-REST $tag. It is
 pinned to a commit and tracked, never assumed stable.
 
 Vendored verbatim by \`scripts/vendor/smart-on-openehr.sh\`. Never edit a
@@ -129,9 +144,11 @@ file here: change the pin in docs/VERSIONS.md and re-run the script.
 
 - Source: <https://github.com/$repo>, the tree \`$path\` (the
   "$title" document) with the repository's \`LICENSE\`
-- Pin: commit \`$commit\` (tag \`$tag\`, $committed)
-- Last change: commit \`$last_change\`, the newest commit touching \`$path\`
-  on the default branch when vendored; the tree is byte-identical at both
+- Pin: commit \`$commit\` ($committed), the newest commit touching
+  \`$path\` on the default branch when vendored
+- Release: commit \`$release\` (tag \`$tag\`), the ITS-REST release the
+  REST API tree (docs/specs/openehr-its-rest/) is pinned to
+- Difference from the release: $release_diff
 - Fetched: $fetched
 - Licence: Apache License 2.0, the repository's \`LICENSE\` file, vendored
   beside this file ("Apache License / Version 2.0, January 2004")
@@ -153,10 +170,9 @@ by reference, which is not vendored: it is layout, not specification text.
 
 1. \`scripts/vendor/smart-on-openehr.sh --upstream\` reports whether the
    default branch has a newer commit touching \`$path\`.
-2. Move the "openEHR ITS-REST source" row of docs/VERSIONS.md (tag, commit
-   and last change) and, when the status moved, the "SMART on openEHR" row.
-3. Run \`scripts/vendor/smart-on-openehr.sh\` and
-   \`scripts/vendor/openehr-its-rest.sh\`, read the diff against the
+2. Move the "SMART on openEHR source" row of docs/VERSIONS.md to that
+   commit and, when the status moved, the "SMART on openEHR" row.
+3. Run \`scripts/vendor/smart-on-openehr.sh\`, read the diff against the
    citations that use it, and run \`scripts/checks/versions.sh\`.
 PROV
 

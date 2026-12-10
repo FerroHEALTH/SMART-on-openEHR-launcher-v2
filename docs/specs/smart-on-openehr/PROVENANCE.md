@@ -5,7 +5,7 @@
 
 **Status: DEVELOPMENT.** The specification declares `:spec_status: DEVELOPMENT`
 in its `manifest_vars.adoc`; its amendment record's latest entry is
-1.1.0, dated 20 May 2025, under ITS-REST Release 1.1.0. It is
+1.1.0, dated 20 May 2025, under ITS-REST Release-1.1.0. It is
 pinned to a commit and tracked, never assumed stable.
 
 Vendored verbatim by `scripts/vendor/smart-on-openehr.sh`. Never edit a
@@ -13,9 +13,11 @@ file here: change the pin in docs/VERSIONS.md and re-run the script.
 
 - Source: <https://github.com/openEHR/specifications-ITS-REST>, the tree `docs/smart_app_launch` (the
   "SMART on openEHR (SMART)" document) with the repository's `LICENSE`
-- Pin: commit `24058992d5fa96e8dfbd855d9c133f328387fc09` (tag `Release-1.1.0`, 2026-07-19T13:17:14Z)
-- Last change: commit `5183c1f9274ed84096b29ea2b3977bc2e2b26247`, the newest commit touching `docs/smart_app_launch`
-  on the default branch when vendored; the tree is byte-identical at both
+- Pin: commit `5183c1f9274ed84096b29ea2b3977bc2e2b26247` (2026-07-19T13:12:41Z), the newest commit touching
+  `docs/smart_app_launch` on the default branch when vendored
+- Release: commit `24058992d5fa96e8dfbd855d9c133f328387fc09` (tag `Release-1.1.0`), the ITS-REST release the
+  REST API tree (docs/specs/openehr-its-rest/) is pinned to
+- Difference from the release: none: `docs/smart_app_launch` at the pin is byte-identical to tag `Release-1.1.0`
 - Fetched: 2026-12-10
 - Licence: Apache License 2.0, the repository's `LICENSE` file, vendored
   beside this file ("Apache License / Version 2.0, January 2004")
@@ -37,8 +39,7 @@ by reference, which is not vendored: it is layout, not specification text.
 
 1. `scripts/vendor/smart-on-openehr.sh --upstream` reports whether the
    default branch has a newer commit touching `docs/smart_app_launch`.
-2. Move the "openEHR ITS-REST source" row of docs/VERSIONS.md (tag, commit
-   and last change) and, when the status moved, the "SMART on openEHR" row.
-3. Run `scripts/vendor/smart-on-openehr.sh` and
-   `scripts/vendor/openehr-its-rest.sh`, read the diff against the
+2. Move the "SMART on openEHR source" row of docs/VERSIONS.md to that
+   commit and, when the status moved, the "SMART on openEHR" row.
+3. Run `scripts/vendor/smart-on-openehr.sh`, read the diff against the
    citations that use it, and run `scripts/checks/versions.sh`.

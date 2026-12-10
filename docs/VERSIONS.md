@@ -18,7 +18,7 @@ published edition then.
 
 | Item | Pin | Repeated in |
 |---|---|---|
-| SMART on openEHR | DEVELOPMENT (the `spec_status` of its `manifest_vars.adoc`; amendment record 1.1.0, 20 May 2025, part of ITS-REST Release 1.1.0; pinned by the ITS-REST commit below) | `docs/specs/smart-on-openehr/PROVENANCE.md` |
+| SMART on openEHR | DEVELOPMENT (the `spec_status` of its `manifest_vars.adoc`; amendment record 1.1.0, 20 May 2025, part of ITS-REST Release 1.1.0; pinned by the newest commit touching its tree, below) | `docs/specs/smart-on-openehr/PROVENANCE.md` |
 | HL7 SMART App Launch | 2.2.0 (STU 2.2, published 2024-04-30, on FHIR R4 4.0.1; the newest edition of the guide's `package-list.json`) | `docs/specs/smart-app-launch/PROVENANCE.md` |
 | openEHR ITS-REST API | Release 1.1.0 (2026-07-19, the release `specifications.openehr.org/releases/ITS-REST/latest` serves) | `docs/specs/openehr-its-rest/PROVENANCE.md` |
 | openEHR AQL | QUERY Release 1.1.0 (2021-05-14, AQL STABLE; the release `specifications.openehr.org/releases/QUERY/latest` serves) | `docs/specs/openehr-aql/PROVENANCE.md` |
@@ -36,7 +36,8 @@ vendored bytes again, and `scripts/checks/versions.sh` runs every `--check`.
 
 | Item | Pin | Repeated in |
 |---|---|---|
-| openEHR ITS-REST source | `openEHR/specifications-ITS-REST` tag `Release-1.1.0` commit `24058992d5fa96e8dfbd855d9c133f328387fc09` (2026-07-19) path `docs/smart_app_launch` last change `5183c1f9274ed84096b29ea2b3977bc2e2b26247` (the newest commit touching the path on `master` on 2026-12-10; `scripts/vendor/smart-on-openehr.sh --upstream` fails when a newer one lands) | `scripts/vendor/smart-on-openehr.sh`, `scripts/vendor/openehr-its-rest.sh`, `docs/specs/smart-on-openehr/PROVENANCE.md`, `docs/specs/openehr-its-rest/PROVENANCE.md` |
+| openEHR ITS-REST source | `openEHR/specifications-ITS-REST` tag `Release-1.1.0` commit `24058992d5fa96e8dfbd855d9c133f328387fc09` (2026-07-19, the first release carrying SMART on openEHR) | `scripts/vendor/openehr-its-rest.sh`, `scripts/vendor/smart-on-openehr.sh` (the release it diffs against), `docs/specs/openehr-its-rest/PROVENANCE.md`, `docs/specs/smart-on-openehr/PROVENANCE.md` |
+| SMART on openEHR source | `openEHR/specifications-ITS-REST` commit `5183c1f9274ed84096b29ea2b3977bc2e2b26247` path `docs/smart_app_launch` (the newest commit touching the path on `master` on 2026-12-10; `scripts/vendor/smart-on-openehr.sh --upstream` fails when a newer one lands) | `scripts/vendor/smart-on-openehr.sh`, `docs/specs/smart-on-openehr/PROVENANCE.md` |
 | openEHR QUERY source | `openEHR/specifications-QUERY` tag `Release-1.1.0` commit `b03c48000d17eeae1e4f8868bfba3dfb59df8b3f` (2021-05-14; CC BY-SA 3.0) | `scripts/vendor/openehr-aql.sh`, `docs/specs/openehr-aql/PROVENANCE.md` |
 | SMART App Launch package | 2.2.0 registry sha1 `2e5b7caacf87523082507f6af2efdf25c24ad3d8` (`hl7.fhir.uv.smart-app-launch` from packages.fhir.org, the registry's `latest`; CC-BY-4.0) | `scripts/vendor/smart-app-launch.sh`, `docs/specs/smart-app-launch/PROVENANCE.md` |
 | SMART App Launch source | `HL7/smart-app-launch` tag `2.2.0` commit `13449f93ba52d401d29ca9e72e8a4cbced8d6424` (the page sources the STU 2.2 publication renders) | `scripts/vendor/smart-app-launch.sh`, `docs/specs/smart-app-launch/PROVENANCE.md` |
