@@ -17,3 +17,8 @@ FerroSMART and FerroEHR (`~/RustroverProjects/`).
 
 **How to apply:** read eduLIMS for TanStack prior art and the family repos for
 process; both are read-only from here ([[sibling-projects]]).
+
+- **One design system (owner, 2026-12-10):** the UI uses shadcn/ui with
+  eduLIMS's `components.json` settings and the full component set installed
+  by the CLI, so every screen uses one design system. New UI composes these
+  components and never hand-rolls a primitive the set already has.

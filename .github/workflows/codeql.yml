@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # CodeQL code scanning with the security-extended suite. The `actions`
-# language checks the workflows; `javascript-typescript` joins the matrix
-# with the application scaffold, when there is source to scan.
+# language checks the workflows; `javascript-typescript` checks the
+# application, which CodeQL reads without a build.
 name: CodeQL
 
 on:
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions]
+        language: [actions, javascript-typescript]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: Apache-2.0
 
-# Automated dependency updates. The GitHub Actions the workflows pin are the
-# only ecosystem until the application lands; the npm packages (pnpm-lock.yaml)
-# and the base images under docker/ join with the scaffold.
+# Automated dependency updates for two ecosystems: the npm packages pnpm
+# resolves (pnpm-lock.yaml), and the GitHub Actions the workflows and the
+# composite actions pin. The base images under docker/ join with the image.
 #
 # Every entry waits out a cooldown between a release and the pull request
 # that proposes it, so a compromised or yanked release has time to be caught
@@ -11,14 +11,73 @@
 # Security updates are exempt: an advisory-driven bump arrives at once.
 #
 # The commit messages carry the scope, so every title is a Conventional
-# Commits header the pr-title guard accepts: `ci(deps): ...`.
+# Commits header the pr-title guard accepts: `build(deps): ...`,
+# `build(deps-dev): ...`, and `ci(deps): ...`.
 version: 2
 updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    labels:
+      - "dependencies"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # A package executes at install and ships in the server bundle, so it
+    # waits longer than an action does.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    open-pull-requests-limit: 10
+    # package.json pins exact versions (.npmrc save-exact), and a bump keeps
+    # them exact.
+    versioning-strategy: increase
+    groups:
+      # A group claims a package in file order, so the named families come
+      # before the catch-all. Majors stay in their family group: a TanStack
+      # major moves router, start and query together or not at all.
+      tanstack:
+        patterns: ["@tanstack/*"]
+      types:
+        patterns: ["@types/*"]
+      tooling:
+        patterns:
+          - "@biomejs/*"
+          - "vitest"
+          - "@vitest/*"
+          - "vite"
+          - "@vitejs/*"
+          - "nitro"
+          - "typescript"
+      # shadcn/ui and the libraries its components build on.
+      ui:
+        patterns:
+          - "shadcn"
+          - "@shadcn/*"
+          - "radix-ui"
+          - "@base-ui/react"
+          - "tailwindcss"
+          - "@tailwindcss/*"
+          - "tw-animate-css"
+          - "lucide-react"
+      playwright:
+        patterns:
+          - "@playwright/*"
+          - "@axe-core/*"
+      # One pull request for every other minor and patch bump. A major of
+      # anything else stays its own review.
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
   - package-ecosystem: "github-actions"
     # "/" covers .github/workflows only; a composite action under
     # .github/actions is scanned only when its directory is listed.
     directories:
       - "/"
+      - "/.github/actions/*"
     labels:
       - "dependencies"
     schedule:

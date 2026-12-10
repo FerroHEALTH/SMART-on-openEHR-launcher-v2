@@ -19,19 +19,25 @@ change. A pull request names its issue with `Closes #<n>`.
 
 ## Build and test
 
-The application scaffold is still to come; until then the gate is the
-repository tooling:
+You need Node.js at the version in `.node-version` and pnpm at the version
+`packageManager` in `package.json` names. Install, then run the gate:
+
+```
+pnpm install --frozen-lockfile
+pnpm check                 # typecheck, Biome, Vitest
+pnpm test:e2e:install      # once: the Playwright browser
+pnpm test:e2e              # the production build, Playwright with the axe scan
+```
+
+A change under `.github/` or to a shell script also passes the repository
+tooling:
 
 ```
 zizmor --min-severity=low .github/
 actionlint
 shellcheck --severity=style <the shell files you touched>
-bash scripts/gh/labels.sh --self-test
 bash scripts/release/changelog.sh --check
 ```
-
-Once the app lands, `pnpm check` (typecheck, Biome, Vitest) and
-`pnpm test:e2e` (Playwright with the axe scan) join it.
 
 ## The specifications are the authority
 
