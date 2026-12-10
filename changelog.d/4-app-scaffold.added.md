@@ -1,0 +1,1 @@
+- The launcher builds and serves a placeholder home page that says it is a developer sandbox with synthetic demo data only. `pnpm dev` runs it locally, and `pnpm build` then `pnpm start` serves the production build.

@@ -30,8 +30,11 @@ Three parts, one TanStack Start app, one OCI image:
   own CDR credential. The public instance proxies to the FerroEHR sandbox
   CDR.
 
-The application is not scaffolded yet. The milestones and issues are the
-build order; start from `/next-task`.
+The app is scaffolded (one placeholder page, no auth server or proxy yet):
+`pnpm dev` serves it on port 3000, `pnpm check` is the local gate (typecheck,
+lint, unit tests), and `pnpm test:e2e` builds it and runs the Playwright and
+axe journeys. The milestones and issues are the build order; start from
+`/next-task`.
 
 ## Standing decisions (owner, 2026-12-10)
 

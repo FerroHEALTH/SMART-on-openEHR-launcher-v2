@@ -67,3 +67,30 @@ path = "docs/specs/*/PROVENANCE.md"
 precedence = "override"
 SPDX-FileCopyrightText = "Cadasto B.V."
 SPDX-License-Identifier = "Apache-2.0"
+
+# shadcn/ui components and the hooks and helpers its CLI writes, generated
+# from the shadcn registry (MIT) and then owned in this repository. They carry
+# no header, so a `shadcn add --overwrite` update stays a clean diff.
+[[annotations]]
+path = ["src/components/ui/**", "src/hooks/**", "src/lib/highlighter.tsx", "src/lib/utils.ts"]
+precedence = "closest"
+SPDX-FileCopyrightText = ["shadcn", "Cadasto B.V."]
+SPDX-License-Identifier = "MIT"
+
+# Machine-written lockfile and tool configuration without comment syntax.
+[[annotations]]
+path = [
+  "pnpm-lock.yaml",
+  "package.json",
+  "components.json",
+  "tsconfig.json",
+  "biome.json",
+  ".node-version",
+  ".npmrc",
+  ".mcp.json",
+  ".claude/settings.json",
+  ".claude/skills/.gitignore",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Cadasto B.V."
+SPDX-License-Identifier = "Apache-2.0"

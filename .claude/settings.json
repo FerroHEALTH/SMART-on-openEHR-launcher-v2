@@ -95,12 +95,7 @@
       "Edit(./.env.test)"
     ]
   },
-  "enabledMcpjsonServers": [
-    "shadcn",
-    "playwright",
-    "tanstack",
-    "context7"
-  ],
+  "enabledMcpjsonServers": ["shadcn", "playwright", "tanstack", "context7"],
   "hooks": {
     "PreToolUse": [
       {

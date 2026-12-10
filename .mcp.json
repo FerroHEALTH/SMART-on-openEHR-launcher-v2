@@ -2,19 +2,11 @@
   "mcpServers": {
     "shadcn": {
       "command": "pnpm",
-      "args": [
-        "exec",
-        "shadcn",
-        "mcp"
-      ]
+      "args": ["exec", "shadcn", "mcp"]
     },
     "playwright": {
       "command": "pnpm",
-      "args": [
-        "dlx",
-        "@playwright/mcp@0.0.84",
-        "--isolated"
-      ]
+      "args": ["dlx", "@playwright/mcp@0.0.84", "--isolated"]
     },
     "tanstack": {
       "type": "http",
