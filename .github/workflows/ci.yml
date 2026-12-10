@@ -11,7 +11,7 @@
 #      runs, so it skips in the merge queue, and pr-guards.yml re-runs it when
 #      the title, description or an escape label changes.
 #   3. The self-tests of every helper under scripts/gh/, scripts/checks/ and
-#      scripts/release/.
+#      scripts/release/, and the vendored-specification check.
 # The application lanes (install, typecheck, lint, test, build, e2e, the
 # supply-chain checks and the image) join with the application scaffold.
 name: CI
@@ -256,6 +256,24 @@ jobs:
           bash scripts/checks/conflict-markers.sh
           bash scripts/release/changelog.sh --self-test
 
+  # The vendored specifications under docs/specs/ still hash to the pins of
+  # docs/VERSIONS.md and their PROVENANCE.md files, offline, and the guard
+  # still refuses a tampered copy (.claude/rules/vendored-inputs.md).
+  vendored-specs:
+    name: vendored-specs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          bash scripts/checks/versions.sh
+          bash scripts/checks/versions.sh --self-test
+
   conclusion:
     name: conclusion
     needs:
@@ -267,6 +285,7 @@ jobs:
       - changelog-guard
       - tracker-helpers
       - guard-self-tests
+      - vendored-specs
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -26,3 +26,44 @@ path = "src/routeTree.gen.ts"
 precedence = "override"
 SPDX-FileCopyrightText = "Cadasto B.V."
 SPDX-License-Identifier = "Apache-2.0"
+
+# Vendored specifications (docs/specs/, .claude/rules/vendored-inputs.md):
+# third-party material under its upstream terms, which each PROVENANCE.md
+# quotes. `override` keeps a stray SPDX line inside an upstream file from
+# changing the record.
+[[annotations]]
+path = ["docs/specs/smart-on-openehr/**", "docs/specs/openehr-its-rest/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "openEHR Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "docs/specs/openehr-aql/**"
+precedence = "override"
+SPDX-FileCopyrightText = "openEHR Foundation"
+SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+[[annotations]]
+path = "docs/specs/smart-app-launch/**"
+precedence = "override"
+SPDX-FileCopyrightText = "HL7 International / FHIR Infrastructure"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = "docs/specs/rfc/**"
+precedence = "override"
+SPDX-FileCopyrightText = "IETF Trust and the persons identified as the document authors"
+SPDX-License-Identifier = "LicenseRef-IETF-Trust-Legal-Provisions"
+
+[[annotations]]
+path = ["docs/specs/openid-connect-core/**", "docs/specs/openid-connect-discovery/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2023 The OpenID Foundation"
+SPDX-License-Identifier = "LicenseRef-OpenID-Foundation-Notice"
+
+# Each PROVENANCE.md is written by a script of this repository.
+[[annotations]]
+path = "docs/specs/*/PROVENANCE.md"
+precedence = "override"
+SPDX-FileCopyrightText = "Cadasto B.V."
+SPDX-License-Identifier = "Apache-2.0"

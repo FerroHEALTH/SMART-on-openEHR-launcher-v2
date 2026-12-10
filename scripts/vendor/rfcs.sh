@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+# shellcheck disable=SC2154 # the corpus_* variables are set by scripts/vendor/lib/corpus.sh
+# scripts/vendor/rfcs.sh
+#
+# Vendors the IETF RFCs into docs/specs/rfc/, one text file each, from the
+# RFC Editor. Every `RFC NNNN` row of docs/VERSIONS.md pins the sha256 of the
+# published text, which the script verifies. The RFC Editor's metadata for
+# each is read too, and an RFC it reports obsoleted refuses the run, because
+# a pin on an obsoleted document is a defect.
+#
+# Usage:
+#   scripts/vendor/rfcs.sh          fetch and stamp
+#   scripts/vendor/rfcs.sh --check  fetch nothing; hash every text against
+#                                   its row
+#
+# Requires: curl, shasum, jq.
+#
+# No specification governs this file: our own design.
+
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$root"
+
+# shellcheck source=scripts/vendor/lib/corpus.sh
+# shellcheck disable=SC1091 # shellcheck is not run with -x; the library is checked on its own
+. "$root/scripts/vendor/lib/corpus.sh"
+
+dest="docs/specs/rfc"
+editor="https://www.rfc-editor.org/rfc"
+
+case "${1:-}" in
+  --check)
+    corpus_require shasum awk
+    corpus_check_provenance "$dest"
+    count=0
+    named=""
+    while IFS= read -r item; do
+      number="${item#RFC }"
+      want="$(corpus_pin_sha256 "$(corpus_pin_cell "$item")")"
+      named="${named}rfc$number.txt"$'\n'
+      count=$((count + 1))
+      if [[ ! -f "$dest/rfc$number.txt" ]]; then
+        corpus_fail "$dest/rfc$number.txt is missing"
+        continue
+      fi
+      got="$(corpus_sha256 "$dest/rfc$number.txt")"
+      [[ "$got" = "$want" ]] || corpus_fail "$dest/rfc$number.txt hashes to $got, $corpus_matrix pins $want"
+      grep -F "| RFC $number |" "$dest/PROVENANCE.md" | grep -qF "\`$want\`" ||
+        corpus_fail "$dest/PROVENANCE.md does not record RFC $number at $want"
+    done < <(corpus_pin_items "RFC ")
+    [[ "$count" -gt 0 ]] || corpus_fail "$corpus_matrix has no RFC row"
+    for path in "$dest"/*; do
+      base="${path##*/}"
+      [[ "$base" = "PROVENANCE.md" ]] && continue
+      grep -qxF "$base" <<< "$named" || corpus_fail "$dest/$base is not pinned in $corpus_matrix"
+    done
+    corpus_check_tree "$dest" "$dest/PROVENANCE.md" "Tree digest"
+    corpus_check_done "$count RFCs at their checksums"
+    exit 0
+    ;;
+  "") ;;
+  *) die "usage: scripts/vendor/rfcs.sh [--check]" ;;
+esac
+
+corpus_require curl shasum jq
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+declare -a rows=()
+count=0
+while IFS= read -r item; do
+  number="${item#RFC }"
+  grep -qE '^[0-9]+$' <<< "$number" || die "the row '$item' names no RFC number"
+  want="$(corpus_pin_sha256 "$(corpus_pin_cell "$item")")"
+  say "RFC $number"
+  corpus_download "$editor/rfc$number.txt" "$tmp/rfc$number.txt" || die "download of RFC $number failed"
+  got="$(corpus_sha256 "$tmp/rfc$number.txt")"
+  [[ "$got" = "$want" ]] || die "RFC $number hashes to $got, the pin records $want"
+  corpus_download "$editor/rfc$number.json" "$tmp/rfc$number.json" || die "download of the RFC $number metadata failed"
+  title="$(jq -r '.title // empty' "$tmp/rfc$number.json")"
+  published="$(jq -r '.pub_date // empty' "$tmp/rfc$number.json")"
+  status="$(jq -r '.status // empty' "$tmp/rfc$number.json")"
+  obsoleted="$(jq -r '(.obsoleted_by // []) | join(", ")' "$tmp/rfc$number.json")"
+  updated="$(jq -r '(.updated_by // []) | join(", ")' "$tmp/rfc$number.json")"
+  [[ -n "$title" ]] && [[ -n "$published" ]] && [[ -n "$status" ]] || die "the RFC $number metadata is incomplete"
+  [[ -z "$obsoleted" ]] || die "RFC $number is obsoleted by $obsoleted; move the pin"
+  rows+=("| RFC $number | $title | $published | $status | ${updated:-none} | \`$got\` |")
+  count=$((count + 1))
+done < <(corpus_pin_items "RFC ")
+[[ "$count" -gt 0 ]] || die "$corpus_matrix has no RFC row"
+
+rm -rf "$dest"
+mkdir -p "$dest"
+cp "$tmp"/rfc*.txt "$dest/"
+fetched="$(corpus_fetched)"
+digest="$(corpus_tree_digest "$dest")"
+
+cat > "$dest/PROVENANCE.md" << PROV
+<!-- This file describes vendored third-party material; the bytes beside it
+     keep their upstream licence, not the licence of this repository. -->
+
+# Provenance: the IETF RFCs
+
+Vendored verbatim by \`scripts/vendor/rfcs.sh\` from the RFC Editor
+(<$editor/>), the text form of each, as published. Never edit a file here:
+change the pin in docs/VERSIONS.md and re-run the script.
+
+- Fetched: $fetched
+- Files: $count
+- Tree digest (sha256 over the sorted per-file \`sha256  path\` listing,
+  \`PROVENANCE.md\` excluded): \`$digest\`
+- Licence: each RFC is "Copyright (c) <year> IETF Trust and the persons
+  identified as the document authors. All rights reserved." and "subject to
+  BCP 78 and the IETF Trust's Legal Provisions Relating to IETF Documents
+  (https://trustee.ietf.org/license-info) in effect on the date of
+  publication of this document", as its Copyright Notice states. Section
+  3.c.i of the Trust Legal Provisions grants "to each person who wishes to
+  exercise such rights, to the greatest extent that it is permitted to do
+  so, a non-exclusive, royalty-free, worldwide right and license under all
+  copyrights and rights of authors: i. to copy, publish, display and
+  distribute IETF Contributions and IETF Documents in full and without
+  modification". The RFCs published from 2015-03-25 fall under TLP 5.0
+  (<https://trustee.ietf.org/documents/trust-legal-provisions/tlp-5/>); RFC
+  6749, RFC 6750 and RFC 7009, published before, under TLP 4.0, effective
+  2009-12-28 (<https://trustee.ietf.org/license-info/IETF-TLP-4.htm>), whose
+  section 3.c.i grants the same in the same words. Each file here is the
+  whole document, unmodified, with every legend and notice it carries.
+
+| Document | Title | Published | Status | Updated by | sha256 |
+|---|---|---|---|---|---|
+$(printf '%s\n' "${rows[@]}")
+
+An "Updated by" entry names an RFC that changes the document without
+replacing it. Only the documents of the table are vendored; an update a
+citation needs is added as its own row.
+
+## Refresh
+
+1. Add or change the \`RFC NNNN\` row of docs/VERSIONS.md with the sha256 of
+   <$editor/rfcNNNN.txt>.
+2. Run \`scripts/vendor/rfcs.sh\` and \`scripts/checks/versions.sh\`.
+PROV
+
+say "$count RFCs, tree digest $digest"
