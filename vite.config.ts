@@ -18,12 +18,14 @@ export default defineConfig({
   // Start before React (https://tanstack.com/start/latest/docs/framework/react/build-from-scratch),
   // Nitro between them for the Node server in .output/
   // (https://tanstack.com/start/latest/docs/framework/react/guide/hosting).
-  // The startup plugin loads the signing and sealing keys before the first request, so a bad key
+  // The startup plugins load the keys and LAUNCHER_ORIGIN before the first request, so a bad
   // configuration stops the server at once (https://nitro.build/docs/plugins).
   plugins: [
     tailwindcss(),
     tanstackStart(),
-    nitro({ plugins: ["./src/server/startup/check-keys.ts"] }),
+    nitro({
+      plugins: ["./src/server/startup/check-keys.ts", "./src/server/startup/check-origin.ts"],
+    }),
     viteReact(),
   ],
 });
