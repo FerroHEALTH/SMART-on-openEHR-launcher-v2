@@ -307,8 +307,34 @@ describe("launch, identity and refresh scopes", () => {
   });
 
   it("refuses a launch context type that is not a word", () => {
-    expect(malformedRule("launch/patient?role=x")).toBe("unknown-launch-context");
     expect(malformedRule("launch/")).toBe("unknown-launch-context");
+  });
+
+  it.each([
+    "launch/list?role=https://example.org/med-list-at-home",
+    "launch/patient?role=https://example.org/role/x",
+    "launch/relatedperson?role=urn:example:friend",
+  ])("%s is a launch context with a role, not offered (SMART App Launch 2.2, ?role=)", (value) => {
+    expect(token(value)).toEqual({
+      kind: "unsupported",
+      scope: value,
+      reason: "launch-context-role",
+    });
+  });
+
+  it.each([
+    "launch/list?role=",
+    "launch/list?role=friend",
+    "launch/list?role=https://example.org/a&role=https://example.org/b",
+    "launch/list?role=https://example.org/a?role=https://example.org/b",
+    "launch/list?kind=https://example.org/a",
+    "launch/list?",
+  ])("refuses the malformed role in %s (at most one role, a URI)", (value) => {
+    expect(malformedRule(value)).toBe("launch-role");
+  });
+
+  it("refuses a role on a type that is not lowercase", () => {
+    expect(malformedRule("launch/List?role=https://example.org/a")).toBe("unknown-launch-context");
   });
 
   it("refuses launch in another case", () => {

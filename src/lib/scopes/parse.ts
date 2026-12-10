@@ -3,12 +3,11 @@
 
 import { err, ok, type Result } from "../result";
 import { decodeScopeIdSegment, type IdEncodingProblem } from "./encoding";
+import { brand, malformed, parseLaunch } from "./parse-launch";
 import type {
   IdPattern,
-  MalformedRule,
   ParsedScope,
   Permission,
-  Scope,
   ScopeContext,
   ScopeError,
   ScopeFamily,
@@ -37,14 +36,6 @@ const V1_SUFFIXES: Readonly<Record<string, string>> = { read: "rs", write: "cud"
 const FHIR_SCOPE =
   /^(?:patient|user|system)\/(?:\*|[A-Z][A-Za-z]*)\.(?:(?=[cruds])c?r?u?d?s?|read|write|\*)(?:\?[^=&]+=[^&]*(?:&[^=&]+=[^&]*)*)?$/;
 const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
-
-function malformed(token: string, rule: MalformedRule, problem: string): ScopeError {
-  return { kind: "malformed", token, rule, description: `scope \`${token}\`: ${problem}` };
-}
-
-function brand(token: string): Scope {
-  return token as Scope;
-}
 
 function parsePermissions(token: string, text: string): Result<readonly Permission[], ScopeError> {
   if (text === "")
@@ -259,36 +250,6 @@ function parseResource(
     pattern: pattern.value,
     permissions: permissions.value,
   });
-}
-
-// NOTE: SMART App Launch 2.2, "Scopes for requesting context data": launch context types are
-// all lowercase; SMART on openEHR, "Context Selection" defines `launch/patient` and `launch/episode`.
-function parseLaunch(token: string, type: string): Result<ParsedScope, ScopeError> {
-  if (type === "patient" || type === "episode") {
-    return ok({
-      kind: "launch",
-      scope: brand(token),
-      value: type === "patient" ? "launch/patient" : "launch/episode",
-    });
-  }
-  if (/^[a-z]+$/.test(type)) {
-    return ok({
-      kind: "unsupported",
-      scope: brand(token),
-      reason: type === "encounter" ? "fhir-launch-context" : "unknown-launch-context",
-    });
-  }
-  if (/^[a-z]+$/i.test(type))
-    return err(
-      malformed(token, "case", "launch context types are lowercase, as in `launch/patient`"),
-    );
-  return err(
-    malformed(
-      token,
-      "unknown-launch-context",
-      "a launch context scope is `launch/` followed by a lowercase type",
-    ),
-  );
 }
 
 /**

@@ -66,7 +66,7 @@ function namespaceOf(scope: ParsedScope): string {
 }
 
 // NOTE: SMART on openEHR, "Resource Scopes": `system` acts "without a user context"; SMART App
-// Launch 2.2, "Backend Services", "Scopes"; the split per flow is our own reading.
+// Launch 2.2, "Backend Services", "Scopes": backend scopes "will be `system/` scopes".
 function checkFlow(requested: ScopeSet, circumstances: GrantCircumstances): ScopeError | undefined {
   for (const scope of requested) {
     const ns = namespaceOf(scope);
@@ -78,13 +78,17 @@ function checkFlow(requested: ScopeSet, circumstances: GrantCircumstances): Scop
         description: `scope \`${scope.scope}\`: system/ scopes belong to the client_credentials grant`,
       };
     }
-    const userBound = ["patient", "user", "launch", "openid", "offline_access"].includes(ns);
+    const userBound =
+      ["patient", "user", "launch"].includes(ns) ||
+      scope.kind === "identity" ||
+      scope.kind === "refresh" ||
+      scope.scope === "fhirUser";
     if (circumstances.flow === "client_credentials" && userBound) {
       return {
         kind: "wrong-flow",
         token: scope.scope,
         flow: circumstances.flow,
-        description: `scope \`${scope.scope}\`: the client_credentials grant takes system/ scopes only`,
+        description: `scope \`${scope.scope}\`: the client_credentials grant takes system/ scopes only, without launch, identity or refresh scopes`,
       };
     }
   }
@@ -197,8 +201,9 @@ export function narrowToRegistration(
 /**
  * Applies the launcher's scope rules to a parsed request and returns the grant.
  *
- * Refuses `system/` in the authorization code flow, user-bound scopes in the client credentials
- * grant, `launch` outside an EHR launch and `patient/` without `launch` or `launch/patient`. Leaves
+ * Refuses `system/` in the authorization code flow, every other scope but extensions in the client
+ * credentials grant, `launch` outside an EHR launch, and `patient/` without `launch` or
+ * `launch/patient` in the request or in the grant a registration leaves. Leaves
  * out the scopes the launcher does not offer, and with a registration, grants each scope a
  * registered scope covers and narrows the rest to what the registration allows (SMART on openEHR,
  * "Scopes": validate "against the Application registration metadata"; RFC 6749 §3.3).
@@ -235,7 +240,23 @@ export function grantScopes(
       }
     }
   }
-  return ok({ granted: toScopeSet(granted), withheld, narrowed });
+  const grantedSet = toScopeSet(granted);
+  const contextError = checkGrantedContext(grantedSet);
+  if (contextError !== undefined) return err(contextError);
+  return ok({ granted: grantedSet, withheld, narrowed });
+}
+
+// NOTE: SMART App Launch 2.2, "Apps that launch from the EHR", "Standalone apps": the server MAY
+// refuse `patient/` without a launch scope; refused (not dropped) on the grant too (S5, D7).
+function checkGrantedContext(granted: ScopeSet): ScopeError | undefined {
+  const patient = granted.find((s) => namespaceOf(s) === "patient");
+  if (patient === undefined) return undefined;
+  if (granted.some((s) => s.scope === "launch" || s.scope === "launch/patient")) return undefined;
+  return {
+    kind: "patient-without-launch",
+    token: patient.scope,
+    description: `scope \`${patient.scope}\`: patient/ scopes need launch or launch/patient, and the client registration grants neither`,
+  };
 }
 
 /**

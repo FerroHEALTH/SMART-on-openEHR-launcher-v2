@@ -78,6 +78,7 @@ export interface RefreshScope {
  * - `fhir-resource`: a FHIR resource scope; the launcher serves no FHIR API.
  * - `fhir-launch-context`: `launch/encounter`, a FHIR Encounter context.
  * - `unknown-launch-context`: a lowercase `launch/<type>` no specification the launcher follows defines.
+ * - `launch-context-role`: a `launch/<type>?role=<uri>` context with a role, which the launcher does not offer.
  * - `fhir-user`: `fhirUser`, which needs a FHIR resource for the user.
  * - `extension`: a `__` or URI extension scope (SMART App Launch 2.2, "Extensibility").
  * - `unknown`: any other token RFC 6749 §3.3 admits.
@@ -86,6 +87,7 @@ export type UnsupportedReason =
   | "fhir-resource"
   | "fhir-launch-context"
   | "unknown-launch-context"
+  | "launch-context-role"
   | "fhir-user"
   | "extension"
   | "unknown";
@@ -141,7 +143,8 @@ export type MalformedRule =
   | "non-canonical-encoding"
   | "not-utf8"
   | "reserved-query-name"
-  | "unknown-launch-context";
+  | "unknown-launch-context"
+  | "launch-role";
 
 /** The flows whose scope rules differ (SMART App Launch 2.2, "App Launch" and "Backend Services"). */
 export type ScopeFlow = "authorization_code" | "client_credentials";

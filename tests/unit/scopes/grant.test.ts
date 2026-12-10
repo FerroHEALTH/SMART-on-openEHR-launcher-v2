@@ -81,10 +81,17 @@ describe("context rules (whole request)", () => {
   it.each([
     "user/composition-*.r",
     "patient/composition-*.r",
+    "patient/Observation.rs",
     "launch",
     "launch/patient",
+    "launch/episode",
+    "launch/encounter",
+    "launch/list?role=https://example.org/a",
     "openid",
+    "profile",
+    "fhirUser",
     "offline_access",
+    "online_access",
   ])(
     "refuses %s in a client credentials request (SMART App Launch 2.2, Backend Services)",
     (value) => {
@@ -133,9 +140,9 @@ describe("scopes left out of the grant (S4)", () => {
     ]);
   });
 
-  it("leaves out online_access in the client credentials grant", () => {
-    expect(grant("system/aql-*.s online_access", backend).withheld).toEqual([
-      { scope: "online_access", reason: "online-access-needs-ehr-launch" },
+  it("leaves out an extension scope in the client credentials grant", () => {
+    expect(grant("system/aql-*.s __x", backend).withheld).toEqual([
+      { scope: "__x", reason: "extension" },
     ]);
   });
 
@@ -200,6 +207,35 @@ describe("granting against a registration (SMART on openEHR, Scopes)", () => {
     expect(grant("openid profile", withRegistration).withheld).toEqual([
       { scope: "profile", reason: "not-registered" },
     ]);
+  });
+
+  it("refuses patient/ scopes when the registration withholds launch/patient (S5, D7 on the grant)", () => {
+    const noLaunch = scopeSet("openid patient/composition-*.r");
+    const result = grantScopes(scopeSet("launch/patient patient/composition-*.r"), {
+      ...standalone,
+      registered: noLaunch,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: "patient-without-launch", token: "patient/composition-*.r" },
+    });
+    expect(!result.ok && scopeErrorCode(result.error)).toBe("invalid_scope");
+    expect(!result.ok && result.error.description).toContain("registration");
+  });
+
+  it("accepts a grant that keeps launch when launch/patient is withheld", () => {
+    const registeredLaunch = scopeSet("launch patient/composition-*.r");
+    expect(
+      grant("launch launch/patient patient/composition-*.r", {
+        ...ehr,
+        registered: registeredLaunch,
+      }).scope,
+    ).toBe("launch patient/composition-*.r");
+  });
+
+  it("accepts a grant whose patient/ scopes are all withheld", () => {
+    const result = grant("launch/patient patient/aql-*.rs openid", withRegistration);
+    expect(result.scope).toBe("launch/patient openid");
   });
 
   it("removes a duplicate that narrowing produces", () => {
