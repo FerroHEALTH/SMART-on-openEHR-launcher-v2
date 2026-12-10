@@ -1,0 +1,130 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The issue and pull-request label taxonomy of the launcher: the single source.
+# scripts/gh/labels.sh syncs the repository to this file.
+#
+# The type of an issue (Bug, Feature, Task) is the organisation's native issue
+# type, and its priority (Urgent, High, Medium, Low) and effort (High, Medium,
+# Low) are the organisation's Priority and Effort issue fields, set with
+# scripts/gh/fields.sh. None of the three is a label.
+#
+# The format is deliberately flat so the sync reads it with awk: each label is
+# a `- name:` line followed by `color:` (six hex digits, quoted) and
+# `description:` (at most 100 characters, the GitHub limit). `renamed:` lists
+# `old: new` pairs the sync renames in place, so every issue keeps the label.
+# `retired:` lists names the sync deletes when the repository still carries
+# them.
+
+labels:
+  # Work kind: a Task carries exactly one, and it picks the branch prefix and
+  # the conventional-commit type. A Bug and a Feature carry none, because the
+  # issue type already says fix or feat.
+  - name: documentation
+    color: "0075ca"
+    description: "Docs-only work. Maps to a docs/ branch and a docs: commit."
+  - name: chore
+    color: "fef2c0"
+    description: "Maintenance with no product change. chore/ and chore:."
+  - name: refactor
+    color: "cfd3d7"
+    description: "Behaviour-preserving code change. refactor/ and refactor:."
+  - name: perf
+    color: "fbca04"
+    description: "Performance work. perf/ and perf:."
+  - name: test
+    color: "c2e0c6"
+    description: "Test-only work. test/ and test:."
+  - name: ci
+    color: "ededed"
+    description: "CI, build, and tooling. ci/ and ci:."
+
+  # Area: the part of the launcher the change touches. An issue may carry several.
+  - name: launcher-ui
+    color: "1d76db"
+    description: "The launcher pages: launch form, EHR, practitioner and episode pickers, the simulated EHR."
+  - name: auth-server
+    color: "5319e7"
+    description: "The mock authorization server: authorize, token, introspection, discovery and keys."
+  - name: scopes
+    color: "0e8a16"
+    description: "SMART on openEHR scopes and launch context, and their enforcement."
+  - name: proxy
+    color: "006b75"
+    description: "The proxy to the openEHR CDR: ITS-REST and AQL forwarding and scope checks."
+  - name: sample-app
+    color: "1f883d"
+    description: "The bundled sample SMART on openEHR app."
+  - name: deploy
+    color: "bfdadc"
+    description: "The OCI image, the compose files and the public instance at launch.ferrohealth.eu."
+  - name: ui
+    color: "e6c3a5"
+    description: "Shared interface components, layout, and styling."
+  - name: accessibility
+    color: "f143ab"
+    description: "A barrier for people with disabilities (WCAG 2.2 AA)."
+  - name: i18n
+    color: "bfd4f2"
+    description: "Translations and locale handling."
+  - name: security
+    color: "ee0701"
+    description: "Security fix or hardening."
+  - name: dependencies
+    color: "0366d6"
+    description: "Dependency updates (used by Dependabot)."
+
+  # The specification a change is read against.
+  - name: spec:SMART-on-openEHR
+    color: "fef2c0"
+    description: "The openEHR SMART on openEHR specification."
+  - name: spec:SMART
+    color: "fbca04"
+    description: "HL7 SMART App Launch 2.2."
+  - name: spec:ITS-REST
+    color: "c5def5"
+    description: "The openEHR ITS-REST API and AQL, as the proxy forwards them."
+  - name: spec:OAuth
+    color: "d93f0b"
+    description: "The OAuth 2.x and JWT RFCs and OpenID Connect."
+  - name: research
+    color: "d4c5f9"
+    description: "An investigation whose deliverable is cited evidence and a recommendation."
+  - name: upstream-report
+    color: "b60205"
+    description: "A defect, contradiction or silence in a published specification, reported here."
+
+  # Pull-request escape hatches. Each one switches off one CI guard.
+  - name: no-changelog
+    color: "bfdadc"
+    description: "PR escape hatch: the change has no user-visible effect."
+  - name: no-issue
+    color: "bfdadc"
+    description: "PR escape hatch: no issue tracks the change."
+
+  # Workflow and triage.
+  - name: on-hold
+    color: "e4e669"
+    description: "Parked: waits on an input nobody in the repository can provide."
+  - name: blocked-upstream
+    color: "6f42c1"
+    description: "Waiting on an upstream release (a specification, FerroEHR, a tool)."
+  - name: duplicate
+    color: "cfd3d7"
+    description: "This issue or pull request already exists."
+  - name: good first issue
+    color: "7057ff"
+    description: "Good for newcomers."
+  - name: help wanted
+    color: "008672"
+    description: "Extra attention is needed."
+
+renamed:
+
+# GitHub's default labels that repeat the native issue type or say nothing.
+retired:
+  - bug
+  - enhancement
+  - invalid
+  - question
+  - wontfix

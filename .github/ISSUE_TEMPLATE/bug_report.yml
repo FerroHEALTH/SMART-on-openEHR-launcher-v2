@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+name: Bug report
+description: Report a defect in the launcher, the mock authorization server or the CDR proxy.
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. A maintainer sets the priority during
+        triage. Do not use this form for a security vulnerability; see
+        [SECURITY.md](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/SECURITY.md).
+        Never paste a real token, client secret, password or patient data:
+        the sandbox holds demo data only.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What goes wrong, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The launch options (or the launch URL), the client type, the scopes, and each request your app sent.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What the specification says should happen (SMART on openEHR, SMART App Launch 2.2, ITS-REST), with the section if you have it.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead, with the HTTP status and the error body.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or instance
+      placeholder: launch.ferrohealth.eu, a release such as 0.1.0, or a commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: CDR and app
+      description: The openEHR CDR behind the proxy (if you run your own), and the app or client library you launched.
+    validations:
+      required: false

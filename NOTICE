@@ -1,0 +1,7 @@
+SMART on openEHR launcher
+Copyright 2026 Cadasto B.V.
+
+Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+The vendored specifications under docs/specs/ keep their upstream terms, as
+each tree's PROVENANCE.md records.
