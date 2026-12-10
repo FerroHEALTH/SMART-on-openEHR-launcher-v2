@@ -24,7 +24,7 @@ Three parts, one TanStack Start app, one OCI image:
   the key set, for public, confidential-symmetric and confidential-asymmetric
   clients with PKCE, the `ehrId` and `episodeId` launch context, and errors
   the developer chooses to simulate. It keeps no database: the launch options
-  travel signed in the launch parameter and the codes.
+  travel sealed in the launch parameter and the codes.
 - **The proxy:** checks the app's token and its scopes, then forwards the
   openEHR ITS-REST and AQL calls to the configured CDR with the launcher's
   own CDR credential. The public instance proxies to the FerroEHR sandbox
@@ -33,8 +33,9 @@ Three parts, one TanStack Start app, one OCI image:
 The app is scaffolded (one placeholder page, no auth server or proxy yet):
 `pnpm dev` serves it on port 3000, `pnpm check` is the local gate (typecheck,
 lint, unit tests), and `pnpm test:e2e` builds it and runs the Playwright and
-axe journeys. The milestones and issues are the build order; start from
-`/next-task`.
+axe journeys. The design of record, with the decision register, is
+`docs/architecture.md`. The milestones and issues are the build order; start
+from `/next-task`.
 
 ## Standing decisions (owner, 2026-12-10)
 

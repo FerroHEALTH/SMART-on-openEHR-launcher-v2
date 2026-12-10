@@ -23,7 +23,7 @@ openEHR counterpart of smart-on-fhir/smart-launcher-v2: a launcher UI, a
 stateless mock authorization server for SMART on openEHR and SMART App
 Launch 2.2, and a proxy that checks an app's token and scopes and forwards
 openEHR ITS-REST and AQL calls to a configured CDR. Read `README.md`,
-`CLAUDE.md`, `docs/architecture.md` (planned),
+`CLAUDE.md`, `docs/architecture.md`,
 `.claude/rules/spec-adherence.md` and `vendored-inputs.md` before you
 answer.
 

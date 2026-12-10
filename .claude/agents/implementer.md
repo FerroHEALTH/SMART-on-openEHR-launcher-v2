@@ -46,18 +46,19 @@ Non-negotiables (review rejects a violation):
   scope-to-endpoint mapping, `ehrId` as a claim or a token-response field,
   `aud` across several services, how a `patient/` AQL query is confined to
   the EHR in context), and the prompt does not state the decision recorded
-  in `docs/architecture.md` (planned), return the question. Never pick a
-  value and call it the specification.
+  in `docs/architecture.md`, return the question. Never pick a value and
+  call it the specification.
 - **Strict by default.** The authorization server and the proxy accept
   exactly what the specification admits and refuse the rest, with the
   specified status and `error` code and an `error_description` that names
   the parameter and the problem. Every refusal gets an asserted negative
   test. A simulated error happens only when the launch options ask for it.
-- **Stateless means signed** (`reliability.md`): the launch parameter, the
-  authorization code and the tokens are signed by the server, carry an
-  expiry and are verified on the way in. An altered or expired artefact is
-  refused, never repaired. Times come from one injectable clock in whole
-  seconds (RFC 7519 §2).
+- **Stateless means signed or sealed** (`reliability.md`): what only the
+  launcher reads (the launch options, the authorization code, the refresh
+  token, the session) is sealed with JWE, the access token and `id_token`
+  are signed, every artefact carries an expiry and is verified on the way
+  in. An altered or expired artefact is refused, never repaired. Times come
+  from one injectable clock in whole seconds (RFC 7519 §2).
 - **The proxy is not an open proxy:** it forwards only to the configured CDR
   base URL, only the ITS-REST and AQL paths the token's scopes allow, and
   for a `patient/` scope only within the EHR in context. It swaps the app's
