@@ -27,7 +27,7 @@ Everything else has a durable home:
 | Content | Home |
 |---|---|
 | Decisions, trade-offs, history | the PR description or the issue |
-| Architecture | the architecture document under `docs/` (planned) |
+| Architecture | `docs/architecture.md` |
 | API contract of an exported item | its TSDoc comment |
 | What changed and why it is correct | the PR, never the code |
 

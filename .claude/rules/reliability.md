@@ -51,11 +51,14 @@ with its check.
   access token at the proxy, server function input, search params,
   environment variables and every CDR answer. Inside the boundary, trust the
   types. (Tier 1 and 2.)
-- **Stateless means signed.** The launcher has no database, so everything
-  it must read back (the launch parameter, the authorization code, the
-  access and refresh tokens) is signed by the server and checked on the way
-  in, with an expiry. An altered or expired artefact is refused, never
-  repaired. (Tier 3.)
+- **Stateless means signed or sealed.** The launcher has no database, so
+  everything it must read back carries its own state with an expiry and is
+  checked on the way in. What only the launcher reads (the launch options
+  code, the `launch` value's sealed member, the authorization code, the
+  refresh token, the session cookie) is sealed with JWE, which keeps a
+  sandbox client secret unreadable in a URL; what the app reads (the access
+  token, the `id_token`) is signed with JWS (`docs/architecture.md`, D1). An
+  altered or expired artefact is refused, never repaired. (Tier 3.)
 - **Times are the server's.** `iat`, `exp` and every expiry check use the
   server clock in whole seconds (NumericDate, RFC 7519 §2), through one
   injectable clock so tests can pin the boundaries. (Tier 3.)
@@ -82,6 +85,11 @@ with its check.
   nothing outside the sandbox, so a leaked key exposes only the sandbox. It
   is still configuration: never hard-coded in source, rotatable, and the UI
   and discovery say that tokens are signed with sandbox keys.
+- **The sealing keys are secret-grade.** The key that seals the launcher's
+  own artefacts protects sandbox client secrets, and the remote-CDR
+  credential key (`docs/architecture.md`, R3) protects other people's CDR
+  credentials. Each comes from a file only, never an environment value or
+  the signing key, and is treated like the CDR credential below.
 - **The CDR Basic credential is a secret.** It comes from the environment
   only, is read under `src/server/`, and never reaches a response, a log
   line, the client bundle, an image layer, a fixture or an issue. A test

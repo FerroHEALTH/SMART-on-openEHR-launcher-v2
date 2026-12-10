@@ -70,7 +70,7 @@ server") and `ci-cd.md`. The authorities, never their blog summaries:
 Where a protocol text and RFC 9700 or ASVS pull in different directions,
 name both. Where SMART on openEHR is silent (the scope-to-endpoint mapping,
 how a `patient/` AQL query is confined), check the decision recorded in
-`docs/architecture.md` (planned); if none is recorded, report an open
+`docs/architecture.md`; if none is recorded, report an open
 question and assume the narrower access.
 
 Review priority (report in this order):
