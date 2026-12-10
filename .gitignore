@@ -167,3 +167,7 @@ blob-report/
 .claude/agent-memory/
 .idea/
 .DS_Store
+# Sandbox keys a local run or the e2e journeys generate (scripts/dev/generate-sandbox-keys.mjs)
+.keys/
+.e2e-keys/
+.keys.env

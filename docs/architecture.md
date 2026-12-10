@@ -190,7 +190,7 @@ carries the grounds.
 | HL7 SMART App Launch | 2.2.0 (STU 2.2, on FHIR R4 4.0.1) | The newest published edition on 2026-12-10. SMART on openEHR defers to it for the authorization code flow, PKCE, client authentication, backend services, introspection and the conformance document (`soe master08`, opening: it "aligns with FHIR's SMART App Launch Framework"). |
 | openEHR ITS-REST API | Release 1.1.0 (2026-07-19) | The first ITS-REST release that ships SMART on openEHR; its EHR, Query and Definition APIs are STABLE. SMART on openEHR pins no release, and its `master08` link to the REST APIs points at the moving `development` text, so Release 1.1.0 is the nearest fixed text (#8, owner decision 2026-12-10). A CDR that reports 1.0.2 or 1.0.3 is accepted for the proxied endpoints (section 3.12). |
 | openEHR AQL | QUERY Release 1.1.0 (2021-05-14, AQL STABLE) | The release the ITS-REST 1.1.0 Query API links through `QUERY/latest`. The proxy parses patient AQL with its grammar (section 3.10). |
-| IETF RFCs | 6749, 6750, 7009, 7515, 7517, 7518, 7519, 7523, 7636, 7662, 8414, 8725, 9068, 9700 | None is obsoleted. RFC 9700 updates 6749 and 6750, and RFC 8725 updates 7519, so each is read with its update. |
+| IETF RFCs | 6749, 6750, 7009, 7515, 7517, 7518, 7519, 7523, 7636, 7638, 7662, 8414, 8725, 9068, 9700 | None is obsoleted. RFC 9700 updates 6749 and 6750, and RFC 8725 updates 7519, so each is read with its update. |
 | OpenID Connect Core 1.0 | errata set 2 (2023-12-15) | The `openid` and `profile` scopes, the `id_token`, `prompt` and the UserInfo endpoint. |
 | OpenID Connect Discovery 1.0 | errata set 2 (2023-12-15) | The `openid-configuration` document and the rule that `issuer` equals the discovery prefix (`oidc discovery §4.3`). |
 | WCAG | 2.2 | Every page; the axe scan in the end-to-end tests. |
@@ -657,7 +657,7 @@ tokens SHOULD NOT be issued"; `expires_in` "SHOULD NOT exceed 300").
 
 ```json
 // header
-{ "typ": "at+jwt", "alg": "RS256", "kid": "sandbox-2026-12" }
+{ "typ": "at+jwt", "alg": "RS256", "kid": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs" }
 // claims
 {
   "iss": "https://launch.ferrohealth.eu",
@@ -705,7 +705,7 @@ own design for the lifetimes.
 
 ```json
 // header
-{ "typ": "JWT", "alg": "RS256", "kid": "sandbox-2026-12" }
+{ "typ": "JWT", "alg": "RS256", "kid": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs" }
 // claims
 {
   "iss": "https://launch.ferrohealth.eu",
@@ -774,15 +774,23 @@ foreign token answers `{"active": false}` and nothing else (`rfc7662
 - **The signing key.** An RSA key signs access tokens and `id_token`s
   (RS256). The public part is published at `{iss}/.well-known/jwks.json` as
   bare JWKs with `kid`, `alg` and `use` (`rfc7517 §4`; `sal
-  scopes-and-launch-context`: keys "as bare JWK keys"). The key is loaded
-  from a file or generated at start, never committed and never in the image.
-  A rotation keeps the previous key published until its tokens expire (#13).
+  scopes-and-launch-context`: keys "as bare JWK keys"), served as
+  `application/jwk-set+json` (`rfc7517 §8.5`). The key is a PKCS #8 PEM
+  file of at least 2048 bits (`rfc7518 §3.3`) or generated at start, never
+  committed and never in the image, and its `kid` is its SHA-256 JWK
+  thumbprint (`rfc7638 §3`), so the same file always publishes the same
+  `kid`. A rotation keeps the previous key published until its tokens expire
+  (#13): the operator moves the old file to
+  `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` and drops it after one access-token
+  lifetime. `scripts/dev/generate-sandbox-keys.mjs` writes a key pair for a
+  local run.
   A sandbox token grants nothing outside the sandbox, so this key is not
   secret-grade; it is still configuration, and the launch page and the
   discovery `description` say that tokens are signed with sandbox keys.
 - **The sealing key.** A 256-bit symmetric key for the JWE artefacts of
-  section 1.1, read from a file, never published, with a current and a
-  previous key chosen by `kid`. It protects sandbox client secrets, so it is
+  section 1.1, read from a file as one line of unpadded base64url, never
+  published, with a current and a previous key chosen by `kid`, the key's
+  SHA-256 JWK thumbprint (`rfc7638 §3.2`). It protects sandbox client secrets, so it is
   secret-grade configuration.
 - **The remote CDR sealing key (R3).** A separate 32-byte key for the remote
   CDR credential (section 3.12), read from a file, never an environment

@@ -7,6 +7,7 @@ import { defineConfig, devices } from "@playwright/test";
 // a dev server on 3000 never answers them.
 const PORT = Number(process.env["LAUNCHER_E2E_PORT"] ?? "3100");
 const baseURL = `http://localhost:${PORT}`;
+const E2E_KEYS = ".e2e-keys";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -16,10 +17,16 @@ export default defineConfig({
   reporter: process.env["CI"] ? [["github"], ["html", { open: "never" }]] : "list",
   use: { baseURL, locale: "en-US", trace: "on-first-retry" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // The server refuses to start without its keys, so the journeys generate throwaway ones.
   webServer: {
-    command: "pnpm start",
+    command: `node scripts/dev/generate-sandbox-keys.mjs ${E2E_KEYS} --replace && pnpm start`,
     url: baseURL,
-    env: { NODE_ENV: "production", PORT: String(PORT) },
+    env: {
+      NODE_ENV: "production",
+      PORT: String(PORT),
+      LAUNCHER_SIGNING_KEY_FILE: `${E2E_KEYS}/signing-key.pem`,
+      LAUNCHER_SEAL_KEY_FILE: `${E2E_KEYS}/seal-key`,
+    },
     reuseExistingServer: false,
     timeout: 60_000,
   },

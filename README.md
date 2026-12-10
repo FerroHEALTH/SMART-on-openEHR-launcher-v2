@@ -34,6 +34,23 @@ The project is being set up. The plan is the
 [milestones](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestones)
 and the [issues](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/issues).
 
+## Run it locally
+
+The server refuses to start without its sealing key. Generate sandbox keys
+into `.keys/`, which git ignores, and point the server at them:
+
+```sh
+pnpm install
+pnpm keys:generate --print-env > .keys.env
+set -a && . ./.keys.env && set +a
+pnpm dev
+```
+
+The launcher signs its tokens with these sandbox keys and publishes the
+public half at `/.well-known/jwks.json`. Never commit a key. Without
+`LAUNCHER_SIGNING_KEY_FILE`, the server generates a signing key at each
+start, so tokens from an earlier run stop verifying.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go through

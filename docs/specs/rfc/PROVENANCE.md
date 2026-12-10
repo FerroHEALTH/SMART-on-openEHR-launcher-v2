@@ -8,9 +8,9 @@ Vendored verbatim by `scripts/vendor/rfcs.sh` from the RFC Editor
 change the pin in docs/VERSIONS.md and re-run the script.
 
 - Fetched: 2026-12-10
-- Files: 14
+- Files: 15
 - Tree digest (sha256 over the sorted per-file `sha256  path` listing,
-  `PROVENANCE.md` excluded): `d50222038ada9ae47937d0481796a99b0b515263902955457c8457bbacf76b34`
+  `PROVENANCE.md` excluded): `f4476aa1be0d7412aa5ab886866b4df4e89ba1e7712da912f6b84d57f5fad7e5`
 - Licence: each RFC is "Copyright (c) <year> IETF Trust and the persons
   identified as the document authors. All rights reserved." and "subject to
   BCP 78 and the IETF Trust's Legal Provisions Relating to IETF Documents
@@ -39,6 +39,7 @@ change the pin in docs/VERSIONS.md and re-run the script.
 | RFC 7519 | JSON Web Token (JWT) | May 2015 | PROPOSED STANDARD | RFC7797, RFC8725 | `fecd930e9ccf2276b95c0017c6c4ff5d09352e4bc3c7629946447894e0f97248` |
 | RFC 7523 | JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants | May 2015 | PROPOSED STANDARD | RFC10070 | `ae24f77a8fc4338903c805c6ace38def1f23d40194aea87b123b13c5b3d2d915` |
 | RFC 7636 | Proof Key for Code Exchange by OAuth Public Clients | September 2015 | PROPOSED STANDARD | none | `1972e5d81cbaba7066cfd46374207bc2b4546b085ed5dd9b034e79e023e0ca31` |
+| RFC 7638 | JSON Web Key (JWK) Thumbprint | September 2015 | PROPOSED STANDARD | none | `98b29ab9652070e6a5fec748d43e221bbedc66b6b22e05903fb5366c04ef3110` |
 | RFC 7662 | OAuth 2.0 Token Introspection | October 2015 | PROPOSED STANDARD | none | `2b7d688cb849f093e860557ac97e6cddac2556d69a4386561b22cdf97bf13657` |
 | RFC 8414 | OAuth 2.0 Authorization Server Metadata | June 2018 | PROPOSED STANDARD | none | `16c816e4e0fdbffb7e910ff3017867bf39debe9cb7f52f5cbc508a052ed660e8` |
 | RFC 8725 | JSON Web Token Best Current Practices | February 2020 | BEST CURRENT PRACTICE | none | `737b7013a2495dcfd5481cf4c57c87e2455d537c4cec1140c9096a71fcef0812` |
