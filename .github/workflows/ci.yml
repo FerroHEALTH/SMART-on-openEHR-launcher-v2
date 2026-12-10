@@ -1,0 +1,287 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# CI: every lane a change to main passes, and the one required check
+# (`conclusion`) that sums them up.
+#
+# The lanes in order:
+#   1. Workflow and shell analysis: zizmor, actionlint, shellcheck.
+#   2. Pull-request guards: a Conventional Commits title, a linked issue, and a
+#      changelog fragment. Each reads the pull request from the API when it
+#      runs, so it skips in the merge queue, and pr-guards.yml re-runs it when
+#      the title, description or an escape label changes.
+#   3. The self-tests of every helper under scripts/gh/, scripts/checks/ and
+#      scripts/release/.
+# The application lanes (install, typecheck, lint, test, build, e2e, the
+# supply-chain checks and the image) join with the application scaffold.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, "release/**"]
+    # Only the activity types that change the code under test, so a commit
+    # gets one run. A label or description event would start a second run on
+    # the same commit, the concurrency group would cancel the first, and its
+    # `conclusion` would report a failure. pr-guards.yml handles those events.
+    types: [opened, synchronize, reopened]
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+
+  # zizmor (docs.zizmor.sh): static security analysis of the workflows. It is
+  # the machine check behind the pinning rule (unpinned-uses), the credential
+  # rule (artipacked), and the no-interpolation rule (template-injection).
+  workflow-audit:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: zizmor@1.32.0
+      - name: Audit .github
+        # GH_TOKEN turns on the online audits: impostor-commit checks that a
+        # pinned commit belongs to the repository named in front of it. Exit
+        # code 1 is a tool failure (a transient API error), so only that code
+        # is retried; a finding (11 to 14) returns on the first attempt.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            status=0
+            zizmor --config .github/zizmor.yml --min-severity=low .github/ || status=$?
+            if [ "$status" -ne 1 ]; then
+              exit "$status"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::zizmor failed with a tool error (attempt ${attempt}/3); retrying"
+              sleep $((attempt * 15))
+            fi
+          done
+          exit 1
+
+  # actionlint: expressions that cannot evaluate, a `needs:` that names no
+  # job, unknown runner labels, and shellcheck over every `run:` block.
+  workflow-lint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint .github/workflows
+        # The official image, pinned by digest; it bundles shellcheck. SC2016
+        # is excluded because every single-quoted `$` here is a jq filter or
+        # a printf format.
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo" --workdir /repo \
+            -e SHELLCHECK_OPTS='-e SC2016' \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
+            -color
+
+  # shellcheck over every tracked shell script at the lowest floor. A finding
+  # is fixed, or carries a per-line directive with its reason.
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: shellcheck@0.11.0
+      - name: Every tracked shell script is clean at severity=style
+        run: |
+          set -euo pipefail
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=style
+
+  # ── 2. Pull-request guards ──────────────────────────────────────────────────
+
+  # The merge queue squashes a pull request into one commit titled after it,
+  # so the title is the commit subject on main.
+  pr-title:
+    name: pr-title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the title when the step runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The title is a Conventional Commits header
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Read when the step runs: a re-run replays the event payload.
+          title="$(gh api "repos/${GH_REPO}/pulls/${PR}" --jq .title)"
+          bash scripts/checks/pr-title.sh "$title"
+
+  # Every change on main traces to an issue. Bots are skipped: a dependency
+  # bump has no issue of its own.
+  linked-issue:
+    name: linked-issue
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the description and labels when the step runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The description links the issue it closes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/${GH_REPO}/pulls/${PR}")"
+          if [ "$(jq 'any(.labels[].name; . == "no-issue")' <<<"$pr")" = true ]; then
+            echo "the no-issue label is set: the guard does not apply"
+            exit 0
+          fi
+          jq -r '.body // ""' <<<"$pr" | bash scripts/checks/linked-issue.sh
+
+  # A pull request records its user-visible effect as a fragment under
+  # changelog.d/. `no-changelog` is the escape for a change with none. The
+  # script diffs from the merge base, so the full history is fetched.
+  changelog-guard:
+    name: changelog-guard
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # the labels when the step runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Every fragment is well formed
+        # Runs even with the no-changelog label: a fragment that is not a list
+        # item would break the release cut (docs/release.md).
+        run: bash scripts/release/changelog.sh --check
+      - name: The pull request carries a changelog entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh api "repos/${GH_REPO}/pulls/${PR}" --jq 'any(.labels[].name; . == "no-changelog")')" = true ]; then
+            echo "the no-changelog label is set: the guard does not apply"
+            exit 0
+          fi
+          bash scripts/checks/changelog-guard.sh "$BASE" "$HEAD"
+
+  # ── 5. Self-tests ───────────────────────────────────────────────────────────
+
+  # The tracker helpers each drive themselves against a stub gh, so they need
+  # ── 3. Self-tests ───────────────────────────────────────────────────────────
+
+  # The tracker helpers each drive themselves against a stub gh, so they need
+  # no token and run on every event.
+  tracker-helpers:
+    name: tracker-helpers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          bash scripts/gh/labels.sh --self-test
+          bash scripts/gh/fields.sh --self-test
+          bash scripts/gh/rel.sh --self-test
+          bash scripts/gh/project.sh --self-test
+          bash scripts/gh/repo-settings.sh --self-test
+
+  # The guards above prove they still refuse what they claim to refuse.
+  guard-self-tests:
+    name: guard-self-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          bash scripts/checks/changelog-guard.sh --self-test
+          bash scripts/checks/pr-title.sh --self-test
+          bash scripts/checks/linked-issue.sh --self-test
+          bash scripts/checks/conflict-markers.sh --self-test
+          bash scripts/checks/conflict-markers.sh
+          bash scripts/release/changelog.sh --self-test
+
+  conclusion:
+    name: conclusion
+    needs:
+      - workflow-audit
+      - workflow-lint
+      - shellcheck
+      - pr-title
+      - linked-issue
+      - changelog-guard
+      - tracker-helpers
+      - guard-self-tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every required job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "needed job results: ${RESULTS}"
+          case " ${RESULTS} " in
+            *" failure "* | *" cancelled "*)
+              echo "a required job failed or was cancelled"
+              exit 1
+              ;;
+          esac
+          echo "all required jobs passed or were skipped"

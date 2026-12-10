@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# Automated dependency updates. The GitHub Actions the workflows pin are the
+# only ecosystem until the application lands; the npm packages (pnpm-lock.yaml)
+# and the base images under docker/ join with the scaffold.
+#
+# Every entry waits out a cooldown between a release and the pull request
+# that proposes it, so a compromised or yanked release has time to be caught
+# first (the OWASP CI/CD Security Cheat Sheet's third-party-code control).
+# Security updates are exempt: an advisory-driven bump arrives at once.
+#
+# The commit messages carry the scope, so every title is a Conventional
+# Commits header the pr-title guard accepts: `ci(deps): ...`.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    # "/" covers .github/workflows only; a composite action under
+    # .github/actions is scanned only when its directory is listed.
+    directories:
+      - "/"
+    labels:
+      - "dependencies"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # Seven days is the floor zizmor's dependabot-cooldown audit enforces.
+    cooldown:
+      default-days: 7
+    groups:
+      # One pull request for every minor and patch action bump; a major stays
+      # its own review.
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "ci"
+      include: "scope"

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+name: Feature request
+description: Propose a capability or an improvement.
+type: Feature
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to test with the launcher, and what stops you.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What the launcher does, and which part (the launch form, the pickers, the authorization server, the proxy, the sample app, the deployment) it changes.
+    validations:
+      required: true
+  - type: textarea
+    id: standard
+    attributes:
+      label: Specification reference
+      description: The SMART on openEHR page, the SMART App Launch section, the ITS-REST endpoint or the RFC this relates to, if any.
+    validations:
+      required: false

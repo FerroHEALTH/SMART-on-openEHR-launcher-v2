@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "pnpm",
+      "args": [
+        "exec",
+        "shadcn",
+        "mcp"
+      ]
+    },
+    "playwright": {
+      "command": "pnpm",
+      "args": [
+        "dlx",
+        "@playwright/mcp@0.0.84",
+        "--isolated"
+      ]
+    },
+    "tanstack": {
+      "type": "http",
+      "url": "https://tanstack.com/api/mcp"
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    }
+  }
+}
