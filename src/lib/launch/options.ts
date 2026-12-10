@@ -1,0 +1,247 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { z } from "zod";
+import { err, ok, type Result } from "../result";
+import { parseScope } from "../scopes";
+import { backendClientSchema, interactiveClientSchema, uniqueArray } from "./client";
+import { ehrIdSchema, episodeIdSchema, practitionerIdSchema } from "./ids";
+
+/**
+ * The errors a developer can ask a launch to simulate, each the error the specification names
+ * for its case: at authorize `invalid_client`, `invalid_scope` and a redirect URI mismatch; at the
+ * token endpoint `invalid_client` and `invalid_grant` for an expired refresh token; at the proxy
+ * `invalid_token` for an invalid or an expired token (RFC 6749 §4.1.2.1, §5.2; RFC 6750 §3.1).
+ */
+export const SIMULATED_ERRORS = [
+  "authorize-invalid-client",
+  "authorize-invalid-scope",
+  "authorize-invalid-redirect-uri",
+  "token-invalid-client",
+  "token-expired-refresh-token",
+  "request-invalid-token",
+  "request-expired-token",
+] as const;
+
+/** One simulated error. */
+export type SimulatedError = (typeof SIMULATED_ERRORS)[number];
+
+/** The simulated errors a backend service can meet: it has no authorize step and no refresh. */
+export const BACKEND_SIMULATED_ERRORS = [
+  "token-invalid-client",
+  "request-invalid-token",
+  "request-expired-token",
+] as const satisfies readonly SimulatedError[];
+
+/**
+ * The PKCE rule of a launch (decision D8): `s256-required` for every client, or
+ * `optional-for-confidential`, which lets a confidential client use the code grant without PKCE
+ * as SMART on openEHR, "Flow Recommendations", allows.
+ */
+export const PKCE_MODES = ["s256-required", "optional-for-confidential"] as const;
+
+/** One PKCE rule. */
+export type PkceMode = (typeof PKCE_MODES)[number];
+
+/**
+ * Parses the CDR a launch reads and writes through the proxy.
+ *
+ * Only the configured CDR exists; a remote CDR descriptor never carries a credential (R1).
+ */
+// TODO(#42): add the check-signed remote CDR descriptor as a second variant.
+export const cdrChoiceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("configured") }),
+]);
+
+/** The CDR a launch uses. */
+export type CdrChoice = z.output<typeof cdrChoiceSchema>;
+
+function noOtherKeys(launchType: string) {
+  return {
+    error: (issue: z.core.$ZodRawIssue) =>
+      issue.code === "unrecognized_keys"
+        ? `${issue.keys.map((key) => `\`${key}\``).join(", ")} is not an option of the ${launchType} launch type`
+        : undefined,
+  };
+}
+
+// NOTE: SMART App Launch 2.2, "Obtain access token": a token "SHOULD have a valid lifetime no
+// greater than one hour"; "Backend Services": `expires_in` "SHOULD NOT exceed 300".
+const lifetime = (max: number) =>
+  z
+    .int({ error: "must be a whole number of seconds" })
+    .min(1, "must be at least 1 second")
+    .max(max, `must be at most ${max} seconds`);
+
+const interactiveShape = {
+  cdr: cdrChoiceSchema,
+  client: interactiveClientSchema,
+  ehrIds: uniqueArray(ehrIdSchema, "EHR id"),
+  episodeId: episodeIdSchema.optional(),
+  userType: z.enum(["practitioner", "patient"]),
+  practitionerIds: uniqueArray(practitionerIdSchema, "practitioner id"),
+  skipLogin: z.boolean(),
+  skipConsent: z.boolean(),
+  pkce: z.enum(PKCE_MODES),
+  accessTokenLifetime: lifetime(3600).optional(),
+  simulatedError: z.enum(SIMULATED_ERRORS).optional(),
+};
+
+const ehrLaunchSchema = z.strictObject(
+  { launchType: z.literal("ehr"), ...interactiveShape, simulateEhrFrame: z.boolean() },
+  noOtherKeys("ehr"),
+);
+
+const standaloneLaunchSchema = z.strictObject(
+  { launchType: z.literal("standalone"), ...interactiveShape },
+  noOtherKeys("standalone"),
+);
+
+const backendLaunchSchema = z.strictObject(
+  {
+    launchType: z.literal("backend-service"),
+    cdr: cdrChoiceSchema,
+    client: backendClientSchema,
+    accessTokenLifetime: lifetime(300).optional(),
+    simulatedError: z.enum(BACKEND_SIMULATED_ERRORS).optional(),
+  },
+  noOtherKeys("backend-service"),
+);
+
+type Interactive = z.output<typeof ehrLaunchSchema> | z.output<typeof standaloneLaunchSchema>;
+type Backend = z.output<typeof backendLaunchSchema>;
+
+function checkInteractive(options: Interactive, ctx: z.RefinementCtx): void {
+  const confidential =
+    options.client.mode === "registered" && options.client.auth.type !== "public";
+  if (options.pkce === "optional-for-confidential" && !confidential) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["pkce"],
+      // NOTE: SMART App Launch 2.2, "Considerations for PKCE Support": all apps SHALL use PKCE;
+      // only SMART on openEHR, "Flow Recommendations", exempts confidential clients (D8).
+      message: "optional-for-confidential needs a registered confidential client",
+    });
+  }
+  if (options.episodeId !== undefined && options.ehrIds.length !== 1) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["episodeId"],
+      message: "an episode is chosen within one EHR: ehrIds must hold exactly one EHR id",
+    });
+  }
+  if (options.userType === "patient" && options.practitionerIds.length > 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["practitionerIds"],
+      message: "a patient-facing launch signs in the patient, so it names no practitioner",
+    });
+  }
+  const users = options.userType === "patient" ? options.ehrIds : options.practitionerIds;
+  if (options.skipLogin && users.length !== 1) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["skipLogin"],
+      message: `skipping sign-in needs exactly one ${options.userType === "patient" ? "EHR id" : "practitioner id"} to sign in`,
+    });
+  }
+  if (options.client.mode === "registered") {
+    checkRegisteredScopes(options.client.scope, "interactive", ctx);
+  }
+}
+
+function checkRegisteredScopes(
+  scope: string,
+  flow: "interactive" | "backend",
+  ctx: z.RefinementCtx,
+): void {
+  const parsed = parseScope(scope);
+  if (!parsed.ok) return;
+  for (const token of parsed.value) {
+    const system = token.kind === "resource" && token.context === "system";
+    let problem: string | undefined;
+    if (token.kind === "unsupported") {
+      problem = `is a scope the launcher never grants (${token.reason})`;
+    } else if (flow === "interactive" && system) {
+      // NOTE: SMART on openEHR, "Resource Scopes": `system` acts "without a user context", which
+      // only a backend service has (SMART App Launch 2.2, "Backend Services", "Scopes").
+      problem = "is a system/ scope, which only a backend-service launch registers";
+    } else if (flow === "backend" && !system) {
+      problem = "is not a system/ scope; a backend service registers system/ scopes only";
+    }
+    if (problem !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["client", "scope"],
+        message: `scope \`${token.scope}\` ${problem}`,
+      });
+    }
+  }
+}
+
+function checkBackend(options: Backend, ctx: z.RefinementCtx): void {
+  checkRegisteredScopes(options.client.scope, "backend", ctx);
+}
+
+/**
+ * Parses the launch options a developer chooses: the launch type, the client, the context, the
+ * skipped screens, the PKCE rule, the token lifetime, the simulated error and the CDR.
+ *
+ * Every option is checked alone and against the others; no specification governs the option set,
+ * which is our own design.
+ */
+export const launchOptionsSchema = z
+  .discriminatedUnion("launchType", [ehrLaunchSchema, standaloneLaunchSchema, backendLaunchSchema])
+  .superRefine((options, ctx) => {
+    switch (options.launchType) {
+      case "ehr":
+      case "standalone":
+        checkInteractive(options, ctx);
+        return;
+      case "backend-service":
+        checkBackend(options, ctx);
+        return;
+      default: {
+        const unreachable: never = options;
+        return unreachable;
+      }
+    }
+  });
+
+/** Launch options, made only by {@link parseLaunchOptions} or the launch code decoders. */
+export type LaunchOptions = z.output<typeof launchOptionsSchema>;
+
+/** The options of an embedded (EHR) launch. */
+export type EhrLaunchOptions = Extract<LaunchOptions, { readonly launchType: "ehr" }>;
+
+/** The launch types: embedded, standalone, and backend services. */
+export type LaunchType = LaunchOptions["launchType"];
+
+/** Launch options that fail their schema, with every problem named. */
+export interface InvalidLaunchOptions {
+  readonly kind: "invalid-options";
+  /** Each problem as `<path>: <message>`, joined with `; `. */
+  readonly description: string;
+  readonly cause: z.ZodError;
+}
+
+/** Returns each issue of a Zod error as `<path>: <message>`, joined with `; `. */
+export function describeIssues(error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const path = issue.path.map(String).join(".");
+      return path === "" ? issue.message : `${path}: ${issue.message}`;
+    })
+    .join("; ");
+}
+
+/** Parses untrusted launch options; never repairs them. */
+export function parseLaunchOptions(input: unknown): Result<LaunchOptions, InvalidLaunchOptions> {
+  const parsed = launchOptionsSchema.safeParse(input);
+  if (parsed.success) return ok(parsed.data);
+  return err({
+    kind: "invalid-options",
+    description: `launch options refused: ${describeIssues(parsed.error)}`,
+    cause: parsed.error,
+  });
+}
