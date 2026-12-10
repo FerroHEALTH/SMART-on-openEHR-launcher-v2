@@ -11,6 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-known/jwks[.]json'
+import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
+import { Route as DotwellKnownSmartConfigurationRouteImport } from './routes/[.]well-known/smart-configuration'
+import { Route as SimCodeDotwellKnownJwksDotjsonRouteImport } from './routes/sim/$code/[.]well-known/jwks[.]json'
+import { Route as SimCodeDotwellKnownOpenidConfigurationRouteImport } from './routes/sim/$code/[.]well-known/openid-configuration'
+import { Route as SimCodeDotwellKnownSmartConfigurationRouteImport } from './routes/sim/$code/[.]well-known/smart-configuration'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +27,103 @@ const DotwellKnownJwksDotjsonRoute = DotwellKnownJwksDotjsonRouteImport.update({
   path: '/.well-known/jwks.json',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownOpenidConfigurationRoute =
+  DotwellKnownOpenidConfigurationRouteImport.update({
+    id: '/.well-known/openid-configuration',
+    path: '/.well-known/openid-configuration',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownSmartConfigurationRoute =
+  DotwellKnownSmartConfigurationRouteImport.update({
+    id: '/.well-known/smart-configuration',
+    path: '/.well-known/smart-configuration',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SimCodeDotwellKnownJwksDotjsonRoute =
+  SimCodeDotwellKnownJwksDotjsonRouteImport.update({
+    id: '/sim/$code/.well-known/jwks.json',
+    path: '/sim/$code/.well-known/jwks.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SimCodeDotwellKnownOpenidConfigurationRoute =
+  SimCodeDotwellKnownOpenidConfigurationRouteImport.update({
+    id: '/sim/$code/.well-known/openid-configuration',
+    path: '/sim/$code/.well-known/openid-configuration',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SimCodeDotwellKnownSmartConfigurationRoute =
+  SimCodeDotwellKnownSmartConfigurationRouteImport.update({
+    id: '/sim/$code/.well-known/smart-configuration',
+    path: '/sim/$code/.well-known/smart-configuration',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
+  '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
+  '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
+  '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
+  '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
+  '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
+  '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
+  '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
+  '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
+  '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
+  '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
+  '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/.well-known/jwks.json'
+  fullPaths:
+    | '/'
+    | '/.well-known/jwks.json'
+    | '/.well-known/openid-configuration'
+    | '/.well-known/smart-configuration'
+    | '/sim/$code/.well-known/jwks.json'
+    | '/sim/$code/.well-known/openid-configuration'
+    | '/sim/$code/.well-known/smart-configuration'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/.well-known/jwks.json'
-  id: '__root__' | '/' | '/.well-known/jwks.json'
+  to:
+    | '/'
+    | '/.well-known/jwks.json'
+    | '/.well-known/openid-configuration'
+    | '/.well-known/smart-configuration'
+    | '/sim/$code/.well-known/jwks.json'
+    | '/sim/$code/.well-known/openid-configuration'
+    | '/sim/$code/.well-known/smart-configuration'
+  id:
+    | '__root__'
+    | '/'
+    | '/.well-known/jwks.json'
+    | '/.well-known/openid-configuration'
+    | '/.well-known/smart-configuration'
+    | '/sim/$code/.well-known/jwks.json'
+    | '/sim/$code/.well-known/openid-configuration'
+    | '/sim/$code/.well-known/smart-configuration'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DotwellKnownJwksDotjsonRoute: typeof DotwellKnownJwksDotjsonRoute
+  DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
+  DotwellKnownSmartConfigurationRoute: typeof DotwellKnownSmartConfigurationRoute
+  SimCodeDotwellKnownJwksDotjsonRoute: typeof SimCodeDotwellKnownJwksDotjsonRoute
+  SimCodeDotwellKnownOpenidConfigurationRoute: typeof SimCodeDotwellKnownOpenidConfigurationRoute
+  SimCodeDotwellKnownSmartConfigurationRoute: typeof SimCodeDotwellKnownSmartConfigurationRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +142,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownJwksDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/openid-configuration': {
+      id: '/.well-known/openid-configuration'
+      path: '/.well-known/openid-configuration'
+      fullPath: '/.well-known/openid-configuration'
+      preLoaderRoute: typeof DotwellKnownOpenidConfigurationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/smart-configuration': {
+      id: '/.well-known/smart-configuration'
+      path: '/.well-known/smart-configuration'
+      fullPath: '/.well-known/smart-configuration'
+      preLoaderRoute: typeof DotwellKnownSmartConfigurationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sim/$code/.well-known/jwks.json': {
+      id: '/sim/$code/.well-known/jwks.json'
+      path: '/sim/$code/.well-known/jwks.json'
+      fullPath: '/sim/$code/.well-known/jwks.json'
+      preLoaderRoute: typeof SimCodeDotwellKnownJwksDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sim/$code/.well-known/openid-configuration': {
+      id: '/sim/$code/.well-known/openid-configuration'
+      path: '/sim/$code/.well-known/openid-configuration'
+      fullPath: '/sim/$code/.well-known/openid-configuration'
+      preLoaderRoute: typeof SimCodeDotwellKnownOpenidConfigurationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sim/$code/.well-known/smart-configuration': {
+      id: '/sim/$code/.well-known/smart-configuration'
+      path: '/sim/$code/.well-known/smart-configuration'
+      fullPath: '/sim/$code/.well-known/smart-configuration'
+      preLoaderRoute: typeof SimCodeDotwellKnownSmartConfigurationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DotwellKnownJwksDotjsonRoute: DotwellKnownJwksDotjsonRoute,
+  DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
+  DotwellKnownSmartConfigurationRoute: DotwellKnownSmartConfigurationRoute,
+  SimCodeDotwellKnownJwksDotjsonRoute: SimCodeDotwellKnownJwksDotjsonRoute,
+  SimCodeDotwellKnownOpenidConfigurationRoute:
+    SimCodeDotwellKnownOpenidConfigurationRoute,
+  SimCodeDotwellKnownSmartConfigurationRoute:
+    SimCodeDotwellKnownSmartConfigurationRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

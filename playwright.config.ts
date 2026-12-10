@@ -24,6 +24,7 @@ export default defineConfig({
     env: {
       NODE_ENV: "production",
       PORT: String(PORT),
+      LAUNCHER_ORIGIN: baseURL,
       LAUNCHER_SIGNING_KEY_FILE: `${E2E_KEYS}/signing-key.pem`,
       LAUNCHER_SEAL_KEY_FILE: `${E2E_KEYS}/seal-key`,
     },
