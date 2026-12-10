@@ -22,6 +22,15 @@ metadata:
   demo EHRs, the memory budget) is FerroHEALTH/FerroEHR#7452, worked in a
   FerroEHR session under FerroEHR's rules, never from this repository.
 
+- **The contract** (FerroHEALTH/FerroEHR#7453): the launcher is its own
+  compose project at `/opt/smart-launcher`, container `smart-launcher` on
+  port 8080 on the external network `ferroehr-sandbox-shared`; the CDR's
+  ITS-REST base is `http://ferroehr:8080/ferroehr/rest/openehr/v1`; the CDR
+  user is `ferroehr-launcher` with its password at
+  `/opt/smart-launcher/secrets/cdr-password`; the launch set is eight demo
+  EHRs at fixed `ehr_id`s (patient 7 not queryable, 8 not modifiable).
+  #34 carries the full table.
+
 **How to apply:** the launcher repository owns its image and its own deploy
 lane; anything on the box that FerroEHR's `deploy/hosted/` owns changes only
 through a FerroEHR pull request. Box access: the owner's personal key
