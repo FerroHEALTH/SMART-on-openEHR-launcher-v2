@@ -3,7 +3,7 @@
 
 import "@tanstack/react-start/server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { InteractiveClient } from "../../lib/launch/client";
+import type { BackendClient, InteractiveClient } from "../../lib/launch/client";
 import type { ClientId } from "../../lib/launch/ids";
 import { err, ok, type Result } from "../../lib/result";
 import {
@@ -232,7 +232,7 @@ function authenticateSymmetric(
 
 async function authenticateAsymmetric(
   presented: PresentedClient,
-  grant: GrantClient,
+  clientId: ClientId,
   auth: AssertionClient["auth"],
   context: AssertionContext,
 ): Promise<Result<AuthenticatedClient, TokenFailure>> {
@@ -240,17 +240,26 @@ async function authenticateAsymmetric(
     return err(
       clientError(
         presented,
-        `client ${grant.clientId} is registered as confidential-asymmetric and authenticates with private_key_jwt (client_assertion and client_assertion_type); this request sends ${describeMethod(presented)} (SMART App Launch 2.2, client-confidential-asymmetric)`,
+        `client ${clientId} is registered as confidential-asymmetric and authenticates with private_key_jwt (client_assertion and client_assertion_type); this request sends ${describeMethod(presented)} (SMART App Launch 2.2, client-confidential-asymmetric)`,
       ),
     );
   }
-  const verified = await verifyClientAssertion(
-    presented,
-    { clientId: grant.clientId, auth },
-    context,
-  );
+  const verified = await verifyClientAssertion(presented, { clientId, auth }, context);
   if (!verified.ok) return verified;
-  return ok({ clientId: grant.clientId, type: "confidential-asymmetric" });
+  return ok({ clientId, type: "confidential-asymmetric" });
+}
+
+/**
+ * Authenticates the client of a backend service, which presents a `private_key_jwt` assertion
+ * signed with a key of its registration (SMART App Launch 2.2, Backend Services, "Obtain access
+ * token"). Any other method, or none, is `invalid_client` (RFC 6749 §5.2).
+ */
+export function authenticateBackendClient(
+  presented: PresentedClient,
+  client: BackendClient,
+  context: AssertionContext,
+): Promise<Result<AuthenticatedClient, TokenFailure>> {
+  return authenticateAsymmetric(presented, client.clientId, client.auth, context);
 }
 
 /**
@@ -276,7 +285,7 @@ export async function authenticateClient(
     case "confidential-symmetric":
       return authenticateSymmetric(presented, grant, auth.secret);
     case "confidential-asymmetric":
-      return authenticateAsymmetric(presented, grant, auth, context);
+      return authenticateAsymmetric(presented, grant.clientId, auth, context);
     default: {
       const unreachable: never = auth;
       return unreachable;

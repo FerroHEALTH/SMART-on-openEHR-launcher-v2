@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expect, test } from "@playwright/test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { parseLaunchOptions } from "../../src/lib/launch/options";
 import { fixedClock } from "../../src/server/clock";
 import { encodeOptionsCode } from "../../src/server/launch/codec";
 import { e2eSealingKeys } from "../e2e-support/keys";
 import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
-import { EHR_1 } from "../fixtures/launch-options";
+import { backendLaunchInput, EHR_1 } from "../fixtures/launch-options";
 
-async function simCode(): Promise<string> {
+async function simCode(input: Record<string, unknown> = directStandaloneInput()): Promise<string> {
   const sealing = await e2eSealingKeys();
-  const options = parseLaunchOptions(directStandaloneInput());
+  const options = parseLaunchOptions(input);
   if (!options.ok) throw new Error(options.error.description);
   const code = await encodeOptionsCode(
     sealing,
@@ -87,5 +88,47 @@ test.describe("the token endpoint", () => {
     const response = await request.get("/auth/token");
     expect(response.status()).toBe(405);
     expect(response.headers()["allow"]).toBe("POST, OPTIONS");
+  });
+
+  test("issues a backend service a system/ access token with the client_credentials grant", async ({
+    request,
+    baseURL,
+  }) => {
+    const { privateKey, publicKey } = await generateKeyPair("ES384");
+    const jwk = { ...(await exportJWK(publicKey)), kid: "e2e-backend" };
+    const input = backendLaunchInput();
+    const client = input["client"] as Record<string, unknown>;
+    const issuer = `${baseURL}/sim/${await simCode({
+      ...input,
+      client: { ...client, auth: { type: "confidential-asymmetric", jwks: { keys: [jwk] } } },
+    })}`;
+    const discovery = await (await request.get(`${issuer}/.well-known/smart-configuration`)).json();
+    expect(discovery.grant_types_supported).toContain("client_credentials");
+    const now = Math.floor(Date.now() / 1000);
+    const assertion = await new SignJWT({
+      iss: "bulk-exporter",
+      sub: "bulk-exporter",
+      aud: discovery.token_endpoint,
+      exp: now + 60,
+      jti: crypto.randomUUID(),
+    })
+      .setProtectedHeader({ alg: "ES384", kid: "e2e-backend", typ: "JWT" })
+      .sign(privateKey);
+    const response = await request.post(discovery.token_endpoint, {
+      form: {
+        grant_type: "client_credentials",
+        scope: "system/composition-*.rs",
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        client_assertion: assertion,
+      },
+    });
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({
+      token_type: "Bearer",
+      expires_in: 300,
+      scope: "system/composition-*.rs",
+    });
+    expect(body).not.toHaveProperty("refresh_token");
   });
 });

@@ -4,10 +4,11 @@
 import "@tanstack/react-start/server-only";
 import { err, type Result } from "../../lib/result";
 import type { Feature } from "../discovery/features";
-import { type IssuerPath, resolveIssuer } from "../discovery/handler";
+import { type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
 import type { SpentIdStore } from "../spent-ids";
 import { exchangeCode } from "./authorization-code";
 import { readPresentedClient } from "./client-auth";
+import { clientCredentials } from "./client-credentials";
 import { oauthError, type TokenFailure } from "./errors";
 import type { IssueContext, TokenResponseBody } from "./issue";
 import type { JwksSource } from "./jwks-source";
@@ -26,10 +27,10 @@ const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 
 /**
  * Answers one request to `{iss}/auth/token` (RFC 6749 §3.2; SMART App Launch 2.2, "Obtain
- * access token" and "Refresh access token").
+ * access token", "Refresh access token" and Backend Services).
  *
- * It serves `authorization_code` and `refresh_token`; every other grant is
- * `unsupported_grant_type` (RFC 6749 §5.2).
+ * It serves `authorization_code`, `refresh_token` and `client_credentials`; every other grant
+ * is `unsupported_grant_type` (RFC 6749 §5.2).
  */
 export async function token(
   request: Request,
@@ -40,13 +41,14 @@ export async function token(
     // NOTE: RFC 6749 §3.2: the client "MUST use the HTTP POST method".
     return err({ kind: "method", description: "the token endpoint answers POST only" });
   }
-  const issuer = await resolveIssuer(path, context);
-  if (!issuer.ok) {
+  const resolved = await resolveIssuerOptions(path, context);
+  if (!resolved.ok) {
     return err({
       kind: "no-issuer",
-      description: `no issuer at this URL: ${issuer.error.message}`,
+      description: `no issuer at this URL: ${resolved.error.message}`,
     });
   }
+  const issuer = resolved.value.issuer;
   const parameters = await readTokenParameters(request);
   if (!parameters.ok) return parameters;
   const grantType = parameters.value.grant_type;
@@ -57,17 +59,11 @@ export async function token(
   if (!presented.ok) return presented;
   switch (grantType) {
     case "authorization_code":
-      return exchangeCode(parameters.value, presented.value, issuer.value, context);
+      return exchangeCode(parameters.value, presented.value, issuer, context);
     case "refresh_token":
-      return refresh(parameters.value, presented.value, issuer.value, context);
+      return refresh(parameters.value, presented.value, issuer, context);
     case "client_credentials":
-      // TODO(#18): the client_credentials grant of SMART Backend Services.
-      return err(
-        oauthError(
-          "unsupported_grant_type",
-          "grant_type client_credentials is not served yet; the launcher serves authorization_code and refresh_token",
-        ),
-      );
+      return clientCredentials(parameters.value, presented.value, resolved.value, context);
     case JWT_BEARER:
       // NOTE: SMART App Launch 2.2, client-confidential-asymmetric uses RFC 7523 §2.2 client
       // authentication only, so the §2.1 grant is not offered.
@@ -81,7 +77,7 @@ export async function token(
       return err(
         oauthError(
           "unsupported_grant_type",
-          `grant_type ${grantType} is not supported; the launcher serves authorization_code and refresh_token`,
+          `grant_type ${grantType} is not supported; the launcher serves authorization_code, refresh_token and client_credentials`,
         ),
       );
   }

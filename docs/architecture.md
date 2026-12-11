@@ -921,8 +921,24 @@ own design for the lifetimes.
   with the eleven properties of `sal scopes-and-launch-context`, "SMART App
   Styling"; a change to the style is a new path. `need_patient_banner`
   appears with `ehrId` only.
-- **What is not served yet (T6).** `client_credentials` (#18) and the RFC
-  7523 §2.1 grant answer `unsupported_grant_type`.
+- **What is not served (T6).** The RFC 7523 §2.1 grant answers
+  `unsupported_grant_type`.
+- **Client credentials (T12, decided on #18).** The grant is served only
+  under the `/sim/{code}` issuer of a backend-service launch, to the client
+  its options register, authenticated with `private_key_jwt` (T10; `sal
+  backend-services`, "Obtain access token"). Any other method, or none, is
+  `invalid_client`. Under any other issuer an open-mode or public client is
+  `invalid_client` (`rfc6749 §4.4`: "MUST only be used by confidential
+  clients"), and a registered confidential client is authenticated first,
+  then refused with `unauthorized_client` (`rfc6749 §5.2`). `scope` is
+  required, and a missing one is `invalid_scope` (`sal backend-services`,
+  "Request"; `rfc6749 §3.3`). Scopes follow section 3.1: only `system/`
+  scopes; a scope the registration covers in part is narrowed, one it does
+  not cover is left out, and a request left with nothing is `invalid_scope`.
+  The answer holds `access_token`, `token_type`, `expires_in` (300 by
+  default, a launch option may lower it) and `scope`; the access token's
+  `sub` and `client_id` are the client id, with no `auth_time` and no
+  context.
 
 ### 3.6 UserInfo and the `id_token`
 
@@ -1831,6 +1847,7 @@ corrected D6, S4 and S7 and changed P1.
 | T9: a registered client uses the method its type names; `client_secret_basic` only for symmetric clients (`client_secret_post` refused), the secret compared in constant time; an open-mode credential is `invalid_client` naming registered mode | `rfc6749 §2.3.1`, `§5.2`; `sal client-confidential-symmetric`; D11 | decided on #16 (owner delegated), 2026-12-11 |
 | T10: a client assertion is checked strictly: `typ` `JWT` and `kid` required, `RS384` or `ES384`, `aud` the token URL of the request's issuer, `exp` at most 300 s ahead with no clock skew, the SMART key resolution, the (`iss`, `jti`) pair spent after the signature verifies | `rfc7523 §3`; `rfc7515 §4.1.9`; `rfc7518 §3.4`; `sal client-confidential-asymmetric`; no skew is our own design | decided on #16 (owner delegated), 2026-12-11 |
 | T11: a JWKS URL is fetched under the SSRF rules R3 to R13 that fit one GET, 5 s and 64 KiB, cached for `min(max-age, 300 s)` and never without `max-age` | OWASP SSRF Prevention Cheat Sheet; `sal client-confidential-asymmetric`; the limits are our own design | decided on #16 (owner delegated), 2026-12-11 |
+| T12: `client_credentials` only under a backend-service issuer with `private_key_jwt`; a public or open-mode client elsewhere is `invalid_client`, an authenticated confidential client of an interactive launch `unauthorized_client`; a missing `scope` is `invalid_scope`; partly covered scopes narrow as in every grant, nothing granted is `invalid_scope`; no refresh token, `smart_style_url` or context | `rfc6749 §3.3`, `§4.4`, `§5.2`; `sal backend-services`; `rfc9068 §2.2` | decided on #18 (owner delegated), 2026-12-11 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |

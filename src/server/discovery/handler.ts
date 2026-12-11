@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { DEFAULT_STANDALONE_OPTIONS } from "../../lib/launch/defaults";
+import type { LaunchOptions } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
@@ -43,17 +45,23 @@ export const DISCOVERY_MEDIA_TYPE = "application/json";
 /** Seconds a client may cache the document of the plain issuer. */
 export const DISCOVERY_MAX_AGE_SECONDS = 300;
 
+/** An issuer and the launch options it governs with. */
+export interface ResolvedIssuer {
+  readonly issuer: Issuer;
+  readonly options: LaunchOptions;
+}
+
 /**
- * Resolves the issuer of a request: the launcher's origin, or `{origin}/sim/{code}` when the
- * code is a launch options code this launcher sealed, that has not expired and whose options
- * parse.
+ * Resolves the issuer of a request and its launch options: the launcher's origin with the
+ * default options, or `{origin}/sim/{code}` with the options of the code when the code is a launch
+ * options code this launcher sealed, that has not expired and whose options parse.
  */
-export async function resolveIssuer(
+export async function resolveIssuerOptions(
   path: IssuerPath,
   context: DiscoveryContext,
-): Promise<Result<Issuer, SimIssuerProblem>> {
+): Promise<Result<ResolvedIssuer, SimIssuerProblem>> {
   if (path.kind === "plain") {
-    return ok(plainIssuer(context.origin));
+    return ok({ issuer: plainIssuer(context.origin), options: DEFAULT_STANDALONE_OPTIONS });
   }
   const shape = simCodeSchema.safeParse(path.code);
   if (!shape.success) {
@@ -66,7 +74,20 @@ export async function resolveIssuer(
   if (!decoded.ok) {
     return err({ kind: "code", error: decoded.error, message: decoded.error.description });
   }
-  return ok(simIssuer(context.origin, shape.data));
+  return ok({ issuer: simIssuer(context.origin, shape.data), options: decoded.value });
+}
+
+/**
+ * Resolves the issuer of a request: the launcher's origin, or `{origin}/sim/{code}` when the
+ * code is a launch options code this launcher sealed, that has not expired and whose options
+ * parse.
+ */
+export async function resolveIssuer(
+  path: IssuerPath,
+  context: DiscoveryContext,
+): Promise<Result<Issuer, SimIssuerProblem>> {
+  const resolved = await resolveIssuerOptions(path, context);
+  return resolved.ok ? ok(resolved.value.issuer) : resolved;
 }
 
 /**
