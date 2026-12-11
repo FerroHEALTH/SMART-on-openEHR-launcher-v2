@@ -17,7 +17,8 @@
 #      runs, so it skips in the merge queue, and pr-guards.yml re-runs it when
 #      the title, description or an escape label changes.
 #   5. The self-tests of every helper under scripts/gh/, scripts/checks/ and
-#      scripts/release/, and the vendored-specification check.
+#      scripts/release/ and of the block_dangerous hook, and the
+#      vendored-specification check.
 #   6. The container image: docker/Dockerfile built without a push, run
 #      read-only through docker/compose.yml, probed, checked for secrets and
 #      scanned.
@@ -480,6 +481,7 @@ jobs:
           bash scripts/release/milestone.sh --self-test
           bash scripts/release/version.sh --self-test
           bash scripts/release/plan.sh --self-test
+          bash .claude/hooks/block_dangerous.sh --self-test
 
   # The vendored specifications under docs/specs/ still hash to the pins of
   # docs/VERSIONS.md and their PROVENANCE.md files, offline, and the guard

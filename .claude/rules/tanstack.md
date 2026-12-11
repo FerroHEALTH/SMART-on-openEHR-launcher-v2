@@ -118,11 +118,11 @@ HTTP contract: the authorization server, the proxy, a health check.
 ### staleTime per domain
 
 Each factory sets `staleTime` explicitly from one shared config module
-(planned), and records the value and its reason in this table. No query
-domain exists yet; the first factory adds the first row.
+(planned), and records the value and its reason in this table.
 
 | Domain | `staleTime` | Why |
 |---|---|---|
+| Build info (`buildInfoKeys`, `src/server/build-info/queries.ts`) | `Infinity` | The version and commit are fixed for the life of the server process. |
 
 ### Four states on every data route
 
