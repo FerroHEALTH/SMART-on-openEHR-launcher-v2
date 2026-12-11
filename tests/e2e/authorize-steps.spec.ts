@@ -10,6 +10,7 @@ import type { SealingKeys } from "../../src/server/keys/key-ring";
 import { encodeLaunchValue, encodeOptionsCode } from "../../src/server/launch/codec";
 import { arriveAtApp } from "../e2e-support/app-redirect";
 import { e2eSealingKeys } from "../e2e-support/keys";
+import { test as ownCdrTest } from "../e2e-support/own-cdr";
 import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
 import { EHR_1, EPISODE_1, ehrLaunchInput } from "../fixtures/launch-options";
 import { STUB_EHR } from "../fixtures/stub-cdr";
@@ -71,13 +72,6 @@ async function expectNoPageScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 }
 
-async function failNext(page: Page, prefix: string) {
-  const response = await page.request.post(
-    `${STUB_CDR}/__control/fail-next?prefix=${encodeURIComponent(prefix)}`,
-  );
-  expect(response.status()).toBe(204);
-}
-
 /** Presses Tab until `target` has the focus, as a keyboard user would. */
 async function tabTo(page: Page, target: ReturnType<Page["getByRole"]>) {
   for (let i = 0; i < 40; i += 1) {
@@ -86,9 +80,6 @@ async function tabTo(page: Page, target: ReturnType<Page["getByRole"]>) {
   }
   throw new Error("Tab never reached the control");
 }
-
-// playwright.config.ts picks the stub CDR port and stores it here for every worker.
-const STUB_CDR = `http://127.0.0.1:${process.env["LAUNCHER_E2E_STUB_CDR_PORT"] ?? ""}`;
 
 /** A second EHR the stub CDR holds: Teun Velsink, not modifiable. */
 const EHR_TEUN = STUB_EHR.notModifiable;
@@ -104,10 +95,6 @@ const everyStep = (extra: Record<string, unknown> = {}) => ({
 });
 
 test.describe("the simulated steps of the authorize flow", () => {
-  // The stub CDR is shared, and one journey arms a one-time failure on it, so this file runs its
-  // journeys in order in one worker.
-  test.describe.configure({ mode: "default" });
-
   test("standalone: sign-in, consent and the EHR choice end with a code at the redirect URI", async ({
     page,
     baseURL,
@@ -361,19 +348,22 @@ test.describe("the simulated steps of the authorize flow", () => {
     await expectNoAxeViolations(page);
   });
 
-  test("shows a failed EHR read as an error, and Try again recovers", async ({ page, baseURL }) => {
-    const issuer = await simIssuer(
-      baseURL ?? "",
-      everyStep({ skipLogin: true, skipConsent: true, practitionerIds: ["practitioner-01"] }),
-    );
-    await failNext(page, `/ehr/${EHR_1}`);
-    await page.goto(await authorizeUrl(issuer));
-    const alert = page.getByRole("alert").filter({ hasText: "The EHR list could not be read" });
-    await expect(alert).toContainText("answered 500");
-    await expectNoAxeViolations(page);
-    await page.getByRole("link", { name: "Try again" }).click();
-    await expect(page.getByRole("radio", { name: /Lotte Brandsma/ })).toBeVisible();
-  });
+  ownCdrTest(
+    "shows a failed EHR read as an error, and Try again recovers",
+    async ({ page, baseURL, cdr }) => {
+      const issuer = await simIssuer(
+        baseURL ?? "",
+        everyStep({ skipLogin: true, skipConsent: true, practitionerIds: ["practitioner-01"] }),
+      );
+      cdr.failNext(`/ehr/${EHR_1}`);
+      await page.goto(await authorizeUrl(issuer));
+      const alert = page.getByRole("alert").filter({ hasText: "The EHR list could not be read" });
+      await expect(alert).toContainText("answered 500");
+      await expectNoAxeViolations(page);
+      await page.getByRole("link", { name: "Try again" }).click();
+      await expect(page.getByRole("radio", { name: /Lotte Brandsma/ })).toBeVisible();
+    },
+  );
 
   test("prompt=none answers with a code once the session holds the sign-in and the consent", async ({
     page,

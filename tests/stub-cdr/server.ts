@@ -15,12 +15,9 @@ if (authorization === undefined || authorization === "") {
 }
 const stub = createStubCdr(authorization, BASE);
 
-createStubCdrServer(stub, BASE, (url, request, response) => {
-  if (request.method === "POST" && url.pathname === "/__control/fail-next") {
-    stub.failNext(url.searchParams.get("prefix") ?? "/");
-    response.writeHead(204).end();
-    return true;
-  }
+// A journey that arms a failure uses a stub of its worker's own (tests/e2e-support/own-cdr.ts),
+// so this shared stub takes no control request.
+createStubCdrServer(stub, BASE, (url, _request, response) => {
   if (url.pathname === "/__health") {
     response.writeHead(200).end("ok");
     return true;
