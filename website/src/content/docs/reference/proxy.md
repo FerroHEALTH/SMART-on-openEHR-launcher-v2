@@ -67,10 +67,35 @@ SELECT c FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c
 The root of `FROM` must be one `EHR` class expression with the predicate
 `ehr_id/value = X`, and `X` must be the context `ehrId` as a literal or a
 bound parameter. A query that fails is answered 403 with
-`scope="user/aql-*.s"`. A `WHERE e/ehr_id/value = '…'` constraint is refused
-too, with a message that points to the `FROM` form. On `GET`, a raw `+` in
-`q` is refused with 400: send `%20` for a space or `%2B` for a plus, or use
-`POST /query/aql`. The proxy never rewrites a query.
+`scope="user/aql-*.s"` (or `user/aql-<name>.s` for a stored query) and an
+`error_description` that names the rule. A `WHERE e/ehr_id/value = '…'`
+constraint is refused too, with a message that points to the `FROM` form.
+
+- Put `AND` or `OR` between containment expressions in parentheses after
+  `CONTAINS`: `EHR e[ehr_id/value=$ehr_id] CONTAINS (COMPOSITION c AND
+  COMPOSITION d)`.
+- Bind a parameter yourself: by its bare name on `GET`, in
+  `query_parameters` on `POST`. Use a parameter only as the value of a
+  `WHERE` comparison or of the `ehr_id/value` predicate. Its value is a
+  finite number (an integer within 2^53-1), a boolean, or a string of
+  letters, digits, `.`, `_`, `:` and `-` without `--`. Bind only the
+  parameters the query names, apart from `ehr_id`.
+- A query that holds a backslash, or uses `NOT CONTAINS`, is refused.
+- An `ehr_id` query parameter, `query_parameters.ehr_id` or an
+  `openehr-ehr-id` header that names another EHR is refused with 403. The
+  proxy sets `ehr_id` and `openehr-ehr-id` to the EHR in context itself.
+- A stored query is read with the launcher's credential and checked at the
+  version it would run, then run at that exact version.
+- On `GET`, a raw `+` anywhere in the query string is refused with 400: send
+  `%20` for a space or `%2B` for a plus, or use `POST /query/aql`. A
+  repeated parameter, a body on `GET`, a leading zero in `offset` or
+  `fetch`, `query_parameters=` on `GET`, or a `POST` body that is
+  not UTF-8 JSON with only `q`, `offset`, `fetch` and `query_parameters` is
+  refused with 400 too.
+
+The proxy never rewrites a query. On every path that names an EHR, an
+`openehr-ehr-id` header or `ehr_id` parameter that names another EHR is
+refused with 400.
 
 ## Responses
 

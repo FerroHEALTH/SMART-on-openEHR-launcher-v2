@@ -69,7 +69,7 @@ export interface Forwarded {
   readonly method: string;
   /** The decoded path segments below the base, as the checks read them. */
   readonly segments: readonly string[];
-  /** The query string, with its `?`, unchanged (P3). */
+  /** The query string with its `?`: as the app sent it (P3), or as the AQL hold rebuilt it. */
   readonly search: string;
   readonly headers: Headers;
   readonly body: Uint8Array | undefined;

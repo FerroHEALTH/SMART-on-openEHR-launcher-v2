@@ -1327,11 +1327,17 @@ Notes on the table:
 **What the proxy does around the table** (settled by #22; no
 specification governs these: our own design unless a section is cited):
 
-- **Patient AQL waits for the check below.** Until A1 to A7 land (#23), a
-  query only a `patient/aql-` scope covers is refused with 403
-  `insufficient_scope` and `scope="user/aql-*.s"` (or `user/aql-<name>.s`),
-  and nothing is forwarded. Under P6 a patient signed in as the user runs no
-  AQL through a `user/` scope either.
+- **Patient AQL is held (#23).** A query only a `patient/aql-` scope
+  covers runs only after the check below (A1 to A9) shows that it reads the
+  EHR in context; otherwise it is refused and nothing reaches the CDR. A
+  token with a `patient/aql-` scope and no EHR in context is 403. Under P6
+  a patient signed in as the user runs no AQL through a `user/` scope,
+  because the check binds a query to the EHR in context only (A9).
+- **The EHR of a path call.** On every path that names `{ehr_id}`, an
+  `openehr-ehr-id` header or an `ehr_id` query parameter in any case that
+  names another EHR is 400 `invalid_request`, for every token, because a
+  CDR may act on either (`its-rest docs/query/Request.md`, "About the
+  ehr_id parameter").
 - **Paths.** The remainder below the proxy base is split into segments,
   each decoded once; an empty segment, a character outside RFC 3986
   `pchar`, a bad percent-encoding, a decoded control character, `/`, `\` or
@@ -1408,6 +1414,25 @@ reads the EHR in context. The check runs only when no `user/` or `system/`
 | A5 | The proxy sets `ehr_id` and `openehr-ehr-id` to the context `ehrId`, and refuses a request where the app sent another value. |
 | A6 | The text checked is the text the CDR runs. On `GET`, a raw `+` in `q` is refused with 400 `invalid_request` (P3). On `POST`, the proxy forwards the JSON it parsed and checked, re-serialised, so duplicate `q` keys cannot carry one query past the check and another to the CDR. The FerroEHR-only `query_parameters=` form on `GET` is refused. |
 | A7 | For a stored query the proxy reads the definition with its own credential, runs A1 to A5 on its `q`, and forwards to `/query/{name}/{version}` with the exact version it checked. |
+
+The strict choices inside A1 to A7, and the rules this check adds, all our
+own design (#23):
+
+| Rule | Check |
+|---|---|
+| A1 | The proxy refuses a reverse solidus anywhere in the query text, so no escape rule, which a CDR may apply otherwise than the proxy, decides where a literal ends. It lexes a subset of the grammar and refuses the rest: a character outside printable ASCII outside a quoted literal (Unicode lookalikes, a no-break space), a `:` outside a quoted literal (`TERM_CODE`, `URI` and a namespaced archetype id), a delimited regex `{/…/}`, a comment that holds a control or non-ASCII character or ends in a lone carriage return. The proxy does not claim it reads every query as a CDR does; it claims that a query inside this subset has one reading of where its literals, comments and `FROM` clause end. |
+| A2 | `AqlParser.g4` does not say whether `CONTAINS` binds tighter than `AND` and `OR`, so `AND` or `OR` between containment expressions is allowed only inside parentheses after a `CONTAINS`; this refuses the unparenthesised form of the `aql master03` "Containment" example. The root class is exactly `EHR`, and no `EHR` class expression in any case sits below it. `NOT CONTAINS`, which matches by absence, is refused. |
+| A3 | The root predicate is the one comparison `ehr_id/value = X`, exact case, no `AND` or `OR`, no predicate inside the path. |
+| A4 | A literal `X` equals the context `ehrId` exactly (A1 already refuses an escape). The parameter is bound only by what the app sent: the `ehr_id` the proxy sets under A5 binds nothing. |
+| A5 | `ehr_id` in any case in the query string, `query_parameters.ehr_id` in any case, and `openehr-ehr-id` must each equal the context `ehrId`, else 403. |
+| A6 | On `GET` the proxy forwards the query string rebuilt from the values it checked, percent-encoded, with `ehr_id` appended. A raw `+` anywhere in the query string is 400 (P3). A JSON number parameter must be finite and, when an integer, within 2^53-1, else 400, so the re-serialised body carries exactly the value checked. |
+| A7 | The latest version of a stored query is the highest SEMVER `major.minor.patch` among the list entries of exactly that name (`its-rest query_execute_stored_query.yaml`); a definition with another name, a version that is not SEMVER, outside the requested prefix, or a `type` other than AQL is 502. The run goes to the exact version checked. A stated tolerance: a CDR that overwrites a stored query version in place between the check and the run defeats the check; ITS-REST 1.1.0 answers 409 to storing an existing version (`its-rest responses/409_StoredQuery_version.yaml`), and the proxy relies on that. |
+| A8 | A parameter value is a JSON number, a JSON boolean, or a string of one or more of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-` with no space and no `--`, else 403: `aql master03`, "Parameters", substitutes a value as text, so any other character could end a literal or start AQL syntax on a CDR that substitutes naively. On `GET` every value is a string. |
+| A9 | The request shape is ITS-REST and nothing more, else 400 `invalid_request` naming the parameter: on `GET` `q` (ad hoc only), `offset` and `fetch` (int32 from 0, no leading zero) in exact case, each other name an AQL parameter name (`[A-Za-z][A-Za-z0-9_]*`, so no `$` prefix and no empty name), no name repeated in any case, no bound parameter the query does not name (except `ehr_id`), and no request body (a declared `Content-Length` above 0 or a `Transfer-Encoding`). On `POST` a UTF-8 `application/json` body with no repeated member (RFC 8259 §4, also through an escape), only `q` (ad hoc), `offset`, `fetch` and `query_parameters`, and no URL parameter but `ehr_id`. |
+| A10 | A parameter sits only as the whole right-hand value of a `WHERE` comparison or as `X` of the root `ehr_id/value` predicate, else 403: a parameter in a function argument, a class or path predicate, a `LIKE` or a `MATCHES` operand could carry a substituted value into a place where it changes the query. |
+
+A failure of A1 to A5, A8 or A10 is 403 `insufficient_scope` naming the rule;
+a failure of A9 or P3 is 400 `invalid_request`.
 
 A `WHERE e/ehr_id/value = '…'` constraint is refused even when it is safe,
 with a message that points to the `FROM EHR e[ehr_id/value=…]` form. A query
@@ -2037,7 +2062,9 @@ asserted negative test.
 | a CDR past the connect or request timeout | 504 | `rfc9110 §15.6.5` | 3.10 |
 | a proxy request body over `CDR_MAX_REQUEST_BYTES` | 413 | `rfc9110 §15.5.14` | 3.10 |
 | `CDR_CA_FILE` or `CDR_ITS_REST_VERSION` set before they are implemented | the server does not start | fail loud | 4 |
-| patient AQL that does not provably read the EHR in context, a raw `+` in a checked `q`, duplicate `q` keys | 403, 400 | `aql master03`; `its-rest docs/query/Request.md`; our own design | 3.10 |
+| patient AQL that does not provably read the EHR in context (A1 to A5), a reverse solidus or `NOT CONTAINS` in it, an unsafe parameter value (A8), a parameter outside a `WHERE` comparison value or the root predicate (A10) | 403 naming `user/aql-*.s` or `user/aql-<name>.s` | `aql master03`; `its-rest docs/query/Request.md`; our own design | 3.10 |
+| in a checked AQL request: a raw `+`, a repeated or case-variant parameter, `query_parameters=` on `GET`, a body on `GET`, a leading zero in `offset` or `fetch`, a body that is not UTF-8 JSON or repeats a member, an unknown member (A9, P3) | 400 `invalid_request` | `rfc6750 §3.1`; our own design | 3.10 |
+| an `openehr-ehr-id` header or `ehr_id` query parameter that names another EHR than the path | 400 `invalid_request` | `its-rest docs/query/Request.md`; our own design | 3.10 |
 | a remote CDR address that breaks an SSRF rule, a CDR that fails the contract | refused with the rule named | OWASP; ASVS 5.0; our own design | 3.12 |
 | a remote CDR credential in a launch code | refused | `rfc9700 §4.3`; ASVS 5.0 14.2.1 | 3.12 |
 | a method a route or page does not support; a method RFC 9110 does not define | 405 with `Allow`; 501 | `rfc9110 §9.1`, `§15.5.6`, `§15.6.2` | 3.9 |
@@ -2103,6 +2130,7 @@ corrected D6, S4 and S7 and changed P1.
 | P5: `OPTIONS /` is forwarded for any valid token | our own design (capability data, no record data) | none |
 | P6: `user/` scopes are held to the patient's own EHR when the simulated user is a patient | `sal scopes-and-launch-context`; the policy is our own design | none |
 | P7: template and stored-query lists are filtered to what the scopes cover | `sal scopes-and-launch-context` (results omitted) | none |
+| P9: the strict choices of patient AQL (A1 to A10 in section 3.10): no reverse solidus and a lexed subset of the grammar, containment `AND` and `OR` only in parentheses and no `NOT CONTAINS`, exact `EHR` and `ehr_id/value`, bindings only from the app, rebuilt `GET` query strings, latest by SEMVER and a stated tolerance for a CDR that overwrites a version in place, parameter values limited to numbers, booleans and `[A-Za-z0-9._:-]+`, parameters only as `WHERE` comparison values and the root predicate, an ITS-REST-only request shape with no body on `GET` and no leading zeros; and a path call's `openehr-ehr-id` or `ehr_id` held to its `{ehr_id}` for every token | `aql grammar`, `aql master03`; `its-rest docs/query/Request.md`; our own design, the strict option where A1 to A7 left a choice | decided on #23 (owner delegated, after the security review of #162), 2026-12-11 |
 | P8: the proxy checks the token before it reads a body, so `access_token` in the query is 400 `invalid_request`, in a form body with the header 400 `invalid_request`, and in a form body alone 401 with a bare challenge; this differs from UserInfo (T8), which reads its small form first and answers 400 | `rfc6750 §2.2`, `§3.1`; the order is our own design | decided on #22 (owner delegated), 2026-12-11 |
 | D1: the launch options code, `launch`, the code, the refresh token and the session are sealed with JWE (`dir`, `A256GCM`) | RFC 7516; `rfc7518 §4.5`, `§5.3`; `rfc9700 §4.3` | none |
 | D2: an in-memory store of spent ids for codes, assertion `jti`s and refresh families, lost on restart, one replica | `rfc6749 §4.1.2`; `sal client-confidential-asymmetric`; `rfc9700 §4.14.2`; the store is our own design | none |

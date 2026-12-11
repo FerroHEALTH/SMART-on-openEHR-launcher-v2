@@ -23,6 +23,7 @@ import type { ProxyFailure } from "./errors";
 import { type ForwardContext, forward, preflightJson } from "./forward";
 import { splitProxyPath } from "./path";
 import { PROXY_CROSS_ORIGIN, toProxyResponse } from "./response";
+import { readStoredQuery } from "./stored-query";
 import { mediaType, sentTemplates, templateIdOf } from "./templates";
 import { type ProxyToken, verifyProxyToken } from "./token";
 
@@ -104,6 +105,20 @@ function factsFor(
         : ok(id);
     },
     sentTemplates: () => sentTemplates(request.headers, url.searchParams, body),
+    call: {
+      method: request.method.toUpperCase(),
+      search: url.search,
+      headers: request.headers,
+      body,
+    },
+    storedQuery() {
+      if (endpoint.kind !== "stored-query-run") {
+        return Promise.resolve(
+          err({ kind: "not-found", description: "the request names no stored query" }),
+        );
+      }
+      return readStoredQuery(context, endpoint.name, endpoint.version);
+    },
     async storedQueryExists() {
       if (endpoint.kind !== "stored-query-store") return ok(false);
       const list = await preflightJson(context, ["definition", "query", endpoint.name]);
@@ -188,13 +203,16 @@ async function handle(
     factsFor(match.endpoint, request, url, body.value, forwarding),
   );
   if (!plan.ok) return fail(plan.error);
+  const { held } = plan.value;
+  const headers = new Headers(request.headers);
+  for (const [name, value] of Object.entries(held?.headers ?? {})) headers.set(name, value);
   const relayed = await forward(
     {
       method: request.method,
-      segments,
-      search: url.search,
-      headers: request.headers,
-      body: body.value,
+      segments: held?.segments ?? segments,
+      search: held?.search ?? url.search,
+      headers,
+      body: held === undefined ? body.value : held.body,
     },
     plan.value,
     {
