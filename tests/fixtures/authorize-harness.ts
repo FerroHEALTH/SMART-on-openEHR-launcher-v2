@@ -19,6 +19,7 @@ import { encodeLaunchValue, encodeOptionsCode } from "../../src/server/launch/co
 import { AUTH_ORIGIN, T0 } from "./authorize";
 import { EHR_1, EPISODE_1 } from "./launch-options";
 import { testOrigin } from "./origin";
+import { testPeople } from "./people";
 import { testSealText } from "./test-keys";
 
 /** Keys, a context and request runners for the authorize tests. */
@@ -59,6 +60,7 @@ export async function createAuthorizeHarness(): Promise<AuthorizeHarness> {
     signing,
     clock: fixedClock(at),
     features,
+    people: testPeople,
   });
   const outcome = (
     request: Request,

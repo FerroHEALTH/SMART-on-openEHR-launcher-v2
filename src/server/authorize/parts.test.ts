@@ -145,7 +145,7 @@ describe("a patient session", () => {
       h.sealing,
       {
         typ: "session+jwe",
-        claims: { sub: EHR_1, userType: "patient", auth_time: T0, consents: [] },
+        claims: { user: EHR_1, userType: "patient", auth_time: T0, consents: [] },
         lifetimeSeconds: 60,
       },
       fixedClock(T0),

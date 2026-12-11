@@ -97,7 +97,7 @@ export async function buildStepView(
       return {
         ...base,
         step,
-        user: resolution.user?.sub ?? "",
+        user: resolution.user?.account ?? "",
         userType: options.userType,
         granted: grant.granted.map((scope) => describeScope(scope, options.userType)),
         withheld: grant.withheld.map((item) => ({

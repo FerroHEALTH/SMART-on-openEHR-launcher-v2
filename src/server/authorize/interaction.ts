@@ -13,7 +13,11 @@ import type { Session } from "./session";
 
 /** Who is signed in for a request, and since when. */
 export interface SignedInUser {
-  readonly sub: string;
+  /**
+   * The id the user signed in with: a patient's EHR id or a practitioner's id. The `sub` the
+   * tokens carry comes from it through the people directory (docs/architecture.md section 3.11).
+   */
+  readonly account: string;
   readonly authTime: number;
 }
 
@@ -39,9 +43,9 @@ export type Resolution =
  * step token, never in the form input.
  */
 export interface FlowProgress {
-  /** The `sub` signed in on the sign-in page of this request. */
+  /** The account signed in on the sign-in page of this request. */
   readonly signedIn?: string;
-  /** The `sub` who approved on the consent page of this request. */
+  /** The account that approved on the consent page of this request. */
   readonly consentedBy?: string;
   /** The EHR chosen on the EHR picker. */
   readonly ehrId?: EhrId;
@@ -64,15 +68,15 @@ export interface InteractionInput {
 }
 
 /**
- * Tells whether `sub` names a user the launch options let sign in: any well-formed id of the user
- * type when the options name none, otherwise one they name. Our own design.
+ * Tells whether `account` names a user the launch options let sign in: any well-formed id of the
+ * user type when the options name none, otherwise one they name. Our own design.
  */
-export function userFits(options: InteractiveOptions, sub: string): boolean {
+export function userFits(options: InteractiveOptions, account: string): boolean {
   if (options.userType === "patient") {
-    const ehr = ehrIdSchema.safeParse(sub);
+    const ehr = ehrIdSchema.safeParse(account);
     return ehr.success && ehrFits(options, ehr.data);
   }
-  const practitioner = practitionerIdSchema.safeParse(sub);
+  const practitioner = practitionerIdSchema.safeParse(account);
   return (
     practitioner.success &&
     (options.practitionerIds.length === 0 || options.practitionerIds.includes(practitioner.data))
@@ -90,30 +94,32 @@ function signedIn(input: InteractionInput, clock: Clock): SignedInUser | undefin
     // NOTE: launch options checked by the codec: skipLogin names exactly one user; the
     // simulated sign-in then happens without a page, so it is a fresh authentication.
     const user = options.userType === "patient" ? options.ehrIds[0] : options.practitionerIds[0];
-    return user === undefined ? undefined : { sub: user, authTime: clock.now() };
+    return user === undefined ? undefined : { account: user, authTime: clock.now() };
   }
   if (session === undefined || session.userType !== options.userType) return undefined;
-  if (!userFits(options, session.sub)) return undefined;
+  if (!userFits(options, session.user)) return undefined;
   // NOTE: OpenID Connect Core 1.0 §3.1.2.1: a sign-in on this request's own page meets prompt=login
   // and max_age, which ask for an authentication during this request.
-  if (progress?.signedIn === session.sub) return { sub: session.sub, authTime: session.auth_time };
+  if (progress?.signedIn === session.user) {
+    return { account: session.user, authTime: session.auth_time };
+  }
   if (oidc?.login === true) return undefined;
   // NOTE: OpenID Connect Core 1.0 §3.1.2.1, max_age: past it "the OP MUST attempt to actively
   // re-authenticate the End-User".
   if (oidc?.maxAge !== undefined && clock.now() - session.auth_time > oidc.maxAge) {
     return undefined;
   }
-  return { sub: session.sub, authTime: session.auth_time };
+  return { account: session.user, authTime: session.auth_time };
 }
 
 function consented(input: InteractionInput, user: SignedInUser | undefined): boolean {
   if (input.options.skipConsent) return true;
   // NOTE: before a sign-in the session's own user is the best guess of who signs in; after one,
   // only that user's consent counts. Our own design.
-  const sub = user?.sub ?? input.session?.sub;
-  if (sub !== undefined && input.progress?.consentedBy === sub) return true;
+  const account = user?.account ?? input.session?.user;
+  if (account !== undefined && input.progress?.consentedBy === account) return true;
   if (input.oidc?.consent === true || input.session === undefined) return false;
-  if (input.session.sub !== sub) return false;
+  if (input.session.user !== account) return false;
   return input.session.consents.some((consent) => {
     if (consent.client_id !== input.clientId) return false;
     const given = parseScope(consent.scope);
@@ -144,7 +150,7 @@ export function resolveInteraction(input: InteractionInput, clock: Clock): Resol
   if (input.launchContext === undefined && has(granted, "launch/patient")) {
     if (options.userType === "patient") {
       // NOTE: a patient signs in as their own EHR, so the EHR follows from the sign-in step.
-      const own = user === undefined ? undefined : ehrIdSchema.safeParse(user.sub);
+      const own = user === undefined ? undefined : ehrIdSchema.safeParse(user.account);
       ehrId = own?.success === true ? own.data : undefined;
     } else if (options.ehrIds.length === 1) {
       ehrId = options.ehrIds[0];

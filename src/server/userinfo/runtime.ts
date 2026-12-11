@@ -4,7 +4,7 @@
 import "@tanstack/react-start/server-only";
 import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
-import { syntheticPeople } from "../demo/people";
+import { getPeople } from "../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../discovery/features";
 import type { IssuerPath } from "../discovery/handler";
 import { getKeyRing } from "../keys/runtime";
@@ -19,6 +19,6 @@ export async function serveUserInfoNow(request: Request, path: IssuerPath): Prom
     signing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
-    people: syntheticPeople,
+    people: await getPeople(),
   });
 }

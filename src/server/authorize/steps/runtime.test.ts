@@ -4,15 +4,30 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { testRsaPem, testSealText } from "../../../../tests/fixtures/test-keys";
+
+// NOTE: no specification governs this: our own design. One RSA key for the file, generated
+// before the tests, so no test generates a key inside its own time limit.
+let signingPem: string;
+
+beforeAll(async () => {
+  signingPem = await testRsaPem();
+});
+
+// NOTE: no specification governs this: our own design. The first import pays the Vite transform
+// of the step pages, which takes over 10 s on a loaded machine, so it runs here with its own limit.
+beforeAll(async () => {
+  await import("./runtime");
+  vi.resetModules();
+}, 60_000);
 
 beforeEach(async () => {
   const dir = await mkdtemp(join(tmpdir(), "launcher-steps-"));
   const sealPath = join(dir, "seal-key");
   const signPath = join(dir, "signing-key.pem");
   await writeFile(sealPath, testSealText(), { mode: 0o600 });
-  await writeFile(signPath, await testRsaPem(), { mode: 0o600 });
+  await writeFile(signPath, signingPem, { mode: 0o600 });
   vi.stubEnv("LAUNCHER_SEAL_KEY_FILE", sealPath);
   vi.stubEnv("LAUNCHER_SIGNING_KEY_FILE", signPath);
   vi.stubEnv("LAUNCHER_ORIGIN", "https://launch.example.org");

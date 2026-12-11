@@ -175,10 +175,10 @@ async function applyStep(
           },
         };
       }
-      const same = session?.sub === user && session.userType === options.userType;
+      const same = session?.user === user && session.userType === options.userType;
       return newSession(
         {
-          sub: user,
+          user,
           userType: options.userType,
           auth_time: now,
           consents: same ? session.consents : [],
@@ -192,10 +192,10 @@ async function applyStep(
       // denied the request", goes to the redirect URI with state.
       if (decision === "deny") return { kind: "deny" };
       if (decision !== "approve") return { kind: "notice", notice: "Choose Allow or Deny." };
-      const sub = pending.user?.sub;
-      if (sub === undefined) return { kind: "notice", notice: "Sign in before you consent." };
-      const next = { ...progress, consentedBy: sub };
-      if (session === undefined || session.sub !== sub) {
+      const account = pending.user?.account;
+      if (account === undefined) return { kind: "notice", notice: "Sign in before you consent." };
+      const next = { ...progress, consentedBy: account };
+      if (session === undefined || session.user !== account) {
         return { kind: "next", session, progress: next, cookies: [] };
       }
       const consent = {

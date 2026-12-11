@@ -4,6 +4,7 @@
 import "@tanstack/react-start/server-only";
 import { systemClock } from "../../clock";
 import { getLauncherOrigin } from "../../config/runtime";
+import { getPeople } from "../../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../../discovery/features";
 import { getKeyRing } from "../../keys/runtime";
 import type { AuthorizePath } from "../authorize";
@@ -19,6 +20,7 @@ async function stepsContext(): Promise<StepsContext> {
     signing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
+    people: await getPeople(),
     directory: OPTIONS_ONLY_DIRECTORY,
   };
 }

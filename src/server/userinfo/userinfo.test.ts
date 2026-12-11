@@ -12,10 +12,12 @@ import {
   T0,
   VERIFIER,
 } from "../../../tests/fixtures/authorize";
+import { EHR_1, EHR_2 } from "../../../tests/fixtures/launch-options";
 import { testOrigin } from "../../../tests/fixtures/origin";
+import { testPeople } from "../../../tests/fixtures/people";
 import { createTokenHarness, type TokenHarness } from "../../../tests/fixtures/token-harness";
 import { fixedClock } from "../clock";
-import { syntheticPeople } from "../demo/people";
+import { unlistedPatientSub } from "../demo/people";
 import type { Feature } from "../discovery/features";
 import type { IssuerPath } from "../discovery/handler";
 import { answerOptions } from "../http/method-policy";
@@ -48,23 +50,24 @@ interface Tokens {
   readonly scope: string;
 }
 
-async function tokens(scope: string): Promise<Tokens> {
+async function tokens(scope: string, path: IssuerPath = SIM): Promise<Tokens> {
+  const issuer = path.kind === "sim" ? `${AUTH_ORIGIN}/sim/${path.code}` : AUTH_ORIGIN;
   const code = await h.codeFor(
-    getRequest(`${ISSUER}/auth/authorize`, {
+    getRequest(`${issuer}/auth/authorize`, {
       response_type: "code",
       client_id: "my-app",
       redirect_uri: REDIRECT_URI,
       scope,
       state: "st-userinfo",
-      aud: ISSUER,
+      aud: issuer,
       code_challenge: challenge,
       code_challenge_method: "S256",
     }),
-    SIM,
+    path,
     T0,
     FEATURES,
   );
-  const response = await h.postToken(SIM, {
+  const response = await h.postToken(path, {
     grant_type: "authorization_code",
     code,
     redirect_uri: REDIRECT_URI,
@@ -80,14 +83,15 @@ function ask(
   at = T0,
   path: IssuerPath = SIM,
 ): Promise<Response> {
-  const { url = path === SIM ? ENDPOINT : `${AUTH_ORIGIN}/auth/userinfo`, ...rest } = init;
+  const issuer = path.kind === "sim" ? `${AUTH_ORIGIN}/sim/${path.code}` : AUTH_ORIGIN;
+  const { url = `${issuer}/auth/userinfo`, ...rest } = init;
   return serveUserInfo(new Request(url, rest), path, {
     origin: testOrigin(AUTH_ORIGIN),
     sealing: h.sealing,
     signing: h.signing,
     clock: fixedClock(at),
     features: FEATURES,
-    people: syntheticPeople,
+    people: testPeople,
   });
 }
 
@@ -118,9 +122,9 @@ describe("a UserInfo request with a valid token (OpenID Connect Core 1.0 §5.3)"
     const body = await response.json();
     expect(body).toEqual({
       sub: "practitioner-01",
-      name: "Iris Voorbeeld",
-      given_name: "Iris",
-      family_name: "Voorbeeld",
+      name: "Maren Okafor",
+      given_name: "Maren",
+      family_name: "Okafor",
     });
     // NOTE: OpenID Connect Core 1.0 §5.3.2: sub "MUST be verified to exactly match" the id_token's.
     expect(body.sub).toBe(decodeJwt(id_token ?? "").sub);
@@ -132,7 +136,7 @@ describe("a UserInfo request with a valid token (OpenID Connect Core 1.0 §5.3)"
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       sub: "practitioner-01",
-      family_name: "Voorbeeld",
+      family_name: "Okafor",
     });
   });
 
@@ -174,6 +178,43 @@ describe("a UserInfo request with a valid token (OpenID Connect Core 1.0 §5.3)"
   it("accepts a token just before its exp (RFC 7519 §4.1.4)", async () => {
     const { access_token } = await tokens("openid");
     expect((await ask({ headers: bearer(access_token) }, T0 + 3599)).status).toBe(200);
+  });
+});
+
+describe("a patient sign-in (OpenID Connect Core 1.0 §2, §5.3.2, §5.7)", () => {
+  async function patientPath(ehrId: string): Promise<IssuerPath> {
+    const code = await h.simCode({
+      ...directStandaloneInput(),
+      userType: "patient",
+      practitionerIds: [],
+      ehrIds: [ehrId],
+    });
+    return { kind: "sim", code };
+  }
+
+  it("gives the id_token, the access token and UserInfo the fixture patient's id as sub", async () => {
+    const path = await patientPath(EHR_1);
+    const { access_token, id_token } = await tokens("launch/patient openid profile", path);
+    expect(decodeJwt(id_token ?? "").sub).toBe("patient-01");
+    expect(decodeJwt(access_token).sub).toBe("patient-01");
+    const response = await ask({ headers: bearer(access_token) }, T0, path);
+    expect(await response.json()).toEqual({
+      sub: "patient-01",
+      name: "Lotte Brandsma",
+      given_name: "Lotte",
+      family_name: "Brandsma",
+    });
+  });
+
+  it("gives a patient whose EHR the fixture does not list a derived sub, never the ehrId", async () => {
+    const path = await patientPath(EHR_2);
+    const { access_token, id_token } = await tokens("launch/patient openid profile", path);
+    const sub = unlistedPatientSub(EHR_2);
+    expect(sub).not.toContain(EHR_2);
+    expect(decodeJwt(id_token ?? "").sub).toBe(sub);
+    expect(decodeJwt(access_token).sub).toBe(sub);
+    const response = await ask({ headers: bearer(access_token) }, T0, path);
+    expect(await response.json()).toEqual({ sub });
   });
 });
 
