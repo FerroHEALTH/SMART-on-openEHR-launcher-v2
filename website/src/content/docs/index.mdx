@@ -45,9 +45,9 @@ completes what it describes.
 | Milestone | What it delivers | Status |
 |---|---|---|
 | [v0.1.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/1?closed=1) | The repository, the vendored specifications, the app scaffold and the design of record | done |
-| [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) | The mock authorization server: discovery, the key set, the launch code, authorize and the token endpoint for public clients are built; confidential client authentication, backend services, introspection, UserInfo, the simulated screens and the simulated errors are in progress | in progress |
-| [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) | The proxy with scope enforcement, the launch form, the pickers, the simulated EHR frame, the sample app and a CDR you name | planned |
-| [v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) | The OCI image (built from source today), the release pipeline that publishes it, and the public instance at `https://launch.ferrohealth.eu` | planned |
+| [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) | The mock authorization server: discovery, the key set, the launch code, authorize with the simulated sign-in, consent and pickers, the token endpoint for public clients and UserInfo are built; confidential client authentication, backend services, introspection and the simulated errors are in progress | in progress |
+| [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) | The proxy with scope enforcement, the launch form, the simulated EHR frame, the sample app and a CDR you name; the EHR, practitioner and episode pickers are built | planned |
+| [v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) | The OCI image and the release pipeline that publishes it with provenance and an SBOM are built; the first published image and the public instance at `https://launch.ferrohealth.eu` are planned | planned |
 | [v0.5.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/5) | An MCP server for AI agents | planned |
 
 ## The three parts
@@ -63,7 +63,10 @@ completes what it describes.
   ITS-REST and AQL calls to the configured CDR with the launcher's own CDR
   credential.
 
-All three ship as one TanStack Start app in one OCI image. The design of
+All three ship as one TanStack Start app in one OCI image. Every launcher
+page has a footer that links this site, the openEHR community forum, the
+issue tracker and the security policy, and names the running version and
+commit. The design of
 record is
 [`docs/architecture.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md)
 in the repository, which cites the specification section behind every

@@ -15,16 +15,22 @@ launcher's origin or a `/sim/{code}` issuer
 | SMART configuration | `/.well-known/smart-configuration` | built |
 | Key set (JWKS) | `/.well-known/jwks.json` | built |
 | Authorize | `/auth/authorize`, `GET` and `POST` | built |
-| Simulated sign-in, consent and pickers | `/auth/steps` | placeholder (501); [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| Simulated sign-in, consent and pickers | `/auth/steps` | built |
 | Token | `/auth/token` | built for public clients; confidential clients and backend services [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
 | OpenID Connect configuration | `/.well-known/openid-configuration` | built |
 | SMART App Styling | `/smart-style/v1.json`, under the origin | built |
 | Introspection | `/auth/introspect` | [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
-| UserInfo | `/auth/userinfo` | [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| UserInfo | `/auth/userinfo`, `GET` and `POST` | built |
 | openEHR REST API (the proxy) | `/openehr/rest/v1` | [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 
 The launcher's origin also answers `GET /healthz` with 200 `ok` once its
 configuration and keys have loaded, for a container health check.
+
+Every route answers a method it does not support with 405 and an `Allow`
+header, and a method HTTP does not define with 501. `HEAD` answers as `GET`
+without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS
+preflight on discovery, the key set, the style document and the token
+endpoint (RFC 9110 §9.3.7, §15.5.6).
 
 ## Discovery
 
@@ -41,12 +47,14 @@ here". Today the document of a local run reads:
   "jwks_uri": "http://localhost:3000/.well-known/jwks.json",
   "authorization_endpoint": "http://localhost:3000/auth/authorize",
   "token_endpoint": "http://localhost:3000/auth/token",
+  "userinfo_endpoint": "http://localhost:3000/auth/userinfo",
   "grant_types_supported": ["authorization_code"],
   "token_endpoint_auth_methods_supported": ["none"],
   "response_types_supported": ["code"],
+  "response_modes_supported": ["query"],
   "code_challenge_methods_supported": ["S256"],
   "scopes_supported": [
-    "openid", "launch", "launch/patient", "launch/episode",
+    "openid", "profile", "launch", "launch/patient", "launch/episode",
     "offline_access", "online_access",
     "patient/composition-*.cruds", "patient/aql-*.rs",
     "user/composition-*.cruds", "user/template-*.crud", "user/aql-*.cruds"
@@ -81,6 +89,7 @@ reads like this:
   "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "private_key_jwt"],
   "token_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
   "response_types_supported": ["code"],
+  "response_modes_supported": ["query"],
   "code_challenge_methods_supported": ["S256"],
   "capabilities": [
     "launch-ehr", "launch-standalone", "authorize-post",
@@ -138,7 +147,11 @@ profiles it.
   no-referrer`.
 
 A request that needs a simulated screen is redirected to `{iss}/auth/steps`,
-which answers 501 until the screens ship in v0.2.0.
+which shows them in the order SMART on openEHR, Context Selection, gives:
+sign-in, consent, then the EHR and episode pickers. Sign-in sets the sealed
+`__Host-launcher-session` cookie and records each consent, so a later
+`prompt=none` request answers with a code. Deny on the consent screen sends
+`access_denied` with your `state` to the redirect URI.
 
 ## Token
 
@@ -165,21 +178,31 @@ by default), `scope`, an `id_token` when `openid` is granted, a
 `ehrId`, `episodeId`, `need_patient_banner` and `smart_style_url`
 ([The launch context](../../concepts/launch-context/)). The access token is
 an RFC 9068 JWT (`typ` `at+jwt`, RS256) whose `aud` is the issuer's
-`org.openehr.rest` base. A refresh answer carries no `id_token`.
+`org.openehr.rest` base, plus the UserInfo endpoint when `openid` is
+granted. Its `scope` claim holds only the scopes that mean something at
+those audiences, so `launch`, `launch/patient`, `launch/episode`,
+`offline_access` and `online_access` appear in the token response `scope`
+only (RFC 9068 §2.2.3). A refresh answer carries no `id_token`.
 
 `client_secret_basic` and `private_key_jwt` for confidential clients, and
 the `client_credentials` grant for backend services, are planned for
 [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2); until then they answer `invalid_client` and
 `unsupported_grant_type`.
 
-## Introspection and UserInfo
+## UserInfo
 
-Planned for v0.2.0, as
-[architecture, sections 3.6 and 3.7](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#36-userinfo-and-the-id_token)
-describe:
+`GET` and `POST {iss}/auth/userinfo` (OpenID Connect Core 1.0 §5.3) return
+`sub` for an access token granted `openid`, and `name`, `given_name` and
+`family_name` of the simulated user with `profile`. Send the token in the
+`Authorization: Bearer` header. A missing, invalid or expired token gets the
+RFC 6750 §3 challenge, a token without `openid` gets 403
+`insufficient_scope`, and `access_token` in the query or a form body gets
+400 `invalid_request`.
 
-- **Introspection:** `POST {iss}/auth/introspect` (RFC 7662), with the launch
-  context of the token response; an expired, altered or foreign token
-  answers `{"active": false}`.
-- **UserInfo:** `GET` and `POST {iss}/auth/userinfo` for the `profile` scope,
-  with `sub`, `name`, `given_name` and `family_name` of the simulated user.
+## Introspection
+
+`POST {iss}/auth/introspect` (RFC 7662) is planned for
+[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2), as
+[architecture, section 3.7](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#37-introspection)
+describes. It returns the launch context of the token response, and an
+expired, altered or foreign token answers `{"active": false}`.

@@ -42,10 +42,10 @@ is the launcher's proxy.
 
 ## What is built today
 
-Discovery, the key set, the sealed launch code, the authorize endpoint and
-the token endpoint for public clients are on `main`. Confidential client
-authentication, backend services, introspection, UserInfo and the simulated
-screens complete
+Discovery, the key set, the sealed launch code, the authorize endpoint with
+its simulated sign-in, consent and pickers, the token endpoint for public
+clients and UserInfo are on `main`. Confidential client authentication,
+backend services, introspection and the simulated errors complete
 [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2);
 the proxy and the launcher pages are
 [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).

@@ -7,9 +7,10 @@ description: The synthetic EHRs, practitioners and episodes the launcher offers,
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 The sandbox holds **synthetic demo data only**. Never put real patient data
-into it. The demo data and the pickers that show it are planned for
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3);
-this page describes the design, from
+into it. The fixture and the pickers that show the demo data are built;
+the proxy that lets your app read and write it is
+[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
+The design is in
 [architecture, section 3.11](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#311-demo-data-and-fixtures).
 
 ## Where each piece comes from
@@ -24,7 +25,9 @@ or know an encounter, so the launcher combines two sources.
 | practitioners, the token `sub` and the UserInfo names | the same fixture |
 | episodes | the EHR directory on the CDR |
 
-The fixture never asserts that an EHR exists. An EHR the CDR does not know
+The fixture is `fixtures/ferroehr-sandbox.json` in the repository, with its
+schema in `fixtures/launch-fixture.schema.json`; `LAUNCHER_FIXTURE_FILE`
+replaces it for another CDR. The fixture never asserts that an EHR exists. An EHR the CDR does not know
 is shown as missing, and an unreachable CDR is an error, never an empty
 list. The banner labels the names as synthetic display data.
 
@@ -48,6 +51,21 @@ CDR. They survive its nightly wipe and reseed. Each has the directory folder
 
 Patients 7 and 8 let you test how your app handles an EHR whose
 `EHR_STATUS` says `is_queryable` or `is_modifiable` is false.
+
+## The pickers
+
+The pickers are at `/launch-context`, and the authorize flow shows the same
+EHR and episode pickers when a launch asks for them.
+
+- **EHR picker:** a dialog that lists the fixture's EHRs, each read from the
+  CDR, plus the EHRs an AQL population query finds. Search by name, patient
+  id or `ehr_id`, filter by sex, age and status, sort by name or age, and
+  copy an `ehr_id`. It takes exactly one EHR for an EHR launch and any
+  number for a standalone launch, badges the EHRs that are not queryable,
+  not modifiable or missing on the CDR, and takes an `ehr_id` you type.
+- **Practitioner picker:** a type-ahead list of the fixture's practitioners.
+- **Episode picker:** no episode, ask during the launch, or a sub-folder of
+  the EHR directory's `episodes` folder.
 
 ## A CDR you name
 

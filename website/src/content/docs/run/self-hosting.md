@@ -7,11 +7,19 @@ description: Build and run the launcher yourself, and the environment variables 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 Run your own instance when you want the launcher next to a CDR on
-`localhost` or a private network, or a sandbox of your own. The release
-pipeline publishes the image as
-`ghcr.io/ferrohealth/smart-on-openehr-launcher` from
-[v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4).
-Until then, build it from source.
+`localhost` or a private network, or a sandbox of your own. Each release
+publishes the image as `ghcr.io/ferrohealth/smart-on-openehr-launcher:X.Y.Z`,
+with signed build provenance and an SPDX SBOM, after a Trivy scan
+([`docs/release.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/release.md)).
+The first published release is
+[v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4);
+until then, build the image from source. Verify a published image before you
+run it:
+
+```sh
+gh attestation verify oci://ghcr.io/ferrohealth/smart-on-openehr-launcher@<digest> \
+  --owner FerroHEALTH
+```
 
 ## The image
 
@@ -32,8 +40,8 @@ password as compose secrets from files; use it as the model for a server.
 ## Build without a container
 
 Install the toolchain and the dependencies as
-[Getting started](../../getting-started/) shows, then build and serve the
-production build:
+[Getting started](../../getting-started/) shows, set the keys and the CDR
+variables it names, then build and serve the production build:
 
 ```sh
 pnpm build
@@ -63,6 +71,12 @@ unless you set `PORT`.
 | `LAUNCHER_SEAL_KEY_PREVIOUS_FILE` | no | the previous sealing key, used to open only, so artefacts sealed before a rotation still open until they expire |
 | `LAUNCHER_SIGNING_KEY_FILE` | no | the RSA signing key, PKCS #8 PEM, at least 2048 bits; unset, the server generates one at each start |
 | `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` | no | the previous signing key, still published in the key set until its tokens expire |
+| `CDR_BASE_URL` | yes | the CDR's full ITS-REST root, ending in `/v1`; the pickers read it now, and the proxy will forward only below it |
+| `CDR_AUTH` | yes | `basic` or `none` |
+| `CDR_USERNAME`, `CDR_PASSWORD_FILE` | with `basic` | the launcher's own CDR login; the password from a file only, and a password in an environment variable is refused |
+| `CDR_REQUEST_TIMEOUT_MS` | no, default `30000` | the bound on each CDR read |
+| `LAUNCHER_FIXTURE_FILE` | no | the synthetic display fixture, by default the bundled `fixtures/ferroehr-sandbox.json` ([Demo data](../../reference/demo-data/)) |
+| `LAUNCHER_VERSION`, `LAUNCHER_REVISION` | no | the version and commit the page footer names; the image sets them from its build arguments, and a value that does not parse stops the server |
 
 `pnpm keys:generate` writes a sealing key and a signing key for a local run.
 The signing key is not secret-grade, because a sandbox token grants nothing
@@ -77,12 +91,9 @@ The public instance's compose file already sets the `CDR_*` values.
 
 | Variable | Meaning |
 |---|---|
-| `LAUNCHER_FIXTURE_FILE` | the synthetic display fixture ([Demo data](../../reference/demo-data/)) |
-| `CDR_BASE_URL` | the CDR's full ITS-REST root, including `/v1`; the proxy forwards only below it |
 | `CDR_PUBLIC_BASE_URL` | another prefix the CDR uses in `Location` and `meta._href`, rewritten to the proxy base |
-| `CDR_AUTH`, `CDR_USERNAME`, `CDR_PASSWORD_FILE` | the launcher's own CDR credential: `basic` or `none`; the password from a file only |
 | `CDR_CA_FILE` | a PEM bundle for a configured CDR on a private CA |
-| `CDR_CONNECT_TIMEOUT_MS`, `CDR_REQUEST_TIMEOUT_MS`, `CDR_MAX_RESPONSE_BYTES` | limits on every CDR call |
+| `CDR_CONNECT_TIMEOUT_MS`, `CDR_MAX_RESPONSE_BYTES` | limits on every CDR call |
 | `CDR_ADL2_TEMPLATES`, `CDR_STORED_QUERIES`, `CDR_ITS_REST_VERSION` | what the configured CDR supports |
 | `REMOTE_CDR_MODE` | `off`, `open` or `session`: whether a developer may name a CDR; default `off` |
 | `REMOTE_CDR_SEAL_KEY_FILE`, `REMOTE_CDR_SEAL_KEY_PREVIOUS_FILE` | the secret key that seals a named CDR's credential |

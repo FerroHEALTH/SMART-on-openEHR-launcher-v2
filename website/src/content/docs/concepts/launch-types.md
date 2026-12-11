@@ -39,9 +39,10 @@ The issuer is either the launcher's origin, which uses the default options
 (an open client, every screen shown, PKCE required), or a `/sim/{code}`
 issuer that carries the options you chose.
 
-The authorize and token endpoints for both interactive launch types are
-built. The simulated screens complete
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2).
+The authorize endpoint, its simulated screens and the token endpoint are
+built for both interactive launch types. The consent screen describes every
+granted scope in plain language, lists each scope left out with its reason,
+and Deny sends `access_denied` back to your app.
 
 ## Backend services
 

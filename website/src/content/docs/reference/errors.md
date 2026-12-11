@@ -23,6 +23,7 @@ from OpenID Connect Core 1.0 §3.1.2.6.
 | `invalid_scope` | a malformed scope, letters outside the ceiling, `patient/` without a launch scope ([Scopes](../scopes/)) |
 | `unsupported_response_type` | a `response_type` other than `code` |
 | `login_required`, `consent_required`, `interaction_required` | `prompt=none` when a screen would be needed |
+| `access_denied` | the simulated user chose Deny on the consent screen |
 | `invalid_grant` | an expired, spent or foreign code, a `redirect_uri` or `client_id` that does not match the code, a wrong `code_verifier`, a spent or revoked refresh token |
 | `invalid_client` | a public client that presents a credential; for now also every confidential client, until client authentication ships in v0.2.0 |
 | `unsupported_grant_type` | a grant other than `authorization_code` and `refresh_token`, including `client_credentials` until backend services ship |
@@ -36,8 +37,9 @@ your `redirect_uri` with `error`, `error_description` and your `state`.
 
 From
 [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3),
-the proxy (and UserInfo from v0.2.0) answers as RFC 6750 §3 defines, in the
-`WWW-Authenticate` header and the same fields in a JSON body.
+the proxy answers as RFC 6750 §3 defines, in the `WWW-Authenticate` header
+and the same fields in a JSON body. UserInfo, built today, answers its
+errors the same way.
 
 | Case | Status | `WWW-Authenticate` |
 |---|---|---|
