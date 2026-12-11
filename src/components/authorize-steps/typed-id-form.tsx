@@ -36,7 +36,7 @@ export function TypedIdForm({
   const invalid = problem === undefined ? undefined : true;
   return (
     <details open={problem !== undefined} className="group">
-      <summary className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-1 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+      <summary className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-1 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
         <ChevronRightIcon aria-hidden="true" className="size-4 group-open:rotate-90" />
         {summary}
       </summary>

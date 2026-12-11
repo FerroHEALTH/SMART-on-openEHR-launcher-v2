@@ -94,7 +94,7 @@ function RequestDetails({ view }: Readonly<{ view: StepView }>) {
   const { request } = view;
   return (
     <details className="group rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">
-      <summary className="min-h-6 cursor-pointer rounded-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <summary className="min-h-6 cursor-pointer rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
         The authorization request
       </summary>
       <dl className="flex flex-col gap-2 pt-3">

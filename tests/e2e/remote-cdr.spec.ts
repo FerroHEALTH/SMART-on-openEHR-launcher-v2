@@ -70,7 +70,7 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("row").filter({ hasText: STUB_EHR.discovered })).toBeVisible();
     // The remote picker reads one page; it says so in plain view (R13).
-    await expect(dialog.getByText("It shows at most 50.")).toBeVisible();
+    await expect(dialog.getByText(/on the CDR, up to 50\./)).toBeVisible();
     // The dialog fades in; axe judges contrast once the animation has finished.
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     await expectNoAxeViolations(page);
@@ -92,7 +92,7 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
     await openCdrSection(page, search.toString());
     await checkWithBasicLogin(page);
     await expect(page.getByRole("region", { name: "Launch" }).getByRole("status")).toContainText(
-      "Enter your app’s launch URL to use Launch, or launch the sample app.",
+      "Launch needs your app’s launch URL.",
     );
     const opened = context.waitForEvent("page");
     await page.getByRole("button", { name: "Launch the sample app" }).click();

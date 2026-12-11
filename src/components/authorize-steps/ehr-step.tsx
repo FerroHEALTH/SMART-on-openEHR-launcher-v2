@@ -14,7 +14,13 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { CdrProblemAlert } from "@/components/pickers/cdr-problem-alert";
-import { ehrLabel, SEX_LABEL } from "@/components/pickers/ehr-labels";
+import {
+  EHR_SEARCH_FAILED,
+  ehrLabel,
+  ehrListIntro,
+  NO_EHRS_DESCRIPTION,
+  SEX_LABEL,
+} from "@/components/pickers/ehr-labels";
 import { EhrStatusBadges } from "@/components/pickers/ehr-status-badges";
 import { PatientAge, PatientNameLines } from "@/components/pickers/patient-cells";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -123,10 +129,8 @@ function EhrRow({ ehr, invalid }: Readonly<{ ehr: PickerEhr; invalid: boolean }>
       <TableCell>{ehr.display === null ? null : SEX_LABEL[ehr.display.sex]}</TableCell>
       <TableCell>{ehr.display === null ? null : <PatientAge display={ehr.display} />}</TableCell>
       <TableCell>
-        <code className="font-mono text-xs">
-          <span aria-hidden="true">{shortEhrId(ehr.ehrId)}</span>
-          <span className="sr-only">{ehr.ehrId}</span>
-        </code>
+        <code className="font-mono text-xs">{shortEhrId(ehr.ehrId)}</code>{" "}
+        <span className="sr-only">(full ehr_id {ehr.ehrId})</span>
       </TableCell>
       <TableCell className="whitespace-normal">
         <EhrStatusBadges
@@ -143,29 +147,13 @@ function DiscoveryNote({ discovery }: Readonly<{ discovery: EhrDiscovery }>) {
   if (discovery.mode === "fixture") return null;
   const { outcome } = discovery;
   if (!outcome.ok) {
-    return (
-      <CdrProblemAlert
-        title="AQL discovery failed; the list shows the fixture's EHRs only"
-        problem={outcome.problem}
-      />
-    );
+    return <CdrProblemAlert title={EHR_SEARCH_FAILED} problem={outcome.problem} />;
   }
   return (
-    <details className="text-sm text-muted-foreground">
-      <summary className="inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-        <InfoIcon aria-hidden="true" className="size-4" />
-        This list includes EHRs found by AQL. It shows at most {outcome.limit}. A not-queryable EHR
-        shows only when the fixture names it.
-        {outcome.truncated
-          ? ` The CDR holds more than ${outcome.limit}; add another by its ehr_id.`
-          : null}{" "}
-        Why?
-      </summary>
-      <p className="pt-1">
-        AQL discovery runs a population query over every EHR of the CDR, and a CDR leaves out an EHR
-        whose EHR_STATUS says it is not queryable. Add such an EHR by its ehr_id.
-      </p>
-    </details>
+    <p className="flex max-w-[75ch] items-start gap-1.5 text-sm text-muted-foreground">
+      <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      {ehrListIntro(outcome.limit, outcome.truncated)}
+    </p>
   );
 }
 
@@ -248,7 +236,7 @@ function EhrList({ view }: Readonly<{ view: EhrPickerView }>) {
         <EmptyState
           icon={<UsersIcon aria-hidden="true" />}
           title="The CDR holds no EHRs to offer"
-          description="The fixture names no EHR and AQL discovery found none. Add an EHR by its ehr_id below."
+          description={NO_EHRS_DESCRIPTION}
         />
       ) : matched.length === 0 ? (
         <EmptyState

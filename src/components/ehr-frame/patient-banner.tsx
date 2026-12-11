@@ -8,10 +8,15 @@ import { ageText } from "@/components/pickers/patient-cells";
 import { Badge } from "@/components/ui/badge";
 import type { PatientBanner as Banner } from "@/lib/ehr-frame/banner";
 import { formatPersonName } from "@/lib/pickers/types";
+import { cn } from "@/lib/utils";
 
-function Item({ term, children }: Readonly<{ term: string; children: ReactNode }>) {
+function Item({
+  term,
+  className,
+  children,
+}: Readonly<{ term: string; className?: string; children: ReactNode }>) {
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className={cn("flex min-w-0 flex-col", className)}>
       <dt className="text-xs text-muted-foreground">{term}</dt>
       <dd className="min-w-0 text-sm font-medium break-words">{children}</dd>
     </div>
@@ -58,7 +63,8 @@ export function PatientBanner({ banner }: Readonly<{ banner: Banner }>) {
             )}
           </>
         )}
-        <Item term="ehr_id">
+        {/* The full ehr_id takes two columns, so it stays on one line from sm up. */}
+        <Item term="ehr_id" className="col-span-2 sm:col-span-3 lg:col-span-2">
           <code className="font-mono text-xs break-all">{banner.ehrId}</code>
         </Item>
       </dl>

@@ -32,7 +32,7 @@ import { err, ok } from "@/lib/result";
 import { pickerQueries } from "@/server/pickers/queries";
 import { CdrProblemAlert } from "./cdr-problem-alert";
 import { EhrFilters } from "./ehr-filters";
-import { ehrLabel } from "./ehr-labels";
+import { EHR_SEARCH_FAILED, ehrLabel, ehrListIntro, NO_EHRS_DESCRIPTION } from "./ehr-labels";
 import { type EhrSelectMode, EhrTable } from "./ehr-table";
 import { IdEntry } from "./id-entry";
 import { usePickerCdr } from "./picker-cdr";
@@ -68,34 +68,13 @@ function DiscoveryNote({ discovery }: Readonly<{ discovery: EhrDiscovery }>) {
   }
   const { outcome } = discovery;
   if (!outcome.ok) {
-    return (
-      <CdrProblemAlert
-        title="AQL discovery failed; the list shows the fixture's EHRs only"
-        problem={outcome.problem}
-      />
-    );
+    return <CdrProblemAlert title={EHR_SEARCH_FAILED} problem={outcome.problem} />;
   }
   return (
-    <Collapsible className="text-sm text-muted-foreground">
-      <p className="flex flex-wrap items-center gap-x-1">
-        <InfoIcon aria-hidden="true" className="size-4" />
-        This list includes EHRs found by AQL. It shows at most {outcome.limit}. A not-queryable EHR
-        shows only when the fixture names it.
-        {outcome.truncated
-          ? ` The CDR holds more than ${outcome.limit}; add another by its ehr_id.`
-          : null}
-        <CollapsibleTrigger asChild>
-          <Button type="button" variant="link" size="sm" className="group h-6 px-1">
-            Why
-            <ChevronRightIcon aria-hidden="true" className="group-data-[state=open]:rotate-90" />
-          </Button>
-        </CollapsibleTrigger>
-      </p>
-      <CollapsibleContent className="pt-1">
-        AQL discovery runs a population query over every EHR of the CDR, and a CDR leaves out an EHR
-        whose EHR_STATUS says it is not queryable. Add such an EHR by its ehr_id.
-      </CollapsibleContent>
-    </Collapsible>
+    <p className="flex max-w-[75ch] items-start gap-1.5 text-sm text-muted-foreground">
+      <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      {ehrListIntro(outcome.limit, outcome.truncated)}
+    </p>
   );
 }
 
@@ -240,10 +219,7 @@ export function EhrBrowser({
                 <UsersIcon aria-hidden="true" />
               </EmptyMedia>
               <EmptyTitle>The CDR holds no EHRs to offer</EmptyTitle>
-              <EmptyDescription>
-                The fixture names no EHR and AQL discovery found none. Add an EHR by its ehr_id
-                below.
-              </EmptyDescription>
+              <EmptyDescription>{NO_EHRS_DESCRIPTION}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : matched.length === 0 && unresolved.length === 0 ? (

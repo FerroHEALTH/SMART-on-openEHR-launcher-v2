@@ -38,7 +38,7 @@ function TabTrigger({
   return (
     <TabsTrigger
       value={value}
-      className="h-8 flex-1 px-3 data-active:text-primary sm:flex-none dark:data-active:text-primary"
+      className="h-8 flex-1 px-3 data-active:text-primary sm:flex-none dark:data-active:bg-background dark:data-active:text-primary"
     >
       <span>
         {label}

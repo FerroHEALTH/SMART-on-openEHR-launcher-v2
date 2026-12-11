@@ -178,9 +178,7 @@ test.describe("the launch form", () => {
     await page.goto("/");
     // An empty form can launch the sample app with the first fixture EHR (#28), so the journey
     // removes the EHR and types a launch URL that cannot be opened.
-    await expect(statusLine(page)).toContainText(
-      "Enter your app’s launch URL to use Launch, or launch the sample app.",
-    );
+    await expect(statusLine(page)).toContainText("Launch needs your app’s launch URL.");
     await page.getByRole("button", { name: "Remove Lotte Brandsma" }).click();
     await page
       .getByRole("textbox", { name: "Your app's launch URL" })

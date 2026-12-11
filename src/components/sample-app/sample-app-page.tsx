@@ -4,7 +4,9 @@
 import { Link } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { PAGE_WIDTH } from "@/components/layout/page-width";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 /**
  * Lays out a page of the sample app: its one heading, the sandbox statement, a way back to the
@@ -15,7 +17,7 @@ export function SampleAppPage({
   children,
 }: Readonly<{ title: string; children: ReactNode }>) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
+    <div className={cn(PAGE_WIDTH, "flex flex-col gap-6 py-8")}>
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex flex-wrap items-center gap-3">

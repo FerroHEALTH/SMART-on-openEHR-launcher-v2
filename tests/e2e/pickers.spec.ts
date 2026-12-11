@@ -80,10 +80,8 @@ test.describe("the pickers of the launch form", () => {
     await expect(row(page, "Nienke Ploeger").getByRole("checkbox")).toBeDisabled();
     await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("Found by AQL");
     await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("No display data");
-    await expect(dialog(page)).toContainText("This list includes EHRs found by AQL.");
-    await dialog(page).getByRole("button", { name: "Why" }).click();
     await expect(dialog(page)).toContainText(
-      "leaves out an EHR whose EHR_STATUS says it is not queryable",
+      "The list shows this launcher's demo EHRs and the other EHRs it finds on the CDR, up to 200. An EHR you expect can be missing because its EHR status keeps it out of searches; add it by its ehr_id below.",
     );
     await expectNoAxeViolations(page);
   });
@@ -100,6 +98,41 @@ test.describe("the pickers of the launch form", () => {
     await expect(row(page, "<b>Markup</b>")).toBeVisible();
     await expect(page.locator("body b, body img")).toHaveCount(0);
     await expect(page).toHaveTitle(TITLE);
+  });
+
+  test("reads each cell of an EHR row as words, with the birth date once (#188)", async ({
+    page,
+  }) => {
+    await page.goto(withEhrs(STUB_EHR.markup));
+    await openDialog(page);
+    const markup = row(page, "<b>Markup</b>");
+    const text = (await markup.textContent()) ?? "";
+    // The deliberate markup record (patient-10) is plain text, and no two values run together.
+    expect(text).toContain("<b>Markup</b> <script>document.title='x'</script>");
+    const ehrId = `${STUB_EHR.markup.slice(0, 8)} (full ehr_id ${STUB_EHR.markup})`;
+    expect(text).toContain(ehrId);
+    expect(text).not.toContain(`${STUB_EHR.markup.slice(0, 8)}${STUB_EHR.markup}`);
+    const born = text.match(/born \d{4}-\d{2}-\d{2}/g) ?? [];
+    expect(born).toHaveLength(1);
+    expect(text.match(/\d{4}-\d{2}-\d{2}/g)).toHaveLength(1);
+    expect(text).toMatch(/\d+ born \d{4}-\d{2}-\d{2}/);
+    const cells = await markup.getByRole("cell").allTextContents();
+    expect(cells[3]).toMatch(/^\d+ born \d{4}-\d{2}-\d{2}$/);
+    expect(cells[4]).toBe(ehrId);
+    await expect(markup.getByRole("cell").nth(3)).toHaveAccessibleName(
+      /^\d+ born \d{4}-\d{2}-\d{2}$/,
+    );
+    // The copy button's name follows the id in the cell's name.
+    await expect(markup.getByRole("cell").nth(4)).toHaveAccessibleName(
+      `${ehrId} Copy the ehr_id of <b>Markup</b> <script>document.title='x'</script>`,
+    );
+    await expect(markup).toHaveAccessibleName(
+      new RegExp(
+        `<b>Markup</b> <script>document\\.title='x'</script>.* \\d+ born \\d{4}-\\d{2}-\\d{2} ${STUB_EHR.markup.slice(0, 8)} \\(full ehr_id ${STUB_EHR.markup}\\)`,
+      ),
+    );
+    await expect(page.locator("body b, body img")).toHaveCount(0);
+    await expectNoAxeViolations(page);
   });
 
   test("searches, filters and sorts the EHRs and announces the count", async ({ page }) => {

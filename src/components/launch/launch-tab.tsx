@@ -9,7 +9,7 @@ import { withForm } from "@/components/form/app-form";
 import { PickerCdrProvider } from "@/components/pickers/picker-cdr";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
+import { FieldDescription, FieldGroup, FieldSet } from "@/components/ui/field";
 import { splitList } from "@/lib/launch/form-request";
 import type { RemoteCdrChoice } from "@/lib/launch/options";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,7 @@ import {
   onlyEhrId,
   PractitionerPickerField,
 } from "./context-pickers";
+import { FormSection } from "./form-section";
 import { launchFormOptions } from "./launch-form-options";
 
 const KIND_HELP = new Map(
@@ -86,141 +87,152 @@ export const LaunchTab = withForm({
 
     return (
       <div className="grid gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-10 xl:grid-cols-3 xl:grid-rows-1 xl:gap-x-12">
-        <FieldGroup className="max-w-2xl gap-6 md:col-start-1 md:row-start-1">
-          <form.AppField name="launchType">
-            {(field) => (
-              <field.SelectField<LaunchKind>
-                label="Launch type"
-                description={KIND_HELP.get(kind)}
-                groups={LAUNCH_KIND_CHOICES}
-                mapping={{
-                  current: kind,
-                  choose: (next) => {
-                    const parts = launchKindParts(next);
-                    field.handleChange(parts.launchType);
-                    if (parts.userType !== undefined)
-                      form.setFieldValue("userType", parts.userType);
-                  },
-                }}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="simulatedError">
-            {(field) => (
-              <field.SelectField
-                label="Simulated error"
-                description={simulatedErrorHelp(simulatedError)}
-                groups={simulatedErrorChoices(backend)}
-              />
-            )}
-          </form.AppField>
-        </FieldGroup>
+        <FormSection title="Launch settings" className="max-w-2xl md:col-start-1 md:row-start-1">
+          <FieldGroup className="gap-6">
+            <form.AppField name="launchType">
+              {(field) => (
+                <field.SelectField<LaunchKind>
+                  label="Launch type"
+                  description={KIND_HELP.get(kind)}
+                  groups={LAUNCH_KIND_CHOICES}
+                  mapping={{
+                    current: kind,
+                    choose: (next) => {
+                      const parts = launchKindParts(next);
+                      field.handleChange(parts.launchType);
+                      if (parts.userType !== undefined)
+                        form.setFieldValue("userType", parts.userType);
+                    },
+                  }}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="simulatedError">
+              {(field) => (
+                <field.SelectField
+                  label="Simulated error"
+                  description={simulatedErrorHelp(simulatedError)}
+                  groups={simulatedErrorChoices(backend)}
+                />
+              )}
+            </form.AppField>
+          </FieldGroup>
+        </FormSection>
         {backend ? null : (
           <PickerCdrProvider value={pickerCdr}>
-            <FieldGroup className="max-w-2xl gap-6 md:col-start-2 md:row-span-2 md:row-start-1 xl:row-span-1">
-              <form.AppField name="ehrIds">
-                {() => (
-                  <EhrPickerField
-                    single={ehr}
-                    onPicked={() => form.setFieldValue("episodeId", "")}
-                  />
-                )}
-              </form.AppField>
-              {patient ? null : (
-                <form.AppField name="practitionerIds">
-                  {() => <PractitionerPickerField />}
-                </form.AppField>
-              )}
-              <form.AppField name="episodeId">
-                {() => (
-                  <EpisodePickerField
-                    ehrId={onlyEhr}
-                    mode={episodeMode}
-                    onModeChange={(next) => form.setFieldValue("episodeMode", next)}
-                  />
-                )}
-              </form.AppField>
-            </FieldGroup>
-          </PickerCdrProvider>
-        )}
-        <FieldGroup
-          className={cn(
-            "max-w-2xl gap-6 md:col-start-1 md:row-start-2 xl:row-start-1",
-            backend ? "xl:col-start-2" : "xl:col-start-3",
-          )}
-        >
-          {backend ? null : (
-            <FieldSet>
-              <FieldLegend variant="label">Options</FieldLegend>
-              <FieldGroup className="gap-4">
-                {ehr ? (
-                  <>
-                    <form.AppField name="simulateEhrFrame">
-                      {(field) => (
-                        <field.SwitchField label="Open the app in the simulated EHR frame" />
-                      )}
-                    </form.AppField>
-                    {framed ? (
-                      <form.AppField name="showFrameBanner">
-                        {(field) => (
-                          <field.SwitchField
-                            label="Show the patient banner in the EHR frame"
-                            description="While the frame shows it, the token response sends need_patient_banner false; switched off, it sends true and your app shows its own."
-                          />
-                        )}
-                      </form.AppField>
-                    ) : null}
-                  </>
-                ) : null}
-                <form.AppField name="skipLogin">
-                  {(field) => (
-                    <field.SwitchField
-                      label="Skip the sign-in screen"
-                      disabledReason={skipLoginReason}
+            <FormSection
+              title="Who and what"
+              className="max-w-2xl md:col-start-2 md:row-span-2 md:row-start-1 xl:row-span-1"
+            >
+              <FieldGroup className="gap-6">
+                <form.AppField name="ehrIds">
+                  {() => (
+                    <EhrPickerField
+                      single={ehr}
+                      onPicked={() => form.setFieldValue("episodeId", "")}
                     />
                   )}
                 </form.AppField>
-                <form.AppField name="skipConsent">
-                  {(field) => <field.SwitchField label="Skip the consent screen" />}
+                {patient ? null : (
+                  <form.AppField name="practitionerIds">
+                    {() => <PractitionerPickerField />}
+                  </form.AppField>
+                )}
+                <form.AppField name="episodeId">
+                  {() => (
+                    <EpisodePickerField
+                      ehrId={onlyEhr}
+                      mode={episodeMode}
+                      onModeChange={(next) => form.setFieldValue("episodeMode", next)}
+                    />
+                  )}
                 </form.AppField>
               </FieldGroup>
-            </FieldSet>
+            </FormSection>
+          </PickerCdrProvider>
+        )}
+        <FormSection
+          title="Options"
+          className={cn(
+            "max-w-2xl md:col-start-1 md:row-start-2 xl:row-start-1",
+            backend ? "xl:col-start-2" : "xl:col-start-3",
           )}
-          <Collapsible
-            open={moreOpen || lifetimeSet || lifetimeInvalid || cdrNamed}
-            onOpenChange={setMoreOpen}
-          >
-            <CollapsibleTrigger asChild>
-              <Button type="button" variant="ghost" className="group -ml-2.5 h-9">
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className="transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none"
-                />
-                More options
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="flex flex-col gap-6 pt-2">
-              <form.AppField name="accessTokenLifetime">
-                {(field) => (
-                  <field.TextField
-                    label="Access token lifetime in seconds"
-                    description={backend ? "Optional, at most 300." : "Optional, at most 3600."}
-                    inputMode="numeric"
-                    autoComplete="off"
-                  />
-                )}
-              </form.AppField>
-              {remote.mode === "off" ? (
-                <div className="flex flex-col gap-1">
-                  <p className="text-sm font-medium">CDR</p>
-                  <FieldDescription>The CDR this launcher is configured with.</FieldDescription>
-                </div>
-              ) : (
-                <CdrSection form={form} sessionMode={remote.mode === "session"} />
+        >
+          {(headingId) => (
+            <FieldGroup className="gap-6">
+              {backend ? null : (
+                <FieldSet aria-labelledby={headingId}>
+                  <FieldGroup className="gap-4">
+                    {ehr ? (
+                      <>
+                        <form.AppField name="simulateEhrFrame">
+                          {(field) => (
+                            <field.SwitchField label="Open the app in the simulated EHR frame" />
+                          )}
+                        </form.AppField>
+                        {framed ? (
+                          <form.AppField name="showFrameBanner">
+                            {(field) => (
+                              <field.SwitchField
+                                label="Show the patient banner in the EHR frame"
+                                description="While the frame shows it, the token response sends need_patient_banner false; switched off, it sends true and your app shows its own."
+                              />
+                            )}
+                          </form.AppField>
+                        ) : null}
+                      </>
+                    ) : null}
+                    <form.AppField name="skipLogin">
+                      {(field) => (
+                        <field.SwitchField
+                          label="Skip the sign-in screen"
+                          disabledReason={skipLoginReason}
+                        />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="skipConsent">
+                      {(field) => <field.SwitchField label="Skip the consent screen" />}
+                    </form.AppField>
+                  </FieldGroup>
+                </FieldSet>
               )}
-            </CollapsibleContent>
-          </Collapsible>
-        </FieldGroup>
+              <Collapsible
+                open={moreOpen || lifetimeSet || lifetimeInvalid || cdrNamed}
+                onOpenChange={setMoreOpen}
+              >
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="ghost" className="group -ml-2.5 h-9">
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none"
+                    />
+                    More options
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="flex flex-col gap-6 pt-2">
+                  <form.AppField name="accessTokenLifetime">
+                    {(field) => (
+                      <field.TextField
+                        label="Access token lifetime in seconds"
+                        description={backend ? "Optional, at most 300." : "Optional, at most 3600."}
+                        inputMode="numeric"
+                        autoComplete="off"
+                      />
+                    )}
+                  </form.AppField>
+                  {remote.mode === "off" ? (
+                    <div className="flex flex-col gap-1">
+                      <p className="text-sm font-medium">CDR</p>
+                      <FieldDescription>The CDR this launcher is configured with.</FieldDescription>
+                    </div>
+                  ) : (
+                    <CdrSection form={form} sessionMode={remote.mode === "session"} />
+                  )}
+                </CollapsibleContent>
+              </Collapsible>
+            </FieldGroup>
+          )}
+        </FormSection>
       </div>
     );
   },

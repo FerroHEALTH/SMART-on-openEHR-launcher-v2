@@ -35,7 +35,7 @@ export function NativeRadio({ className, ...props }: Omit<ComponentProps<"input"
     <input
       type="radio"
       className={cn(
-        "size-4 shrink-0 accent-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+        "size-4 shrink-0 accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -69,7 +69,7 @@ export function ChoiceCard({
   return (
     <FieldLabel
       htmlFor={id}
-      className="w-full rounded-lg border p-3 has-checked:border-primary/40 has-checked:bg-primary/5 has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+      className="w-full rounded-lg border p-3 has-checked:border-primary/40 has-checked:bg-primary/5 has-focus-visible:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring"
     >
       <NativeRadio
         id={id}
