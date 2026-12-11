@@ -19,8 +19,9 @@ import { PERMISSION_ORDER } from "./types";
  * The circumstances of a grant that the scope rules depend on.
  *
  * In the authorization code flow, `launchType` `ehr` means the authorize request carried the
- * `launch` parameter, and `episodeContext` says whether the launcher advertises
- * `context-openehr-episode`. `registered` holds the scopes of a simulated client registration;
+ * `launch` parameter, `episodeContext` says whether the launcher advertises
+ * `context-openehr-episode`, and `userinfo` whether it serves the UserInfo endpoint that `profile`
+ * needs. `registered` holds the scopes of a simulated client registration;
  * without one, every offered scope may be granted.
  */
 export type GrantCircumstances =
@@ -28,6 +29,7 @@ export type GrantCircumstances =
       readonly flow: "authorization_code";
       readonly launchType: "ehr" | "standalone";
       readonly episodeContext: boolean;
+      readonly userinfo: boolean;
       readonly registered?: ScopeSet;
     }
   | { readonly flow: "client_credentials"; readonly registered?: ScopeSet };
@@ -36,6 +38,7 @@ export type GrantCircumstances =
 export type WithheldReason =
   | UnsupportedReason
   | "episode-context-not-offered"
+  | "profile-not-offered"
   | "online-access-needs-ehr-launch"
   | "online-access-with-offline-access"
   | "not-registered";
@@ -131,6 +134,13 @@ function withheldReason(
     return circumstances.flow === "authorization_code" && circumstances.episodeContext
       ? undefined
       : "episode-context-not-offered";
+  }
+  // NOTE: OpenID Connect Core 1.0 §5.4: the `profile` claims come from the UserInfo endpoint, so
+  // `profile` is granted only while that endpoint is served, as discovery lists it (S7).
+  if (scope.kind === "identity" && scope.value === "profile") {
+    return circumstances.flow === "authorization_code" && circumstances.userinfo
+      ? undefined
+      : "profile-not-offered";
   }
   // NOTE: SMART App Launch 2.2, "Refresh access token": `online_access` is "for EHR Launch";
   // with both refresh scopes, `offline_access` wins (our own design).

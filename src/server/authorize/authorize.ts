@@ -171,6 +171,7 @@ function checkRequest(
     flow: "authorization_code",
     launchType: embedded ? "ehr" : "standalone",
     episodeContext: features.has("episode-context"),
+    userinfo: features.has("userinfo"),
     ...(registered?.ok === true ? { registered: registered.value } : {}),
   });
   if (!grant.ok) {

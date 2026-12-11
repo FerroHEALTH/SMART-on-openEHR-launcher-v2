@@ -204,6 +204,11 @@ describe("the served document", () => {
     "services",
   ]);
 
+  it("advertises the UserInfo endpoint and profile together (OIDC Discovery §3; S7)", () => {
+    expect(live.userinfo_endpoint).toBe("https://launch.ferrohealth.eu/auth/userinfo");
+    expect(live.scopes_supported).toContain("profile");
+  });
+
   it("advertises launch-base64-json (SMART on openEHR, Experimental Features)", () => {
     expect(live.capabilities).toContain("launch-base64-json");
   });

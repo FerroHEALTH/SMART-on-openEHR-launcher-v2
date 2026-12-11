@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { parseScopeToken } from "../../lib/scopes";
 import { type Feature, type Gated, isServed, served } from "./features";
-import { type Issuer, openehrRestBase } from "./issuer";
+import { type Issuer, openehrRestBase, USERINFO_PATH } from "./issuer";
 
 /**
  * The SMART capabilities the launcher can ever advertise (SMART App Launch 2.2, Conformance,
@@ -257,7 +257,7 @@ export const ENDPOINT_PATHS = {
   authorization_endpoint: "/auth/authorize",
   token_endpoint: "/auth/token",
   introspection_endpoint: "/auth/introspect",
-  userinfo_endpoint: "/auth/userinfo",
+  userinfo_endpoint: USERINFO_PATH,
 } as const;
 
 const nonEmptyOrUndefined = <T>(values: T[]): T[] | undefined =>

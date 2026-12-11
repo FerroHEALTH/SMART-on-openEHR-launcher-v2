@@ -447,7 +447,8 @@ test fails when a listed endpoint, scope or capability is not implemented
   is listed (decision 2026-12-11, #83). `rfc8414 §2` defaults an omitted
   list to `["query", "fragment"]`, and the authorize endpoint answers in the
   query only. `sal conformance` neither requires nor forbids the member.
-- `userinfo_endpoint` appears once the UserInfo endpoint ships (section 3.6).
+- `userinfo_endpoint` and the `profile` scope appear together, from the
+  release that serves the UserInfo endpoint (section 3.6).
 - `token_endpoint_auth_methods_supported` lists `none`, the method of a
   public client (`oidc core §9`), because an omitted list means
   `client_secret_basic` (`rfc8414 §2`), which a launcher that serves only
@@ -724,9 +725,9 @@ tokens SHOULD NOT be issued"; `expires_in` "SHOULD NOT exceed 300").
 {
   "iss": "https://launch.ferrohealth.eu",
   "sub": "practitioner-01",
-  "aud": "https://launch.ferrohealth.eu/openehr/rest/v1",
+  "aud": ["https://launch.ferrohealth.eu/openehr/rest/v1", "https://launch.ferrohealth.eu/auth/userinfo"],
   "client_id": "my-app",
-  "scope": "launch openid profile offline_access patient/composition-*.crud patient/aql-*.rs",
+  "scope": "openid profile patient/composition-*.crud patient/aql-*.rs",
   "iat": 1797000000,
   "exp": 1797003600,
   "jti": "5b1f3c0e-6f0f-4a54-9a1c-0d3a2c1e9b7d",
@@ -744,9 +745,18 @@ tokens SHOULD NOT be issued"; `expires_in` "SHOULD NOT exceed 300").
   requires every server to support and the one `sal
   scopes-and-launch-context` requires for the `id_token`; one RSA key signs
   both (`rfc9068 §4` allows it).
-- `aud` is always the single `org.openehr.rest` base of the issuer the app
-  used, the one resource server the launcher fronts (D9). The proxy checks
-  it exactly (`rfc9068 §4`; `rfc9700 §2.3`).
+- `aud` is the `org.openehr.rest` base of the issuer the app used, the one
+  resource server the launcher fronts (D9), plus the UserInfo endpoint
+  `{iss}/auth/userinfo` when `openid` is granted (T7). Each resource server
+  checks that `aud` names it (`rfc9068 §4`; `rfc9700 §2.3`); a distinct
+  value per resource is what `rfc9068 §5` requires.
+- `scope` holds the granted scopes that have meaning at the audiences
+  (`rfc9068 §2.2.3`: each "MUST have meaning for the resources indicated in
+  the aud claim"): the resource scopes for the proxy, and `openid` and
+  `profile` for UserInfo when `openid` is granted. `launch`, `launch/patient`,
+  `launch/episode`, `offline_access` and `online_access` act at the
+  authorization server only, so they stay in the token response `scope` and
+  out of the claim; the claim is left out when nothing remains (T7).
 - `sub` is the signed-in user's fixture id (section 3.11); for a backend
   service it is the `client_id` (`rfc9068 §2.2`).
 - A simulated request-time error (#24) travels as one more private claim.
@@ -841,7 +851,21 @@ core §5.3`), which returns `sub`, `name`, `given_name` and `family_name` of
 the simulated user from the fixture. The endpoint accepts the launcher's
 access token as a bearer token and answers errors as `rfc6750 §3` defines
 (`oidc core §5.3.3`). It is #43 in v0.2.0, and discovery lists it from that
-release on.
+release on, together with the `profile` scope: `profile` is granted only
+while the endpoint is served.
+
+The endpoint verifies the token as a resource server does (`rfc9068 §4`):
+RS256 with a published `kid`, `typ` `at+jwt`, `iss` exactly the issuer of
+the URL, `exp` against the server clock. It then reads the token's `scope`
+claim: without `openid` it answers 403 `insufficient_scope` with
+`scope="openid"`, and a token whose `aud` does not name the endpoint is
+`invalid_token` (T7). With `profile`, the name claims come from the
+fixture; a `sub` the fixture does not name gets `sub` alone (`oidc core
+§5.3.2`: a claim not returned is omitted). It takes the token in the
+`Authorization` header only; `access_token` in the query or a form body is
+400 `invalid_request` (`rfc6750 §2.2`, `§2.3` make both optional). It answers
+with `Cache-Control: no-store` and CORS for any origin (`oidc core §5.3`:
+"SHOULD support" CORS), and exposes `WWW-Authenticate` to the app.
 
 `fhirUser` stays out: "If the EHR cannot represent the user with a FHIR
 resource, it cannot support the `fhirUser` scope" (`sal
@@ -922,8 +946,8 @@ URI) shows on a launcher page and never redirects (`rfc6749 §4.1.2.1`).
 
 | Case | Status | `WWW-Authenticate` |
 |---|---|---|
-| no `Authorization` header | 401 | `Bearer realm="<proxy base>"`, no `error` (`rfc6750 §3.1`: "SHOULD NOT include an error code") |
-| a token also in `access_token`, or a header that is not `Bearer <token>` | 400 | `error="invalid_request"` (`rfc6750 §2.1`, `§3.1`) |
+| no `Authorization` header, or one of another scheme (`Basic`) | 401 | `Bearer realm="<proxy base>"` (UserInfo: `realm="{origin}/auth/userinfo"`), no `error` (`rfc6750 §3.1`: an "unsupported authentication method" gets no error code) |
+| a token in `access_token` (query or form body), alone or with the header, or a `Bearer` header that is not `Bearer <b64token>` | 400 | `error="invalid_request"` (`rfc6750 §2.1`, `§3.1`) |
 | bad signature, expired, wrong `aud`, wrong `typ`, malformed | 401 | `error="invalid_token"`, `error_description` naming the cause |
 | scope does not cover the request | 403 | `error="insufficient_scope"`, `scope="<the narrowest scope that would cover it>"`, `error_description` naming the needed and the held scopes |
 | `patient/` scope on another EHR | 403 | `error="insufficient_scope"`, `scope="user/composition-<T>.r"`, `error_description` naming the token's `ehrId` and the requested one |
@@ -1503,12 +1527,6 @@ asserted negative test.
 
 Open points:
 
-- **The `scope` claim of the access token.** It carries the whole granted
-  string, as the token response does. `rfc9068 §2.2.3` says each scope in it
-  "MUST have meaning for the resources indicated in the `aud` claim", which
-  `launch`, `openid`, `profile` and the refresh scopes do not have at the
-  proxy. #43 settles it, because UserInfo needs to read `openid` and
-  `profile` from the token.
 - **E4** is confirmed on the box once FerroEHR#7453 is deployed (#34), with
   the form of `Location` on create.
 - **No EHRbase run.** The EHRbase differences come from documentation and
@@ -1570,7 +1588,7 @@ corrected D6, S4 and S7 and changed P1.
 | D6: no `fhirUser`; the `id_token` carries `sub` and the required claims only; names come from UserInfo | `sal scopes-and-launch-context`; `oidc core §2`, `§5.4` | none |
 | D7: `patient/` scopes without `launch` are refused, never inferred | `sal scopes-and-launch-context` | none |
 | D8: PKCE (`S256`) is required for every client; a launch option relaxes it for confidential clients | `sal app-launch`; `soe master06` (the conflict); `rfc9700 §2.1.1` | none |
-| D9: `aud` is accepted as the issuer or the `org.openehr.rest` base; the token's `aud` is the base | `sal app-launch`; `rfc9068 §3`, `§4`; `rfc9700 §2.3`; our own design | none |
+| D9: `aud` is accepted as the issuer or the `org.openehr.rest` base; the token's `aud` is the base, plus the UserInfo endpoint with `openid` (T7) | `sal app-launch`; `rfc9068 §3`, `§4`; `rfc9700 §2.3`; our own design | none |
 | D10: one `launch` format, base64url JSON with a sealed `__launch` member; `launch-base64-json` always advertised | `soe master09`; `rfc7515 §2`; `sal scopes-and-launch-context` (Extensibility) | none |
 | D11: two client modes: registered (exact `redirect_uri`, the registered credential, granting narrowed to the registration) and open (any `client_id` as a public client, the presented `https` or loopback `http` `redirect_uri` bound into the code) | `rfc6749 §3.1.2`, `§3.1.2.2`, `§4.1.3`; `rfc9700 §4.1.3`; no specification governs open mode: our own design | decided 2026-12-11 on #16 |
 | T1: a public client sends `client_id` (required at the code exchange, optional at refresh) and no credential; a credential from it is `invalid_client`; two methods are `invalid_request` | `rfc6749 §2.3`, `§3.2.1`, `§4.1.3`; `sal app-launch` | decided on #15 (owner delegated), 2026-12-11 |
@@ -1579,6 +1597,8 @@ corrected D6, S4 and S7 and changed P1.
 | T4: `token_endpoint_auth_methods_supported` lists `none` for public clients; `openid-configuration` states `response_modes_supported` `["query"]` | `rfc8414 §2`; `oidc core §9`; `oidc discovery §3` | decided on #15 (owner delegated), 2026-12-11 |
 | T5: `smart_style_url` is `{origin}/smart-style/v1.json` on every interactive token response; `need_patient_banner` appears with `ehrId` | `sal scopes-and-launch-context`; the style values are our own design | decided on #15 (owner delegated), 2026-12-11 |
 | T6: token errors are 400 JSON, 401 with `Basic` only for `invalid_client` after an `Authorization` header, 405 for a method other than `POST`, 404 under a `/sim/{code}` that does not open | `rfc6749 §3.2`, `§5.2`; the 404 is our own design | decided on #15 (owner delegated), 2026-12-11 |
+| T7: the access token's `aud` adds `{iss}/auth/userinfo` when `openid` is granted; its `scope` claim holds only the resource scopes and, with `openid`, `openid` and `profile`; the token response `scope` keeps the whole grant | `rfc9068 §2.2.3`, `§4`, `§5`; `oidc core §5.3.1` | decided on #43 (owner delegated), 2026-12-11 |
+| T8: UserInfo takes the bearer token in the `Authorization` header only; no token or another scheme is a bare 401, `access_token` anywhere is 400 `invalid_request`, no `openid` is 403 `insufficient_scope`; the profile claims come from the fixture and are left out for a `sub` it does not name | `rfc6750 §2`, `§3.1`; `oidc core §5.3.2`, `§5.3.3`; the demo names are our own design | decided on #43 (owner delegated), 2026-12-11 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |

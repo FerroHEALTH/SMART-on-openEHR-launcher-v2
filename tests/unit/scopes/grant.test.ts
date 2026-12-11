@@ -11,11 +11,13 @@ const ehr: GrantCircumstances = {
   flow: "authorization_code",
   launchType: "ehr",
   episodeContext: true,
+  userinfo: true,
 };
 const standalone: GrantCircumstances = {
   flow: "authorization_code",
   launchType: "standalone",
   episodeContext: true,
+  userinfo: true,
 };
 const backend: GrantCircumstances = { flow: "client_credentials" };
 
@@ -129,6 +131,13 @@ describe("scopes left out of the grant (S4)", () => {
     expect(off.withheld).toEqual([
       { scope: "launch/episode", reason: "episode-context-not-offered" },
     ]);
+  });
+
+  it("grants profile only while the UserInfo endpoint is served (OIDC Core §5.4; S7)", () => {
+    expect(grant("openid profile", standalone).scope).toBe("openid profile");
+    const off = grant("openid profile", { ...standalone, userinfo: false });
+    expect(off.scope).toBe("openid");
+    expect(off.withheld).toEqual([{ scope: "profile", reason: "profile-not-offered" }]);
   });
 
   it("grants online_access in an EHR launch only (SMART App Launch 2.2, Refresh access token)", () => {
