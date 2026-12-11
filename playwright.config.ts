@@ -4,11 +4,15 @@
 import { defineConfig, devices } from "@playwright/test";
 import { e2ePort } from "./tests/e2e-support/ports";
 import { e2eRunDirs } from "./tests/e2e-support/run-dirs";
+import {
+  basicAuthorization,
+  STUB_CDR_PASSWORD,
+  STUB_CDR_USERNAME,
+} from "./tests/fixtures/stub-cdr";
 
 // The journeys run a production build of their own on a free port of their own, or on
 // LAUNCHER_E2E_PORT, so neither a dev server nor a run from another worktree answers.
 const PORT = await e2ePort("LAUNCHER_E2E_PORT");
-// TODO(#26): the stub CDR takes its port from e2ePort("LAUNCHER_E2E_STUB_CDR_PORT"), never PORT + 1.
 const baseURL = `http://localhost:${PORT}`;
 // Each run keeps its keys and its build in directories of its own port, so a second run in the
 // same checkout replaces neither under the first run's server. The specs read the key files from
@@ -16,6 +20,10 @@ const baseURL = `http://localhost:${PORT}`;
 const DIRS = e2eRunDirs(PORT);
 process.env["LAUNCHER_SIGNING_KEY_FILE"] = DIRS.signingKeyFile;
 process.env["LAUNCHER_SEAL_KEY_FILE"] = DIRS.sealKeyFile;
+// The journeys read EHRs from a local stub CDR (tests/stub-cdr/server.ts), never from a real one.
+const STUB_CDR_PORT = await e2ePort("LAUNCHER_E2E_STUB_CDR_PORT");
+const STUB_CDR_AUTHORIZATION = basicAuthorization(STUB_CDR_USERNAME, STUB_CDR_PASSWORD);
+const CDR_PASSWORD_FILE = `${DIRS.keysDir}/cdr-password`;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -26,21 +34,38 @@ export default defineConfig({
   use: { baseURL, locale: "en-US", trace: "on-first-retry" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   globalTeardown: "./tests/e2e-support/teardown.ts",
-  // The server refuses to start without its keys, so the journeys generate throwaway ones.
-  webServer: {
-    command:
-      `node scripts/dev/generate-sandbox-keys.mjs ${DIRS.keysDir} --replace && pnpm build && ` +
-      `node ${DIRS.buildDir}/output/server/index.mjs`,
-    url: baseURL,
-    env: {
-      NODE_ENV: "production",
-      LAUNCHER_BUILD_DIR: DIRS.buildDir,
-      PORT: String(PORT),
-      LAUNCHER_ORIGIN: baseURL,
-      LAUNCHER_SIGNING_KEY_FILE: DIRS.signingKeyFile,
-      LAUNCHER_SEAL_KEY_FILE: DIRS.sealKeyFile,
+  webServer: [
+    {
+      command: "node tests/stub-cdr/server.ts",
+      url: `http://127.0.0.1:${STUB_CDR_PORT}/__health`,
+      env: { STUB_CDR_PORT: String(STUB_CDR_PORT), STUB_CDR_AUTHORIZATION },
+      reuseExistingServer: false,
+      timeout: 30_000,
     },
-    reuseExistingServer: false,
-    timeout: 300_000,
-  },
+    {
+      // The server refuses to start without its keys and the CDR password file, so the journeys
+      // write throwaway ones.
+      command:
+        `node scripts/dev/generate-sandbox-keys.mjs ${DIRS.keysDir} --replace && ` +
+        `printf '%s' '${STUB_CDR_PASSWORD}' > ${CDR_PASSWORD_FILE} && pnpm build && ` +
+        `node ${DIRS.buildDir}/output/server/index.mjs`,
+      url: baseURL,
+      env: {
+        NODE_ENV: "production",
+        LAUNCHER_BUILD_DIR: DIRS.buildDir,
+        PORT: String(PORT),
+        LAUNCHER_ORIGIN: baseURL,
+        LAUNCHER_SIGNING_KEY_FILE: DIRS.signingKeyFile,
+        LAUNCHER_SEAL_KEY_FILE: DIRS.sealKeyFile,
+        LAUNCHER_FIXTURE_FILE: "tests/fixtures/pickers-fixture.json",
+        CDR_BASE_URL: `http://127.0.0.1:${STUB_CDR_PORT}/rest/openehr/v1`,
+        CDR_AUTH: "basic",
+        CDR_USERNAME: STUB_CDR_USERNAME,
+        CDR_PASSWORD_FILE,
+        CDR_REQUEST_TIMEOUT_MS: "5000",
+      },
+      reuseExistingServer: false,
+      timeout: 300_000,
+    },
+  ],
 });

@@ -1,0 +1,139 @@
+{
+  "$schema": "./launch-fixture.schema.json",
+  "version": 1,
+  "synthetic": true,
+  "description": "Display data for the launch set of the FerroEHR sandbox CDR (FerroHEALTH/FerroEHR#7453). Every name, date and label is invented for the launcher; no real person's data.",
+  "cdr": { "ehrDiscovery": "both", "episodesPath": "episodes" },
+  "patients": [
+    {
+      "ehrId": "c89b7177-a5be-41bd-9d4f-92815ff2b310",
+      "id": "patient-01",
+      "name": { "given": ["Lotte"], "family": "Brandsma" },
+      "birthDate": "1961-04-17",
+      "sex": "female"
+    },
+    {
+      "ehrId": "b6833da7-6206-498f-a240-bd009ebe7a0a",
+      "id": "patient-02",
+      "name": { "given": ["Joris"], "family": "Kalverda" },
+      "birthDate": "1978-09-02",
+      "sex": "male"
+    },
+    {
+      "ehrId": "76bfd316-b226-4878-8992-ebedb523a30c",
+      "id": "patient-03",
+      "name": { "given": ["Amira"], "family": "Haddou" },
+      "birthDate": "1990-12-23",
+      "sex": "female"
+    },
+    {
+      "ehrId": "e98a9dd6-b070-47ee-a3e2-3623c5487ae5",
+      "id": "patient-04",
+      "name": { "given": ["Wessel"], "family": "Tuinstra" },
+      "birthDate": "1953-06-30",
+      "sex": "male"
+    },
+    {
+      "ehrId": "2c35cf40-1a2f-4e70-8000-9266903068bf",
+      "id": "patient-05",
+      "name": { "given": ["Ines"], "family": "Valkhof" },
+      "birthDate": "2009-02-11",
+      "sex": "female"
+    },
+    {
+      "ehrId": "ae2f92cf-9c6d-40ae-997f-8945e1f2f544",
+      "id": "patient-06",
+      "name": { "given": ["Ruud"], "family": "Ommeren" },
+      "birthDate": "1984-08-05",
+      "sex": "male"
+    },
+    {
+      "ehrId": "a00d80bb-6181-4ead-8705-d18b6d1f2a37",
+      "id": "patient-07",
+      "name": { "given": ["Sanne"], "family": "Dijkhuis" },
+      "birthDate": "1972-01-19",
+      "sex": "female",
+      "note": "EHR_STATUS ends not queryable: AQL leaves this EHR out"
+    },
+    {
+      "ehrId": "7c3c2bae-3e73-4ac2-b6b0-400e5253869b",
+      "id": "patient-08",
+      "name": { "given": ["Teun"], "family": "Velsink" },
+      "birthDate": "1946-10-08",
+      "sex": "male",
+      "note": "EHR_STATUS ends not modifiable: the CDR refuses writes"
+    }
+  ],
+  "practitioners": [
+    {
+      "id": "practitioner-01",
+      "name": { "given": ["Maren"], "family": "Okafor" },
+      "role": "General practitioner"
+    },
+    {
+      "id": "practitioner-02",
+      "name": { "given": ["Daan"], "family": "Leeuwerik" },
+      "role": "Specialist nurse"
+    },
+    {
+      "id": "practitioner-03",
+      "name": { "given": ["Yara"], "family": "Stolk" },
+      "role": "Consultant cardiologist"
+    },
+    {
+      "id": "practitioner-04",
+      "name": { "given": ["Bram"], "family": "Hoekstra" },
+      "role": "Emergency physician"
+    }
+  ],
+  "episodes": [
+    {
+      "ehrId": "c89b7177-a5be-41bd-9d4f-92815ff2b310",
+      "episodeId": "episodes/episode-1",
+      "label": "Cardiology outpatient episode",
+      "period": { "start": "2026-03-02" }
+    },
+    {
+      "ehrId": "b6833da7-6206-498f-a240-bd009ebe7a0a",
+      "episodeId": "episodes/episode-1",
+      "label": "Diabetes follow-up",
+      "period": { "start": "2026-01-12" }
+    },
+    {
+      "ehrId": "76bfd316-b226-4878-8992-ebedb523a30c",
+      "episodeId": "episodes/episode-1",
+      "label": "Antenatal care",
+      "period": { "start": "2026-05-04" }
+    },
+    {
+      "ehrId": "e98a9dd6-b070-47ee-a3e2-3623c5487ae5",
+      "episodeId": "episodes/episode-1",
+      "label": "Hip replacement admission",
+      "period": { "start": "2026-02-16", "end": "2026-02-23" }
+    },
+    {
+      "ehrId": "2c35cf40-1a2f-4e70-8000-9266903068bf",
+      "episodeId": "episodes/episode-1",
+      "label": "Asthma review",
+      "period": { "start": "2026-04-07" }
+    },
+    {
+      "ehrId": "ae2f92cf-9c6d-40ae-997f-8945e1f2f544",
+      "episodeId": "episodes/episode-1",
+      "label": "Emergency department visit",
+      "period": { "start": "2026-06-21", "end": "2026-06-21" }
+    },
+    {
+      "ehrId": "a00d80bb-6181-4ead-8705-d18b6d1f2a37",
+      "episodeId": "episodes/episode-1",
+      "label": "Physiotherapy course",
+      "period": { "start": "2026-03-30" }
+    },
+    {
+      "ehrId": "7c3c2bae-3e73-4ac2-b6b0-400e5253869b",
+      "episodeId": "episodes/episode-1",
+      "label": "Memory clinic assessment",
+      "period": { "start": "2026-01-26" }
+    }
+  ]
+}

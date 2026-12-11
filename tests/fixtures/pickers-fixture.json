@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "description": "The e2e fixture for the stub CDR (tests/fixtures/stub-cdr.ts). Every value is invented.",
+  "cdr": { "ehrDiscovery": "both", "episodesPath": "episodes" },
+  "patients": [
+    {
+      "ehrId": "c89b7177-a5be-41bd-9d4f-92815ff2b310",
+      "id": "patient-01",
+      "name": { "given": ["Lotte"], "family": "Brandsma" },
+      "birthDate": "1961-04-17",
+      "sex": "female"
+    },
+    {
+      "ehrId": "a00d80bb-6181-4ead-8705-d18b6d1f2a37",
+      "id": "patient-07",
+      "name": { "given": ["Sanne"], "family": "Dijkhuis" },
+      "birthDate": "1972-01-19",
+      "sex": "female",
+      "note": "EHR_STATUS ends not queryable: AQL leaves this EHR out"
+    },
+    {
+      "ehrId": "7c3c2bae-3e73-4ac2-b6b0-400e5253869b",
+      "id": "patient-08",
+      "name": { "given": ["Teun"], "family": "Velsink" },
+      "birthDate": "1946-10-08",
+      "sex": "male",
+      "note": "EHR_STATUS ends not modifiable: the CDR refuses writes"
+    },
+    {
+      "ehrId": "11111111-1111-4111-8111-111111111111",
+      "id": "patient-09",
+      "name": { "given": ["Nienke"], "family": "Ploeger" },
+      "birthDate": "1999-07-07",
+      "sex": "female"
+    },
+    {
+      "ehrId": "33333333-3333-4333-8333-333333333333",
+      "id": "patient-10",
+      "name": { "given": ["<b>Markup</b>"], "family": "<script>document.title='x'</script>" },
+      "birthDate": "1980-01-01",
+      "sex": "unknown"
+    }
+  ],
+  "practitioners": [
+    {
+      "id": "practitioner-01",
+      "name": { "given": ["Maren"], "family": "Okafor" },
+      "role": "General practitioner"
+    },
+    {
+      "id": "practitioner-02",
+      "name": { "given": ["Daan"], "family": "Leeuwerik" },
+      "role": "Specialist nurse"
+    }
+  ],
+  "episodes": [
+    {
+      "ehrId": "c89b7177-a5be-41bd-9d4f-92815ff2b310",
+      "episodeId": "episodes/episode-1",
+      "label": "Cardiology outpatient episode",
+      "period": { "start": "2026-03-02" }
+    }
+  ]
+}

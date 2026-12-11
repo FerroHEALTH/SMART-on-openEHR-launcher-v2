@@ -175,8 +175,9 @@ corepack enable
 pnpm install
 ```
 
-The server refuses to start without its sealing key and `LAUNCHER_ORIGIN`,
-the external origin every issuer and discovery URL is built from. Generate
+The server refuses to start without its sealing key, `LAUNCHER_ORIGIN` (the
+external origin every issuer and discovery URL is built from) and the CDR it
+reads demo EHRs from. Generate
 sandbox keys into `.keys/`, which git ignores, and load the environment the
 script prints. It sets `LAUNCHER_ORIGIN` to `http://localhost:3000`
 (`--port=<port>` changes the port):
@@ -184,6 +185,17 @@ script prints. It sets `LAUNCHER_ORIGIN` to `http://localhost:3000`
 ```sh
 pnpm keys:generate --print-env > .keys.env
 set -a && . ./.keys.env && set +a
+```
+
+Then name the CDR. `CDR_BASE_URL` is the ITS-REST root, ending in `/v1`.
+`CDR_AUTH` is `basic` or `none`; with `basic`, put the password in a file
+under `.keys/` and name it in `CDR_PASSWORD_FILE`, because a password in an
+environment variable is refused. For the public FerroEHR sandbox CDR, use
+the public demo login its documentation gives:
+
+```sh
+export CDR_BASE_URL=https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1
+export CDR_AUTH=basic CDR_USERNAME=<demo user> CDR_PASSWORD_FILE=.keys/cdr-password
 pnpm dev
 ```
 
@@ -191,6 +203,11 @@ The launcher then answers at <http://localhost:3000>, with its discovery
 document at `/.well-known/smart-configuration`. Never commit a key. Without
 `LAUNCHER_SIGNING_KEY_FILE` the server generates a signing key at each start,
 so tokens from an earlier run stop verifying.
+
+The EHR, practitioner and episode pickers are at `/launch-context`. Their
+display names come from `fixtures/ferroehr-sandbox.json`, which fits the
+launch set of that CDR; point `LAUNCHER_FIXTURE_FILE` at your own fixture
+(schema: `fixtures/launch-fixture.schema.json`) for another CDR.
 
 Run the checks before you open a pull request:
 

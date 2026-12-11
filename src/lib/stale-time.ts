@@ -1,0 +1,15 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * The `staleTime` of each query domain, in milliseconds. Each value and its reason is recorded
+ * in the staleTime table of the TanStack rules.
+ */
+export const STALE_TIME = {
+  /** The CDR's EHRs and their status change only with the nightly reseed or a developer's write. */
+  pickerEhrs: 60_000,
+  /** The episodes come from the EHR directory, which an app may write. */
+  pickerEpisodes: 60_000,
+  /** The practitioners come from the fixture, which is fixed for the life of the process. */
+  pickerPractitioners: Number.POSITIVE_INFINITY,
+} as const;
