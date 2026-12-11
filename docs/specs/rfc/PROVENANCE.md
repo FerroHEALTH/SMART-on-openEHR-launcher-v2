@@ -7,10 +7,10 @@ Vendored verbatim by `scripts/vendor/rfcs.sh` from the RFC Editor
 (<https://www.rfc-editor.org/rfc/>), the text form of each, as published. Never edit a file here:
 change the pin in docs/VERSIONS.md and re-run the script.
 
-- Fetched: 2026-12-10
-- Files: 18
+- Fetched: 2026-12-11
+- Files: 19
 - Tree digest (sha256 over the sorted per-file `sha256  path` listing,
-  `PROVENANCE.md` excluded): `dd3693daaf370dd21ca49145a07e3f64466af50a66af0044617adab6c5e007f9`
+  `PROVENANCE.md` excluded): `905b1358b71ffb4013a1347b72a3f30e5925f7e4a413633de3e09de75c6b44d6`
 - Licence: each RFC is "Copyright (c) <year> IETF Trust and the persons
   identified as the document authors. All rights reserved." and "subject to
   BCP 78 and the IETF Trust's Legal Provisions Relating to IETF Documents
@@ -42,6 +42,7 @@ change the pin in docs/VERSIONS.md and re-run the script.
 | RFC 7636 | Proof Key for Code Exchange by OAuth Public Clients | September 2015 | PROPOSED STANDARD | none | `1972e5d81cbaba7066cfd46374207bc2b4546b085ed5dd9b034e79e023e0ca31` |
 | RFC 7638 | JSON Web Key (JWK) Thumbprint | September 2015 | PROPOSED STANDARD | none | `98b29ab9652070e6a5fec748d43e221bbedc66b6b22e05903fb5366c04ef3110` |
 | RFC 7662 | OAuth 2.0 Token Introspection | October 2015 | PROPOSED STANDARD | none | `2b7d688cb849f093e860557ac97e6cddac2556d69a4386561b22cdf97bf13657` |
+| RFC 8252 | OAuth 2.0 for Native Apps | October 2017 | BEST CURRENT PRACTICE | none | `4233c0650ec7e7918c20e0fde2dc565f85e2aa2d4c18123e3cd834295c2f68d0` |
 | RFC 8259 | The JavaScript Object Notation (JSON) Data Interchange Format | December 2017 | INTERNET STANDARD | none | `61a5378f4255c720beb2a4b4a63b29540147c140f36988bf086291989b4cd2d7` |
 | RFC 8414 | OAuth 2.0 Authorization Server Metadata | June 2018 | PROPOSED STANDARD | none | `16c816e4e0fdbffb7e910ff3017867bf39debe9cb7f52f5cbc508a052ed660e8` |
 | RFC 8725 | JSON Web Token Best Current Practices | February 2020 | BEST CURRENT PRACTICE | none | `737b7013a2495dcfd5481cf4c57c87e2455d537c4cec1140c9096a71fcef0812` |

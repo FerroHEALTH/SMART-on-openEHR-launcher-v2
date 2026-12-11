@@ -52,6 +52,21 @@ describe("parseLaunchOptions: what it accepts", () => {
     expect(accepted(input).launchType).toBe("ehr");
   });
 
+  it.each([
+    ["https", "https://app.example.test/callback"],
+    ["http on 127.0.0.1 (RFC 8252 §7.3)", "http://127.0.0.1:51004/callback"],
+    ["http on [::1] (RFC 8252 §7.3)", "http://[::1]:61023/callback"],
+    ["http on localhost", "http://localhost:3000/callback"],
+    [
+      "a reverse domain name private-use scheme (RFC 8252 §7.1)",
+      "com.example.app:/oauth2redirect/example-provider",
+    ],
+    ["a private-use scheme with digits and a hyphen", "org.example.my-app2:/callback"],
+  ])("accepts a registered redirect URI with %s", (_, uri) => {
+    const client = accepted(withClient(ehrLaunchInput(), { redirectUris: [uri] })).client;
+    expect(client).toMatchObject({ redirectUris: [uri] });
+  });
+
   it("accepts a registered public client", () => {
     const input = withClient(ehrLaunchInput(), { auth: { type: "public" } });
     expect(accepted(input).launchType).toBe("ehr");
@@ -160,6 +175,46 @@ describe("parseLaunchOptions: refusals of one option", () => {
       auth: { type: "confidential-asymmetric", jwks: { keys: [key] } },
     });
     expect(refusal(input)).toContain("private member `d`");
+  });
+
+  it.each([
+    ["javascript", "javascript:alert(1)"],
+    ["javascript in upper case", "JavaScript:alert(1)"],
+    ["vbscript", "vbscript:msgbox(1)"],
+    ["data", "data:text/html,x"],
+    ["blob", "blob:https://app.example.test/0b6c0a3e-6c4e-4a0e-9f3e-1d2b3c4d5e6f"],
+    ["file", "file:///tmp/callback.html"],
+  ])(
+    "refuses a registered redirect URI with the %s scheme, naming it (RFC 9700 §4.1)",
+    (_, uri) => {
+      const description = refusal(withClient(ehrLaunchInput(), { redirectUris: [uri] }));
+      expect(description).toContain(`client.redirectUris.0: \`${uri}\` uses the`);
+      expect(description).toContain("which no client controls as a redirect endpoint");
+    },
+  );
+
+  it("refuses a registered http redirect URI on a host that is not loopback (RFC 8252 §7.3)", () => {
+    const uri = "http://app.example.test/callback";
+    expect(refusal(withClient(ehrLaunchInput(), { redirectUris: [uri] }))).toContain(
+      `\`${uri}\` is http on a host that is not loopback`,
+    );
+  });
+
+  it.each([
+    ["a private-use scheme without a period", "myapp:/callback"],
+    ["a websocket scheme", "wss://app.example.test/callback"],
+    ["an ftp scheme", "ftp://app.example.test/callback"],
+  ])("refuses a registered redirect URI with %s (RFC 8252 §8.4)", (_, uri) => {
+    expect(refusal(withClient(ehrLaunchInput(), { redirectUris: [uri] }))).toContain(
+      `\`${uri}\` uses the scheme`,
+    );
+  });
+
+  it("refuses a list of redirect URIs when any one has a refused scheme", () => {
+    const redirectUris = ["https://app.example.test/callback", "data:text/html,x"];
+    expect(refusal(withClient(ehrLaunchInput(), { redirectUris }))).toContain(
+      "client.redirectUris.1:",
+    );
   });
 
   it("names the scope a registration may not hold", () => {
