@@ -77,7 +77,9 @@ constraint is refused too, with a message that points to the `FROM` form.
 - Bind a parameter yourself: by its bare name on `GET`, in
   `query_parameters` on `POST`. Use a parameter only as the value of a
   `WHERE` comparison or of the `ehr_id/value` predicate. Its value is a
-  number, a boolean, or a string of letters, digits, `.`, `_`, `:` and `-`.
+  finite number (an integer within 2^53-1), a boolean, or a string of
+  letters, digits, `.`, `_`, `:` and `-` without `--`. Bind only the
+  parameters the query names, apart from `ehr_id`.
 - A query that holds a backslash, or uses `NOT CONTAINS`, is refused.
 - An `ehr_id` query parameter, `query_parameters.ehr_id` or an
   `openehr-ehr-id` header that names another EHR is refused with 403. The

@@ -45,10 +45,16 @@ describe("queries held to the EHR in context", () => {
     `﻿SELECT e/ehr_id/value FROM ${HELD} --`,
     `SELECT e/ehr_id/value FROM ${HELD} WHERE e/ehr_id/value = true`,
   ])("accepts %s", (query) => {
-    expect(checkConfinement(query, CTX, bound({ uid: "u", n: 3 }))).toEqual({
-      ok: true,
-      value: undefined,
-    });
+    expect(checkConfinement(query, CTX, bound({ uid: "u", n: 3 })).ok).toBe(true);
+  });
+
+  it("returns the parameter names the query uses", () => {
+    const result = checkConfinement(
+      "SELECT c FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c WHERE c/x = $p",
+      CTX,
+      bound({ ehrUid: CTX }),
+    );
+    expect(result.ok && [...result.value]).toEqual(["ehrUid", "p"]);
   });
 
   it("accepts a parameter the request binds to the EHR in context", () => {

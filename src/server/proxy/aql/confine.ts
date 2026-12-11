@@ -54,7 +54,7 @@ export function checkConfinement(
   query: string,
   ehrId: string,
   binding: ParameterBinding,
-): Result<void, ConfinementRefusal> {
+): Result<ReadonlySet<string>, ConfinementRefusal> {
   if ([...query].some((char) => char.charCodeAt(0) === REVERSE_SOLIDUS)) {
     return refuse(
       "A1",
@@ -158,5 +158,5 @@ export function checkConfinement(
       "the query names a parameter outside a WHERE comparison value and the ehr_id/value predicate, where a substituted value could change the query",
     );
   }
-  return ok(undefined);
+  return ok(parsed.value.parameterNames);
 }

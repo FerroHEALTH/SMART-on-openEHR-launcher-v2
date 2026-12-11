@@ -262,6 +262,11 @@ describe("patient-context AQL that is not held is refused with 403 naming the sc
       "A10",
     ],
     [
+      "a parameter value with -- that could comment out the rest of a line (A8)",
+      { path: `${q(`${HELD} WHERE e/x = $p`)}&p=${encodeURIComponent("a--b")}` },
+      "A8",
+    ],
+    [
       "a parameter value with a space (A8)",
       { path: `${q(`${HELD} WHERE e/x = $p`)}&p=${encodeURIComponent("a b")}` },
       "A8",
@@ -359,6 +364,37 @@ describe("a malformed patient-context AQL request is 400 invalid_request (RFC 67
     ["a bad percent-encoding", { path: `${q(HELD)}&p=%C3` }, "percent-encoding"],
     ["a non-numeric offset", { path: `${q(HELD)}&offset=x` }, "offset"],
     ["a fetch with a leading zero", { path: `${q(HELD)}&fetch=01` }, "leading zeros"],
+    ["a GET parameter the query does not name (A9)", { path: `${q(HELD)}&zz=abc` }, "no $zz"],
+    [
+      "a query_parameters member the query does not name (A9)",
+      {
+        method: "POST",
+        path: "/query/aql",
+        headers: JSON_TYPE,
+        body: JSON.stringify({ q: HELD, query_parameters: { zz: "abc" } }),
+      },
+      "no $zz",
+    ],
+    [
+      "an integer parameter beyond 2^53-1 (A6)",
+      {
+        method: "POST",
+        path: "/query/aql",
+        headers: JSON_TYPE,
+        body: `{"q": ${JSON.stringify(`${HELD} WHERE e/x = $n`)}, "query_parameters": {"n": 9007199254740993}}`,
+      },
+      "2^53-1",
+    ],
+    [
+      "a number parameter that overflows to infinity (A6)",
+      {
+        method: "POST",
+        path: "/query/aql",
+        headers: JSON_TYPE,
+        body: `{"q": ${JSON.stringify(`${HELD} WHERE e/x = $n`)}, "query_parameters": {"n": 1e999}}`,
+      },
+      "finite number",
+    ],
     ["an empty parameter name", { path: `${q(HELD)}&=x` }, "not an AQL parameter name"],
     [
       "POST with q repeated through a JSON escape",
@@ -449,7 +485,7 @@ describe("a malformed patient-context AQL request is 400 invalid_request (RFC 67
         headers: JSON_TYPE,
         body: JSON.stringify({ q: HELD, query_parameters: { p: {} } }),
       },
-      "a string, a number or a boolean",
+      "a string, a boolean, or a finite number",
     ],
     [
       "POST with a $-prefixed parameter",

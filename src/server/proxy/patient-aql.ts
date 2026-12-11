@@ -242,10 +242,12 @@ function parsePost(
       const primitive =
         typeof value === "string" ||
         typeof value === "boolean" ||
-        (typeof value === "number" && Number.isFinite(value));
+        (typeof value === "number" &&
+          Number.isFinite(value) &&
+          (!Number.isInteger(value) || Number.isSafeInteger(value)));
       if (!primitive) {
         return badRequest(
-          `query_parameters member ${name} must be a string, a number or a boolean`,
+          `query_parameters member ${name} must be a string, a boolean, or a finite number that is not an integer beyond 2^53-1, so the JSON forwarded carries the value checked`,
         );
       }
       parameters.set(name, value);
@@ -319,10 +321,10 @@ export async function holdPatientAql(
         `the parameter ${name} names another EHR than the EHR in context ${ehrId}`,
       );
     }
-    if (typeof value === "string" && !SAFE_VALUE.test(value)) {
+    if (typeof value === "string" && (!SAFE_VALUE.test(value) || value.includes("--"))) {
       return forbid(
         "A8",
-        `the parameter ${name} holds a character outside letters, digits and . _ : -, which a CDR that substitutes it as text could read as AQL`,
+        `the parameter ${name} holds a character outside letters, digits and . _ : -, or a --, which a CDR that substitutes it as text could read as AQL`,
       );
     }
   }
@@ -338,6 +340,14 @@ export async function holdPatientAql(
     return badRequest("q, the AQL query, is missing (ITS-REST 1.1.0 parameters/query/q.yaml)");
   const confined = checkConfinement(q, ehrId, (name) => parameters.get(name));
   if (!confined.ok) return forbid(confined.error.rule, confined.error.description);
+  // NOTE: A9, our own design: a bound name the query does not use is a binding no reader agrees
+  // on; ehr_id is the ITS-REST context parameter (docs/query/Request.md) and may stand alone.
+  const unused = [...parameters.keys()].find(
+    (name) => name !== "ehr_id" && !confined.value.has(name),
+  );
+  if (unused !== undefined) {
+    return badRequest(`the parameter ${unused} is bound, but the query names no $${unused}`);
+  }
   const out = parsed.value.pairs.map(
     ({ name, value }) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`,
   );

@@ -24,10 +24,13 @@ class Reader extends PathReader {
   private inWhere = false;
   private comparisonParameters = 0;
   private readonly parameters: number;
+  private readonly parameterNames: ReadonlySet<string>;
 
   constructor(tokens: readonly AqlToken[], end: number) {
     super(tokens, end);
-    this.parameters = tokens.filter((token) => token.kind === "parameter").length;
+    const names = tokens.flatMap((token) => (token.kind === "parameter" ? [token.name] : []));
+    this.parameters = names.length;
+    this.parameterNames = new Set(names);
   }
 
   selectQuery(): ParsedAql {
@@ -75,6 +78,7 @@ class Reader extends PathReader {
       from,
       whereNamesEhrId: this.whereNamesEhrId,
       parameters: this.parameters,
+      parameterNames: this.parameterNames,
       comparisonParameters: this.comparisonParameters,
     };
   }

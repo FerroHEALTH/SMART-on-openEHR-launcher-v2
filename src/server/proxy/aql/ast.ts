@@ -49,6 +49,8 @@ export interface ParsedAql {
   readonly parameters: number;
   /** How many of them are the whole right-hand terminal of a `WHERE` comparison. */
   readonly comparisonParameters: number;
+  /** The names of the parameters the query names, without the `$`. */
+  readonly parameterNames: ReadonlySet<string>;
 }
 
 /** Why a query does not parse: the offset into the query text and what was expected there. */
