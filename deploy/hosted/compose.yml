@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The public instance, launch.ferrohealth.eu: the compose project in
+# /opt/smart-launcher on the FerroEHR sandbox box. It matches the box contract
+# of FerroHEALTH/FerroEHR#7453 (docs/architecture.md §5): the container
+# `smart-launcher` on port 8080 on the external network
+# `ferroehr-sandbox-shared`, where Caddy and the CDR (`ferroehr`) answer, and a
+# 512m memory limit. It publishes no port; Caddy is the only way in.
+#
+# The deploy lane writes LAUNCHER_IMAGE, the release image by digest, into the
+# project's environment file, which compose reads for interpolation, and runs
+#   docker compose up -d --wait
+# README.md beside this file lists the files the box holds and how to make
+# them. Every secret is a file under ./secrets, never an environment value.
+
+name: smart-launcher
+
+services:
+  smart-launcher:
+    image: ${LAUNCHER_IMAGE:?LAUNCHER_IMAGE must name the release image, ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:...}
+    container_name: smart-launcher
+    restart: unless-stopped
+    # The configuration model of docs/architecture.md §4. The proxy reads the
+    # CDR_* and REMOTE_CDR_* values once it lands (#22, #42).
+    environment:
+      LAUNCHER_ORIGIN: https://launch.ferrohealth.eu
+      LAUNCHER_SIGNING_KEY_FILE: /run/secrets/signing-key
+      LAUNCHER_SEAL_KEY_FILE: /run/secrets/seal-key
+      CDR_BASE_URL: http://ferroehr:8080/ferroehr/rest/openehr/v1
+      CDR_PUBLIC_BASE_URL: https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1
+      CDR_AUTH: basic
+      CDR_USERNAME: ferroehr-launcher
+      CDR_PASSWORD_FILE: /run/secrets/cdr-password
+      REMOTE_CDR_MODE: "off"
+      # The V8 heap stays well inside the container limit below.
+      NODE_OPTIONS: --max-old-space-size=384
+    # Compose bind-mounts each file at /run/secrets/<name> with the owner and
+    # mode it has on the box, so the lane hands each file to 65532, the user
+    # below, with mode 0400 (README.md).
+    secrets:
+      - signing-key
+      - seal-key
+      - cdr-password
+    networks:
+      - ferroehr-sandbox-shared
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 16384
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test:
+        - CMD
+        - /usr/local/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+secrets:
+  signing-key:
+    file: ./secrets/signing-key.pem
+  seal-key:
+    file: ./secrets/seal-key
+  cdr-password:
+    file: ./secrets/cdr-password
+
+networks:
+  ferroehr-sandbox-shared:
+    external: true
