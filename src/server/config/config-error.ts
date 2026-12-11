@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /** Why the launcher's configuration was refused at startup. */
-export type ConfigErrorKind = "invalid-origin";
+export type ConfigErrorKind = "invalid-origin" | "invalid-build-info";
 
 /**
  * A refused configuration value. The server does not start with one; the message names the
