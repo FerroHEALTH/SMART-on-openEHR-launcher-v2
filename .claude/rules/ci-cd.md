@@ -19,8 +19,9 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard and Sigstore. The
 pipeline is GitHub Actions, and the launcher ships as one OCI image,
 `ghcr.io/ferrohealth/smart-on-openehr-launcher`, that holds the UI, the mock
 authorization server and the proxy. The public instance runs that image at
-<https://launch.ferrohealth.eu>; how it is deployed is not recorded in this
-repository yet. This file is the enforceable discipline.
+<https://launch.ferrohealth.eu>, deployed by the `deploy` job of
+`release.yml` through a key restricted to `deploy/hosted/deploy.sh`
+(`deploy/hosted/README.md`). This file is the enforceable discipline.
 
 ## Workflow security (every workflow, no exceptions)
 

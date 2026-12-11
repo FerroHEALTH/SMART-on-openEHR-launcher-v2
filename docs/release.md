@@ -50,7 +50,18 @@ Pushing the tag `vX.Y.Z` starts `.github/workflows/release.yml`:
    that `X.Y.Z` names the pushed digest, adds the pull and verify commands to
    the notes, and publishes the release. Publishing is the last step,
    because immutability freezes the release from that moment.
-7. **close the milestone** closes `vX.Y.Z` once every leg succeeded
+7. **deploy launch.ferrohealth.eu** runs after a stable release is
+   published. It waits for approval in the `hosted` environment, as the
+   draft waits in `release`. It checks that the box's restricted deploy
+   script carries the tag's `deploy/hosted/compose.yml` (by sha256, from
+   its `verbs` answer; otherwise it stops and asks you to reinstall
+   `deploy.sh`), sends it the digest and nothing else, and waits until `https://launch.ferrohealth.eu/version` names the version and
+   the tagged commit (`deploy/hosted/README.md`). A prerelease deploys
+   nothing. The milestone does not wait on the deploy: a failed deploy
+   leaves the published release as it stands, and you fix it by re-running
+   the deploy job (`gh run rerun <run-id> --failed`) or with the `restart`
+   request of `deploy.sh` on the box.
+8. **close the milestone** closes `vX.Y.Z` once every leg succeeded
    (`scripts/release/milestone.sh close`). A failed leg leaves it open and
    names the leg.
 
@@ -87,12 +98,16 @@ Pushing the tag `vX.Y.Z` starts `.github/workflows/release.yml`:
    git push origin vX.Y.Z
    ```
 
-5. Approve the `release` environment in the run, then watch it finish:
+5. Approve the `release` environment in the run, and for a stable release
+   the `hosted` environment once the release is published, then watch it
+   finish:
    `gh run watch "$(gh run list --workflow Release --limit 1 --json databaseId --jq '.[0].databaseId')"`.
 
 The first release creates the GHCR package as private. Make it public once
 (the package's settings, "Change visibility") and link it to this
-repository, so the deploy lane and developers can pull without a token.
+repository, so the deploy lane and developers can pull without a token. The
+`deploy` job checks the tag as an anonymous reader and fails while the
+package is private.
 
 ## Re-runs and immutability
 

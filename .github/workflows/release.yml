@@ -5,6 +5,7 @@
 # Every ordering is a `needs` edge:
 #
 #   plan ── github-release (draft) ── image ── scan ── tag ── finalize-release (publish) ── milestone
+#                                                                               └── deploy (hosted)
 #
 # plan runs scripts/release/plan.sh at the tagged commit: the tag is
 # annotated, signed and on main; package.json carries its version; every
@@ -22,6 +23,11 @@
 # release immutability freezes it from that moment: a bad cut ships forward as
 # a new patch version, never a retag. No specification governs the lane: our
 # own design, the Ferro family's (docs/release.md).
+#
+# deploy puts a stable release on launch.ferrohealth.eu once it is published,
+# after the owner approves the `hosted` environment. The milestone does not
+# wait on it: a failed deploy leaves the published release as it stands, and
+# is fixed by re-running the deploy job or by `deploy.sh restart` on the box.
 #
 # workflow_dispatch re-runs the pipeline for an existing tag and must be
 # dispatched at that tag.
@@ -361,6 +367,99 @@ jobs:
           latest=--latest
           if [ "$IS_PRERELEASE" = "true" ]; then latest=--latest=false; fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md --draft=false "$latest"
+
+  # ── deploy: the public instance, launch.ferrohealth.eu ───────────────────
+  # NOTE: no specification governs the lane: our own design, after FerroEHR's
+  # hosted deploy; the key runs one script on the box, never a shell.
+  # A stable release only, after it is published: a prerelease deploys
+  # nothing. The `hosted` environment holds LAUNCHER_SSH_KEY, restricted on
+  # the box to deploy/hosted/deploy.sh, and LAUNCHER_KNOWN_HOSTS, the box's
+  # host key, so no other job can reach them. deploy.sh carries compose.yml
+  # itself, so the job first asks `verbs` for the sha256 of that copy and
+  # stops unless it is the tag's file, then sends `deploy <digest>` and
+  # nothing else. It proves from the runner that the public origin serves
+  # this tag at this commit: a bare 200 is not proof, the build being
+  # replaced answers 200 too. The environment waits for the owner's approval.
+  deploy:
+    name: deploy launch.ferrohealth.eu
+    needs: [plan, image, finalize-release]
+    if: ${{ needs.plan.outputs.is-prerelease == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: hosted
+      url: https://launch.ferrohealth.eu
+    permissions:
+      contents: read # check out compose.yml at the tag, for its sha256
+    env:
+      # The box by its IPv4 address: GitHub-hosted runners have no IPv6
+      # route, and LAUNCHER_KNOWN_HOSTS is keyed to this address.
+      BOX: "167.233.172.220"
+      ORIGIN: https://launch.ferrohealth.eu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      # Anonymous, as the box pulls: the package must be public (docs/release.md).
+      - name: The version tag names the digest the image job pushed
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s\n' "$DIGEST" | grep -qE '^sha256:[0-9a-f]{64}$'; then
+            echo "::error::the image job reported no digest" >&2
+            exit 1
+          fi
+          found="$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)"
+          if [ "$found" != "$DIGEST" ]; then
+            echo "::error::${IMAGE}:${VERSION} names ${found:-nothing} for an anonymous reader, not ${DIGEST}. Is the package public?" >&2
+            exit 1
+          fi
+      - name: Deploy the digest to the box
+        env:
+          SSH_KEY: ${{ secrets.LAUNCHER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.LAUNCHER_KNOWN_HOSTS }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::the hosted environment lacks LAUNCHER_SSH_KEY or LAUNCHER_KNOWN_HOSTS (deploy/hosted/README.md, Bootstrap)" >&2
+            exit 1
+          fi
+          dir="$(mktemp -d)"
+          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          ( umask 077; printf '%s\n' "$SSH_KEY" > "$dir/key"; printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts" )
+          box() {
+            ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+              -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$dir/known_hosts" \
+              "deploy@${BOX}" "$1" < /dev/null
+          }
+          want="compose.yml sha256:$(sha256sum deploy/hosted/compose.yml | cut -d' ' -f1)"
+          got="$(box verbs | sed -n 2p)"
+          if [ "$got" != "$want" ]; then
+            echo "::error::the box's deploy.sh carries ${got:-no compose.yml hash}, not this tag's ${want}: reinstall deploy.sh from the tag (deploy/hosted/README.md, Bootstrap step 1)" >&2
+            exit 1
+          fi
+          box "deploy ${DIGEST}"
+      - name: The public origin serves this release
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          want="$(jq -cn --arg v "$VERSION" --arg r "$REVISION" '{version: $v, revision: $r}')"
+          deadline=$(( $(date +%s) + 300 ))
+          until got="$(curl -fsS -m 15 "${ORIGIN}/version" 2>/dev/null | jq -c '{version, revision}' 2>/dev/null)" && [ "$got" = "$want" ]; do
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::${ORIGIN}/version answers ${got:-nothing}, not ${want}, five minutes after the deploy" >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          test "$(curl -fsS -m 15 "${ORIGIN}/healthz")" = "ok"
+          echo "${ORIGIN} serves ${VERSION} at ${REVISION}" >> "$GITHUB_STEP_SUMMARY"
 
   # ── milestone: close the release's milestone ──────────────────────────────
   # `always()` keeps the job in the graph when a leg fails, so its log names

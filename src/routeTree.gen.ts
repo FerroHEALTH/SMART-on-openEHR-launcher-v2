@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as EhrRouteImport } from './routes/ehr'
 import { Route as HealthzRouteImport } from './routes/healthz'
+import { Route as VersionRouteImport } from './routes/version'
 import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-known/jwks[.]json'
 import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
 import { Route as DotwellKnownSmartConfigurationRouteImport } from './routes/[.]well-known/smart-configuration'
@@ -48,6 +49,11 @@ const EhrRoute = EhrRouteImport.update({
 const HealthzRoute = HealthzRouteImport.update({
   id: '/healthz',
   path: '/healthz',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VersionRoute = VersionRouteImport.update({
+  id: '/version',
+  path: '/version',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownJwksDotjsonRoute = DotwellKnownJwksDotjsonRouteImport.update({
@@ -171,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ehr': typeof EhrRoute
   '/healthz': typeof HealthzRoute
+  '/version': typeof VersionRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ehr': typeof EhrRoute
   '/healthz': typeof HealthzRoute
+  '/version': typeof VersionRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/ehr': typeof EhrRoute
   '/healthz': typeof HealthzRoute
+  '/version': typeof VersionRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
@@ -255,6 +264,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ehr'
     | '/healthz'
+    | '/version'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ehr'
     | '/healthz'
+    | '/version'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
@@ -309,6 +320,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ehr'
     | '/healthz'
+    | '/version'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
@@ -337,6 +349,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   EhrRoute: typeof EhrRoute
   HealthzRoute: typeof HealthzRoute
+  VersionRoute: typeof VersionRoute
   DotwellKnownJwksDotjsonRoute: typeof DotwellKnownJwksDotjsonRoute
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   DotwellKnownSmartConfigurationRoute: typeof DotwellKnownSmartConfigurationRoute
@@ -382,6 +395,13 @@ declare module '@tanstack/react-router' {
       path: '/healthz'
       fullPath: '/healthz'
       preLoaderRoute: typeof HealthzRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/version': {
+      id: '/version'
+      path: '/version'
+      fullPath: '/version'
+      preLoaderRoute: typeof VersionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/jwks.json': {
@@ -545,6 +565,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   EhrRoute: EhrRoute,
   HealthzRoute: HealthzRoute,
+  VersionRoute: VersionRoute,
   DotwellKnownJwksDotjsonRoute: DotwellKnownJwksDotjsonRoute,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   DotwellKnownSmartConfigurationRoute: DotwellKnownSmartConfigurationRoute,

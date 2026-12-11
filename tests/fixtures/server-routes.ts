@@ -26,6 +26,7 @@ const SIM = "/sim/not-a-launch-options-code";
  */
 export const SERVER_ROUTES: readonly ServerRouteCase[] = [
   { routeId: "/healthz", path: "/healthz", declared: ["GET"], crossOrigin: "same-origin" },
+  { routeId: "/version", path: "/version", declared: ["GET"], crossOrigin: "same-origin" },
   {
     routeId: "/.well-known/jwks.json",
     path: "/.well-known/jwks.json",

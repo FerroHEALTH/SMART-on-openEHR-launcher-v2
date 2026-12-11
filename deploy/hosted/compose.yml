@@ -3,16 +3,23 @@
 #
 # The public instance, launch.ferrohealth.eu: the compose project in
 # /opt/smart-launcher on the FerroEHR sandbox box. It matches the box contract
-# of FerroHEALTH/FerroEHR#7453 (docs/architecture.md §5): the container
+# of FerroHEALTH/FerroEHR#7453 (docs/architecture.md section 5): the container
 # `smart-launcher` on port 8080 on the external network
-# `ferroehr-sandbox-shared`, where Caddy and the CDR (`ferroehr`) answer, and a
-# 512m memory limit. It publishes no port; Caddy is the only way in.
+# `ferroehr-sandbox-shared`, where Caddy reaches it, and a 512m memory limit.
+# It publishes no port; Caddy is the only way in. The CDR hop runs on its own
+# internal network, `ferroehr-launcher-cdr`, which only the launcher and the
+# CDR join, so no neighbour on the shared network sees the Basic credential
+# (#192, RFC 7617 section 4). FerroHEALTH/FerroEHR#7522 creates that network.
 #
-# The deploy lane writes LAUNCHER_IMAGE, the release image by digest, into the
-# project's environment file, which compose reads for interpolation, and runs
+# deploy.sh carries this file and writes it to the box itself: with
+# `deploy sha256:<digest>` it also writes LAUNCHER_IMAGE (the release image
+# by digest) into the project's .env, which compose reads for interpolation
+# only, and runs
 #   docker compose up -d --wait
-# README.md beside this file lists the files the box holds and how to make
-# them. Every secret is a file under ./secrets, never an environment value.
+# So a change here reaches the box only with a new deploy.sh, installed by
+# hand (README.md). README.md beside this file lists the files the box holds
+# and how to make them. Every secret is a file under ./secrets, never an
+# environment value.
 
 name: smart-launcher
 
@@ -21,13 +28,14 @@ services:
     image: ${LAUNCHER_IMAGE:?LAUNCHER_IMAGE must name the release image, ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:...}
     container_name: smart-launcher
     restart: unless-stopped
-    # The configuration model of docs/architecture.md §4. The proxy reads the
-    # CDR_* and REMOTE_CDR_* values once it lands (#22, #42).
+    # The configuration model of docs/architecture.md section 4.
     environment:
       LAUNCHER_ORIGIN: https://launch.ferrohealth.eu
       LAUNCHER_SIGNING_KEY_FILE: /run/secrets/signing-key
       LAUNCHER_SEAL_KEY_FILE: /run/secrets/seal-key
-      CDR_BASE_URL: http://ferroehr:8080/ferroehr/rest/openehr/v1
+      # `ferroehr-cdr` is the CDR's name on the internal network alone, so
+      # the hop never resolves to an address on the shared network.
+      CDR_BASE_URL: http://ferroehr-cdr:8080/ferroehr/rest/openehr/v1
       CDR_PUBLIC_BASE_URL: https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1
       CDR_AUTH: basic
       CDR_USERNAME: ferroehr-launcher
@@ -39,14 +47,15 @@ services:
       # The V8 heap stays well inside the container limit below.
       NODE_OPTIONS: --max-old-space-size=384
     # Compose bind-mounts each file at /run/secrets/<name> with the owner and
-    # mode it has on the box, so the lane hands each file to 65532, the user
-    # below, with mode 0400 (README.md).
+    # mode it has on the box, so each file is 65532:65532, the user below, with
+    # mode 0400 (README.md, "The files on the box").
     secrets:
       - signing-key
       - seal-key
       - cdr-password
     networks:
       - ferroehr-sandbox-shared
+      - ferroehr-launcher-cdr
     user: "65532:65532"
     read_only: true
     tmpfs:
@@ -81,6 +90,12 @@ secrets:
   cdr-password:
     file: ./secrets/cdr-password
 
+# Both networks belong to the FerroEHR project, which creates them on its own
+# `up -d`; this project only joins them. `ferroehr-launcher-cdr` is
+# `internal: true` and holds the launcher and the CDR alone (README.md, "The
+# CDR network").
 networks:
   ferroehr-sandbox-shared:
+    external: true
+  ferroehr-launcher-cdr:
     external: true

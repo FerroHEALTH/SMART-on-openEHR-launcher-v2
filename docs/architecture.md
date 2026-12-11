@@ -2058,7 +2058,7 @@ comes from a file only. No specification governs the names: our own design.
 | `LAUNCHER_SEAL_KEY_PREVIOUS` | no | | the previous sealing key, used to open only |
 | `LAUNCHER_SEAL_KEY_PREVIOUS_FILE` | no | | a file that holds the previous sealing key |
 | `LAUNCHER_FIXTURE_FILE` | no | the bundled `fixtures/ferroehr-sandbox.json` | the display fixture (section 3.11) |
-| `CDR_BASE_URL` | yes | `http://ferroehr:8080/ferroehr/rest/openehr/v1` | the full ITS-REST root including `/v1`; the proxy forwards only below it |
+| `CDR_BASE_URL` | yes | `http://ferroehr-cdr:8080/ferroehr/rest/openehr/v1` | the full ITS-REST root including `/v1`; the proxy forwards only below it |
 | `CDR_PUBLIC_BASE_URL` | no | `https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1` | a further prefix the CDR uses in `Location` and `meta._href`, rewritten to the proxy base |
 | `CDR_AUTH` | yes | `basic` | `basic` or `none` |
 | `CDR_USERNAME` | with `basic` | `ferroehr-launcher` | not secret |
@@ -2128,14 +2128,17 @@ of the FerroEHR hosted sandbox (Hetzner CX33, behind its Caddy), never on
 GitHub Pages, because the authorization server and the proxy need a server.
 The box side is FerroHEALTH/FerroEHR#7453 and changes only through FerroEHR
 pull requests; the launcher owns its image and its own deploy lane (#34).
+FerroHEALTH/FerroEHR#7522 holds the box side of that lane and of the CDR
+network (#192).
 
 | What | Value |
 |---|---|
 | Compose project | `/opt/smart-launcher`, image `ghcr.io/ferrohealth/smart-on-openehr-launcher`, its own restricted deploy key and lane |
-| Network | `ferroehr-sandbox-shared`, declared `external: true` |
+| Networks | `ferroehr-sandbox-shared` for Caddy, and `ferroehr-launcher-cdr` (`internal: true`, the launcher and the CDR alone) for the CDR hop; both `external: true`, created by the FerroEHR project |
 | Container | `smart-launcher`, listening on port 8080; Caddy proxies `launch.ferrohealth.eu` to `smart-launcher:8080` |
-| CDR ITS-REST base | `http://ferroehr:8080/ferroehr/rest/openehr/v1`, over the network only; `Location` names `https://sandbox.ferroehr.eu`, so the proxy rewrites it |
-| CDR login | Basic user `ferroehr-launcher`; password file `/opt/smart-launcher/secrets/cdr-password` (root, 0600), handed to the image's user by the lane |
+| CDR ITS-REST base | `http://ferroehr-cdr:8080/ferroehr/rest/openehr/v1`, a name that exists only on `ferroehr-launcher-cdr`; `Location` names `https://sandbox.ferroehr.eu`, so the proxy rewrites it |
+| CDR login | Basic user `ferroehr-launcher`; password file `/opt/smart-launcher/secrets/cdr-password`, `65532:65532` with mode 0400, written by FerroEHR's box steps |
+| Deploy | the `deploy` job of `release.yml` in the `hosted` environment; the key `deploy@ci-smart-launcher` runs only `/opt/smart-launcher/deploy.sh` |
 | CDR grants | `user/composition-*.cruds`, `user/aql-*.cruds`, `user/template-*.rs`; no Admin or Demographic API |
 | Memory | a 512m limit in the launcher's compose file |
 | DNS | `launch` A and AAAA records in the `ferrohealth.eu` zone |
@@ -2181,9 +2184,40 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
 - **Secrets on the box.** `signing-key.pem`, `seal-key` and `cdr-password`
   live in `/opt/smart-launcher/secrets/` and reach the container as compose
   secrets at `/run/secrets/<name>`. A compose secret outside Swarm is a bind
-  mount that keeps the host owner and mode, so the deploy lane hands each
-  file to 65532 with mode 0400 (`deploy/hosted/README.md`). The image
-  reference comes from `LAUNCHER_IMAGE`, which the lane writes as a digest.
+  mount that keeps the host owner and mode, so each file is `65532:65532`
+  with mode 0400 on the box. The `deploy` user has no root, so the owner
+  hands the two keys over once at bootstrap with a one-shot root container,
+  and FerroEHR writes the password that way; no deploy starts a privileged
+  container (`deploy/hosted/README.md`). The image reference comes from
+  `LAUNCHER_IMAGE`, which the lane writes as a digest.
+- **The CDR hop (#192).** Basic over `http` sends the password in cleartext
+  (RFC 7617 §4), and Docker grants `NET_RAW` by default, so a neighbour on
+  `ferroehr-sandbox-shared` could read it. The hop runs on
+  `ferroehr-launcher-cdr`, an internal network of the launcher and the CDR
+  alone, under the name `ferroehr-cdr` that no other network carries. This
+  needs only a network and an alias on the FerroEHR side, where https with
+  `CDR_CA_FILE` would need a certificate for the CDR.
+- **Deploy (#34).** After a stable release is published, the `deploy` job of
+  `release.yml`, in the `hosted` environment (`v*` tags only, the owner's
+  approval, secrets `LAUNCHER_SSH_KEY` and `LAUNCHER_KNOWN_HOSTS`), asks the
+  box for `verbs`, stops unless the `compose.yml` sha256 it names is the
+  tag's file, and sends `deploy sha256:<digest>` and nothing else. The key
+  is `restrict,command="/opt/smart-launcher/deploy.sh"` for the `deploy`
+  user; `deploy.sh` accepts `deploy <digest>`, `restart` and `verbs` and
+  nothing else, and reads nothing from stdin. It carries `compose.yml` and
+  writes its own copy on every `deploy` and `restart`, so the client chooses
+  only the digest and a hand edit on the box does not persist; it runs every
+  `docker` call under `env -i`, so `LC_*`, which sshd accepts from the
+  client, never reaches compose's interpolation; and before `up` it checks
+  that each secret file is `65532:65532` 0400 and that
+  `ferroehr-launcher-cdr` is internal and holds only the CDR and the
+  launcher. The job then requires `GET /version` on the public origin to
+  name the tag's version and commit; a bare 200 from `/healthz` is not
+  proof. `deploy.sh` does not update itself; the owner installs it by hand,
+  again whenever `compose.yml` changes (`deploy/hosted/README.md`,
+  Bootstrap).
+- **Version.** `GET /version` answers `{"version", "revision"}` from the
+  build information the footer shows, so it discloses nothing new.
 - **Secrets on a developer machine.** A one-shot service of the same image
   writes throwaway keys into a named volume on the first start
   (`scripts/dev/generate-sandbox-keys.mjs --keep --owner=65532:65532`), so
@@ -2413,5 +2447,7 @@ corrected D6, S4 and S7 and changed P1.
 | TypeScript on TanStack Start, built from eduLIMS's setup | owner decision 2026-12-10 | none |
 | The UI uses the full shadcn/ui component set with eduLIMS's `components.json` | owner decision 2026-12-10 | none |
 | The public instance runs at `launch.ferrohealth.eu` on the FerroEHR sandbox box, never GitHub Pages | owner decision 2026-12-10 | the box side is FerroHEALTH/FerroEHR#7452 |
+| The CDR hop of the public instance runs on `ferroehr-launcher-cdr`, an internal network of the launcher and the CDR alone, as `ferroehr-cdr`; the launcher stays on `ferroehr-sandbox-shared` only for Caddy, drops every capability and runs with `no-new-privileges` | RFC 7617 §4; no specification governs the network: our own design, the option that needs least of FerroEHR (section 5.1) | decided on #192 (owner delegated), 2026-12-11; the box side is FerroHEALTH/FerroEHR#7522 |
+| A stable release deploys itself: the `deploy` job in the `hosted` environment sends only `deploy <digest>` to a key restricted to `deploy.sh`, which writes its own copy of `compose.yml` (the job first checks its sha256 against the tag's file), runs docker under `env -i`, and checks the secret files and the CDR network, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
 | The plan lives on milestones and the tracker only, with no project board | owner decision 2026-12-10 | none |
 | The sandbox is strict: it refuses what the specifications refuse, and a tolerance outside a specification is recorded here with the owner's decision | owner decision 2026-12-10; section 6 lists each refusal with its ground | none |
