@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { z } from "zod";
-import { PKCE_MODES, SIMULATED_ERRORS } from "./options";
+import { EPISODE_MODES, PKCE_MODES, SIMULATED_ERRORS } from "./options";
 
 /** The launch types the launch form offers, in the order it lists them. */
 export const LAUNCH_TYPES = ["ehr", "standalone", "backend-service"] as const;
@@ -42,6 +42,7 @@ export const launchFormValuesSchema = z.object({
   ehrIds: text(),
   practitionerIds: text(),
   episodeId: text(),
+  episodeMode: z.enum(EPISODE_MODES),
   skipLogin: z.boolean(),
   skipConsent: z.boolean(),
   simulateEhrFrame: z.boolean(),
@@ -72,6 +73,7 @@ export const DEFAULT_LAUNCH_FORM_VALUES: LaunchFormValues = {
   ehrIds: "",
   practitionerIds: "",
   episodeId: "",
+  episodeMode: "ask",
   skipLogin: false,
   skipConsent: false,
   simulateEhrFrame: false,
@@ -84,12 +86,12 @@ const shape = launchFormValuesSchema.shape;
 const D = DEFAULT_LAUNCH_FORM_VALUES;
 
 /**
- * Reads a text search param as text. The router parses a search value as JSON when it can, so a
- * hand-written `?accessTokenLifetime=600` or `?jwks={…}` arrives as a number or an object.
+ * Reads a text search param as text. The router parses a scalar search value as JSON, so a
+ * hand-written `?accessTokenLifetime=600` arrives as a number; an object or array stays text
+ * (`src/lib/search-params.ts`), so the JWKS keeps its own spelling for the strict parse.
  */
 function asText(value: unknown): unknown {
   if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (typeof value === "object" && value !== null) return JSON.stringify(value);
   return value;
 }
 
@@ -116,6 +118,7 @@ export const launchSearchSchema = z.object({
   ehrIds: searchText(),
   practitionerIds: searchText(),
   episodeId: searchText(),
+  episodeMode: shape.episodeMode.catch(D.episodeMode).default(D.episodeMode),
   skipLogin: shape.skipLogin.catch(D.skipLogin).default(D.skipLogin),
   skipConsent: shape.skipConsent.catch(D.skipConsent).default(D.skipConsent),
   simulateEhrFrame: shape.simulateEhrFrame.catch(D.simulateEhrFrame).default(D.simulateEhrFrame),

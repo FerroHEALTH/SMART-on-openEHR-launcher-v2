@@ -148,6 +148,7 @@ describe("describeWithheld", () => {
     "unknown",
     "episode-context-not-offered",
     "episode-without-ehr-context",
+    "episode-declined-by-options",
     "profile-not-offered",
     "online-access-needs-ehr-launch",
     "online-access-with-offline-access",
@@ -160,6 +161,10 @@ describe("describeWithheld", () => {
 
   it("says an episode needs an EHR in context", () => {
     expect(describeWithheld("episode-without-ehr-context")).toContain("no EHR in context");
+  });
+
+  it("says the launch options chose no episode", () => {
+    expect(describeWithheld("episode-declined-by-options")).toContain("No episode");
   });
 
   it("names the registration when a scope is not registered", () => {

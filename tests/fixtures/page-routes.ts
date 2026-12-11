@@ -13,10 +13,7 @@ export interface PageRouteCase {
  * Every page route of the launcher. The route-tree test fails when a page is missing here, so the
  * HTTP-level method tests cover each new page.
  */
-export const PAGE_ROUTES: readonly PageRouteCase[] = [
-  { routeId: "/", path: "/" },
-  { routeId: "/launch-context", path: "/launch-context" },
-];
+export const PAGE_ROUTES: readonly PageRouteCase[] = [{ routeId: "/", path: "/" }];
 
 /** The `Allow` value of every page (RFC 9110 §10.2.1): navigation only. */
 export const PAGE_ALLOW = "GET, HEAD, OPTIONS";

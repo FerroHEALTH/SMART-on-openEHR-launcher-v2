@@ -44,6 +44,16 @@ export const PKCE_MODES = ["s256-required", "optional-for-confidential"] as cons
 export type PkceMode = (typeof PKCE_MODES)[number];
 
 /**
+ * What an interactive launch with no `episodeId` does about `launch/episode`: `ask` shows the
+ * episode picker during the launch, `none` withholds the scope so the launch has no episode.
+ * Absent means `ask`. No specification governs the choice: our own design (#128).
+ */
+export const EPISODE_MODES = ["ask", "none"] as const;
+
+/** One episode mode. */
+export type EpisodeMode = (typeof EPISODE_MODES)[number];
+
+/**
  * Parses the CDR a launch reads and writes through the proxy.
  *
  * Only the configured CDR exists; a remote CDR descriptor never carries a credential (R1).
@@ -78,6 +88,7 @@ const interactiveShape = {
   client: interactiveClientSchema,
   ehrIds: uniqueArray(ehrIdSchema, "EHR id"),
   episodeId: episodeIdSchema.optional(),
+  episodeMode: z.enum(EPISODE_MODES).optional(),
   userType: z.enum(["practitioner", "patient"]),
   practitionerIds: uniqueArray(practitionerIdSchema, "practitioner id"),
   skipLogin: z.boolean(),
@@ -128,6 +139,13 @@ function checkInteractive(options: Interactive, ctx: z.RefinementCtx): void {
       code: "custom",
       path: ["episodeId"],
       message: "an episode is chosen within one EHR: ehrIds must hold exactly one EHR id",
+    });
+  }
+  if (options.episodeId !== undefined && options.episodeMode !== undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["episodeId"],
+      message: "an episode is chosen, so episodeMode must be absent: it applies only without one",
     });
   }
   if (options.userType === "patient" && options.practitionerIds.length > 0) {

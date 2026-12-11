@@ -221,7 +221,14 @@ function checkInteractiveForm(values: LaunchFormValues, issues: LaunchFormIssue[
   } else if (values.episodeId.trim() !== "" && ehrIds.length !== 1) {
     issues.push({
       field: "episodeId",
-      message: "An episode belongs to one EHR: pick exactly one EHR, or choose No episode",
+      message:
+        "An episode belongs to one EHR: pick exactly one EHR, or choose No episode or Ask during the launch",
+    });
+  }
+  if (values.episodeId.trim() !== "" && values.episodeMode === "none") {
+    issues.push({
+      field: "episodeId",
+      message: "Choose either an episode or No episode, not both",
     });
   }
   if (values.skipLogin) {
@@ -286,6 +293,8 @@ function draftOptions(values: LaunchFormValues, issues: LaunchFormIssue[]): unkn
     client: client(values, false, issues),
     ehrIds: splitList(values.ehrIds),
     ...(episodeId === "" ? {} : { episodeId }),
+    // NOTE: absent means "ask", so only "none" travels and an "ask" launch keeps its old code.
+    ...(values.episodeMode === "none" ? { episodeMode: "none" } : {}),
     userType: values.userType,
     practitionerIds: values.userType === "patient" ? [] : splitList(values.practitionerIds),
     skipLogin: values.skipLogin,

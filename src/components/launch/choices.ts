@@ -168,6 +168,7 @@ export const FIELD_NAMES: Readonly<Record<LaunchFormField | "form", string>> = {
   ehrIds: "EHR",
   practitionerIds: "Practitioners",
   episodeId: "Episode",
+  episodeMode: "Episode",
   skipLogin: "Skip sign-in",
   skipConsent: "Skip consent",
   simulateEhrFrame: "EHR frame",

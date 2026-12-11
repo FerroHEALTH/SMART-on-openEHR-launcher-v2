@@ -98,6 +98,12 @@ async function optionsWithCodeOver(octets: number): Promise<LaunchOptions> {
 }
 
 describe("the launch options code", () => {
+  it.each(["ask", "none"])("round-trips the episode mode %s", async (episodeMode) => {
+    const input = { ...standaloneLaunchInput(), episodeMode };
+    const decoded = await decodeOptionsCode(sealing, await code(input), at(0));
+    expect(value(decoded)).toEqual(input);
+  });
+
   it.each([
     ["ehr", ehrLaunchInput],
     ["standalone", standaloneLaunchInput],
@@ -241,6 +247,14 @@ describe("the launch value", () => {
     const decoded = value(await decodeLaunchValue(sealing, await launch(input, ctx), at(0)));
     expect(decoded).toEqual({ options: input, ehrId: EHR_2 });
     expect(Object.keys(visible(await launch(input, ctx)))).toEqual(["ehrId", "__launch"]);
+  });
+
+  it("round-trips the episode mode none of a context without an episode", async () => {
+    const { episodeId: _, ...rest } = ehrLaunchInput();
+    const input = { ...rest, episodeMode: "none" };
+    const ctx = { ehrId: context.ehrId };
+    const decoded = value(await decodeLaunchValue(sealing, await launch(input, ctx), at(0)));
+    expect(decoded).toEqual({ options: input, ehrId: EHR_1 });
   });
 
   it("is base64url without padding of a JSON object with ehrId, episodeId and __launch (RFC 7515 §2; D10)", async () => {
@@ -460,6 +474,17 @@ describe("the launch value", () => {
     const ctx = { ehrId: context.ehrId };
     const error = failure(await encodeLaunchValue(sealing, options(ehrLaunchInput()), ctx, at(0)));
     expect(error).toMatchObject({ kind: "context-not-offered", member: "episodeId" });
+  });
+
+  it("is not issued with an episode when the options choose no episode", async () => {
+    const { episodeId: _, ...rest } = ehrLaunchInput();
+    const input = options({ ...rest, episodeMode: "none" });
+    const error = failure(await encodeLaunchValue(sealing, input, context, at(0)));
+    expect(error).toMatchObject({
+      kind: "context-not-offered",
+      member: "episodeId",
+      description: "episodeId must be absent: the launch options choose no episode",
+    });
   });
 
   it("is refused when it seals the options of another launch type", async () => {

@@ -61,6 +61,9 @@ names the user, never the record.
 ## Status
 
 The `launch` value, the token response, the refresh response and the access
-token carry `ehrId` and `episodeId` today. The EHR and episode pickers that choose them are built, at `/launch-context`
-and inside the authorize flow. Introspection returns the same launch
-context for an active token.
+token carry `ehrId` and `episodeId` today. The EHR and episode pickers that choose them are built, in the launch form
+at `/` and inside the authorize flow. In the launch form, "Ask during the
+launch" shows the episode picker when the app requests `launch/episode`, and
+"No episode" withholds `launch/episode`, so the token carries no
+`episodeId`. Introspection returns the same launch context for an active
+token.

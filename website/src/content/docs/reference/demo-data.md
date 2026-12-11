@@ -54,7 +54,7 @@ Patients 7 and 8 let you test how your app handles an EHR whose
 
 ## The pickers
 
-The pickers are at `/launch-context`, and the authorize flow shows the same
+The pickers are in the launch form at `/`, and the authorize flow shows the same
 EHR and episode pickers when a launch asks for them.
 
 - **EHR picker:** a dialog that lists the fixture's EHRs, each read from the

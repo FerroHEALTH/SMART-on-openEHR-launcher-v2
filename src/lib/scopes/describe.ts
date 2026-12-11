@@ -227,6 +227,8 @@ export function describeWithheld(reason: WithheldReason): string {
       return "the launcher does not advertise the context-openehr-episode capability";
     case "episode-without-ehr-context":
       return "the launch has no EHR in context (no launch/patient), and an episode belongs to an EHR";
+    case "episode-declined-by-options":
+      return "the launch options choose No episode, so the launch has no episode in context";
     case "profile-not-offered":
       return "the launcher does not serve the UserInfo endpoint that profile needs";
     case "online-access-needs-ehr-launch":

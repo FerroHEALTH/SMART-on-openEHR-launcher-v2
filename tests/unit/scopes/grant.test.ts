@@ -141,6 +141,30 @@ describe("scopes left out of the grant (S4)", () => {
     ]);
   });
 
+  it("withholds launch/episode when the launch options choose no episode (RFC 6749 §3.3)", () => {
+    for (const [circumstances, request] of [
+      [ehr, "launch launch/episode"],
+      [standalone, "launch/patient launch/episode"],
+    ] as const) {
+      const result = grant(request, { ...circumstances, noEpisode: true });
+      expect(result.scope).not.toContain("launch/episode");
+      expect(result.withheld).toEqual([
+        { scope: "launch/episode", reason: "episode-declined-by-options" },
+      ]);
+    }
+  });
+
+  it("names the missing capability first when the launcher offers no episode context", () => {
+    const result = grant("launch launch/episode", {
+      ...ehr,
+      episodeContext: false,
+      noEpisode: true,
+    });
+    expect(result.withheld).toEqual([
+      { scope: "launch/episode", reason: "episode-context-not-offered" },
+    ]);
+  });
+
   it("grants launch/episode with launch/patient in a standalone launch, or with launch in an EHR launch", () => {
     expect(grant("launch/patient launch/episode", standalone).scope).toBe(
       "launch/patient launch/episode",

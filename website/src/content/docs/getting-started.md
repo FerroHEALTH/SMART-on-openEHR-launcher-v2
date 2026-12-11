@@ -90,8 +90,8 @@ launch, as a public client. The launcher shows its simulated sign-in, the
 consent screen and the EHR and episode pickers, redirects back with a code,
 and the token endpoint exchanges it for an access token with the `ehrId`
 and `episodeId` you picked. UserInfo answers for the `openid` and `profile`
-scopes. The EHR, practitioner and episode pickers are also on their own page
-at `/launch-context`.
+scopes. The EHR, practitioner and episode pickers are also in the launch form
+at `/`.
 
 Calls to the openEHR REST API through the proxy, and the launch form that
 starts an embedded launch, arrive in
