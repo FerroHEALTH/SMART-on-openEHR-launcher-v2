@@ -40,11 +40,25 @@ afterEach(() => {
 
 describe("serveDiscoveryNow", () => {
   it("builds the document under LAUNCHER_ORIGIN, never a request header", async () => {
+    vi.stubEnv("CDR_BASE_URL", "https://cdr.example.org/rest/openehr/v1");
+    vi.stubEnv("CDR_AUTH", "none");
+    vi.stubEnv("CDR_ITS_REST_VERSION", "1.0.3");
     const { serveDiscoveryNow } = await import("./runtime");
     const response = await serveDiscoveryNow("smart-configuration", { kind: "plain" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       jwks_uri: "https://launch.example.org/.well-known/jwks.json",
+    });
+  });
+
+  it("names the release CDR_ITS_REST_VERSION sets as the version of org.openehr.rest", async () => {
+    vi.stubEnv("CDR_BASE_URL", "https://cdr.example.org/rest/openehr/v1");
+    vi.stubEnv("CDR_AUTH", "none");
+    vi.stubEnv("CDR_ITS_REST_VERSION", "1.0.3");
+    const { serveDiscoveryNow } = await import("./runtime");
+    const response = await serveDiscoveryNow("smart-configuration", { kind: "plain" });
+    expect(await response.json()).toMatchObject({
+      services: { "org.openehr.rest": { version: "1.0.3" } },
     });
   });
 });

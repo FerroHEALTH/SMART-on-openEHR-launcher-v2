@@ -6,8 +6,10 @@ import { readFile } from "node:fs/promises";
 import { type CdrClient, createCdrClient } from "./client";
 import { type CdrConfig, loadCdrConfig } from "./config";
 import { transportFetch } from "./fetch";
+import { type ItsRestVersionSource, itsRestVersionSource } from "./version";
 
 let config: Promise<CdrConfig> | undefined;
+let version: Promise<ItsRestVersionSource> | undefined;
 
 /**
  * Returns the configured CDR, loaded from the environment on the first call.
@@ -26,4 +28,12 @@ export function getCdrConfig(): Promise<CdrConfig> {
 export async function getCdrClient(): Promise<CdrClient> {
   const config = await getCdrConfig();
   return createCdrClient(config, transportFetch(config));
+}
+
+/** Returns the source of the configured CDR's ITS-REST release, created on the first call. */
+export function getCdrVersionSource(): Promise<ItsRestVersionSource> {
+  version ??= Promise.all([getCdrConfig(), getCdrClient()]).then(([loaded, client]) =>
+    itsRestVersionSource(loaded, client),
+  );
+  return version;
 }

@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Fetch } from "./client";
+import type { Fetch } from "./client.ts";
 import {
   CdrTransportError,
   type CdrTransportLimits,
   type CreateConnection,
   sendToCdr,
-} from "./transport";
+} from "./transport.ts";
 
 /**
  * Returns a {@link Fetch} that sends through {@link sendToCdr}, so the picker's CDR client gets the

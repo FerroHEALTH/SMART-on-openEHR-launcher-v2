@@ -234,8 +234,11 @@ describe("the proxy's CDR settings (docs/architecture.md section 4)", () => {
     ["CDR_CONNECT_TIMEOUT_MS", "0", "whole number of milliseconds"],
     ["CDR_MAX_RESPONSE_BYTES", "-5", "whole number of octets"],
     ["CDR_MAX_REQUEST_BYTES", "4MiB", "whole number of octets"],
-    ["CDR_CA_FILE", "/run/secrets/ca.pem", "CDR_CA_FILE is not implemented yet"],
-    ["CDR_ITS_REST_VERSION", "1.1.0", "CDR_ITS_REST_VERSION is not implemented yet"],
+    [
+      "CDR_ITS_REST_VERSION",
+      "1.1",
+      "CDR_ITS_REST_VERSION must be one of the ITS-REST releases the launcher supports: 1.0.2, 1.0.3, 1.1.0",
+    ],
     ["CDR_ADL2_TEMPLATES", "yes", "must be true or false"],
     ["CDR_STORED_QUERIES", "1", "must be true or false"],
     [
@@ -289,6 +292,18 @@ describe("getCdrConfig", () => {
     const first = getCdrConfig();
     expect(getCdrConfig()).toBe(first);
     expect((await first).baseUrl).toBe(BASE);
-    expect(Object.keys(await getCdrClient())).toEqual(["get", "queryAql"]);
+    expect(Object.keys(await getCdrClient())).toEqual(["get", "queryAql", "options"]);
+  });
+
+  it("names CDR_ITS_REST_VERSION through the version source, once per process", async () => {
+    vi.stubEnv("CDR_BASE_URL", BASE);
+    vi.stubEnv("CDR_AUTH", "none");
+    vi.stubEnv("CDR_USERNAME", "");
+    vi.stubEnv("CDR_PASSWORD_FILE", "");
+    vi.stubEnv("CDR_ITS_REST_VERSION", "1.0.2");
+    const { getCdrVersionSource } = await import("./runtime");
+    const source = getCdrVersionSource();
+    expect(getCdrVersionSource()).toBe(source);
+    expect(await (await source)()).toBe("1.0.2");
   });
 });

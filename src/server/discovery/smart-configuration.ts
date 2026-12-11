@@ -157,8 +157,7 @@ export const INTROSPECTION_AUTH_SIGNING_ALGS: readonly Gated<"RS384" | "ES384">[
   { value: "ES384", requires: ["introspection", "private-key-jwt"] },
 ];
 
-/** The ITS-REST release the proxy speaks, and its documentation. */
-export const OPENEHR_REST_VERSION = "1.1.0";
+/** The documentation of the ITS-REST release the proxy speaks. */
 const OPENEHR_REST_DOCUMENTATION =
   "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0";
 // TODO(#22): name the configured CDR in the description once the proxy reads its configuration.
@@ -367,7 +366,7 @@ const nonEmptyOrUndefined = <T>(values: T[]): T[] | undefined =>
 export function buildSmartConfiguration(
   issuer: Issuer,
   features: ReadonlySet<Feature>,
-  remote?: RemoteService,
+  service: OpenehrService = {},
 ): SmartConfigurationDraft {
   const endpoint = (field: keyof typeof ENDPOINT_FEATURES & keyof typeof ENDPOINT_PATHS) =>
     isServed(ENDPOINT_FEATURES[field], features) ? `${issuer}${ENDPOINT_PATHS[field]}` : undefined;
@@ -410,13 +409,13 @@ export function buildSmartConfiguration(
           // its base is the launcher's proxy, never the CDR itself.
           "org.openehr.rest": {
             baseUrl: openehrRestBase(issuer),
-            // NOTE: SMART on openEHR, Service Discovery, "Services": for a CDR the developer named,
-            // description names it and version is the release it reported (section 3.12).
+            // NOTE: SMART on openEHR, Service Discovery, "Services": version is the CDR's release,
+            // left out when unknown; description names a CDR the developer named (section 3.12).
             description:
-              remote === undefined
+              service.remoteBaseUrl === undefined
                 ? OPENEHR_REST_DESCRIPTION
-                : `Launcher proxy to the openEHR CDR at ${remote.baseUrl}`,
-            version: remote?.version ?? OPENEHR_REST_VERSION,
+                : `Launcher proxy to the openEHR CDR at ${service.remoteBaseUrl}`,
+            ...(service.version === undefined ? {} : { version: service.version }),
             documentation: OPENEHR_REST_DOCUMENTATION,
           },
         }
@@ -425,10 +424,12 @@ export function buildSmartConfiguration(
   return dropUndefined(document);
 }
 
-/** What the `org.openehr.rest` entry says of a CDR the developer named. */
-export interface RemoteService {
-  readonly baseUrl: string;
-  readonly version: string;
+/** What the `org.openehr.rest` entry says of the CDR behind the proxy. */
+export interface OpenehrService {
+  /** The ITS-REST release of the CDR; unset leaves `version` out. */
+  readonly version?: string | undefined;
+  /** The base URL of a CDR the developer named; unset for the configured CDR. */
+  readonly remoteBaseUrl?: string | undefined;
 }
 
 /** An object whose optional fields may also hold `undefined`, before {@link dropUndefined}. */

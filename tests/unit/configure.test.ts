@@ -59,7 +59,7 @@ const io = (options: IoOptions = {}) => ({
     logged.push(line);
   },
   // The CDR check never leaves the process: every URL reaches the stub CDR.
-  fetch: stubCdrFetch(createStubCdr(basicAuthorization("demo", "demo-pw")), STUB),
+  cdrFetch: () => stubCdrFetch(createStubCdr(basicAuthorization("demo", "demo-pw")), STUB),
 });
 
 /** Answers each question in turn, recording whether it was asked as a secret. */

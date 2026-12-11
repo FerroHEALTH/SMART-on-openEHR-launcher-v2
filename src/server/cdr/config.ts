@@ -7,6 +7,8 @@ import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
 import { ConfigError } from "../config/config-error";
 import { readSecret, type SecretSource, secretSource } from "../config/secret-source";
+import { type ItsRestVersion, SUPPORTED_ITS_REST_VERSIONS } from "./its-rest-version";
+import { cdrTrustAgent, parseCaBundle, plaintextBasicProblem } from "./trust";
 
 /** Reads a whole file as UTF-8 text; injected so tests need no disk. */
 export type ReadTextFile = (path: string) => Promise<string>;
@@ -102,8 +104,17 @@ export interface CdrConfig {
   readonly label?: string | undefined;
   /** The longest a remote CDR may take to send its response headers (SSRF R12); unset otherwise. */
   readonly headersTimeoutMs?: number | undefined;
-  /** The agent that opens every connection to a remote CDR; unset for the configured CDR. */
+  /**
+   * The agent that opens every connection: the guarded agent of a remote CDR, or the agent that
+   * adds `CDR_CA_FILE` to the trust store of the configured CDR. Unset uses Node's own agent.
+   */
   readonly agent?: Agent | undefined;
+  /**
+   * The ITS-REST release the CDR speaks when it is known without asking: `CDR_ITS_REST_VERSION`
+   * of the configured CDR, or the release a remote CDR reported to the check. Unset means the
+   * launcher reads it from `OPTIONS {base}/`.
+   */
+  readonly itsRestVersion?: ItsRestVersion | undefined;
   /** Takes a place in the budget of remote CDR connections (#171); unset for the configured CDR. */
   readonly admit?: (() => (() => void) | { readonly refused: string }) | undefined;
 }
@@ -136,11 +147,16 @@ export const cdrEnvironmentSchema = z.object({
   ),
   CDR_ADL2_TEMPLATES: optional(z.enum(["true", "false"], { error: "must be true or false" })),
   CDR_STORED_QUERIES: optional(z.enum(["true", "false"], { error: "must be true or false" })),
+  CDR_CA_FILE: optional(z.string().trim().min(1)),
+  CDR_ITS_REST_VERSION: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .enum(SUPPORTED_ITS_REST_VERSIONS, {
+        error: `must be one of the ITS-REST releases the launcher supports: ${SUPPORTED_ITS_REST_VERSIONS.join(", ")}`,
+      })
+      .optional(),
+  ),
 });
-
-// NOTE: no specification governs this: our own design; section 4 plans both variables, which the
-// server does not read yet, so a set one stops the start instead of being ignored (fail loud).
-const NOT_IMPLEMENTED = ["CDR_CA_FILE", "CDR_ITS_REST_VERSION"] as const;
 
 function refuse(problems: readonly string[], cause?: unknown): never {
   throw new ConfigError("invalid-cdr", `CDR configuration refused: ${problems.join("; ")}`, {
@@ -210,16 +226,48 @@ function credentialProblems(
   return problems;
 }
 
+/** Checks the transport rules of the base URL: no Basic over plaintext, no CA file over http. */
+function transportProblems(
+  url: URL,
+  vars: { readonly CDR_AUTH: "basic" | "none"; readonly CDR_CA_FILE?: string | undefined },
+): string[] {
+  const problems: string[] = [];
+  const plaintext =
+    vars.CDR_AUTH === "basic" ? plaintextBasicProblem(url, "CDR_BASE_URL") : undefined;
+  if (plaintext !== undefined) problems.push(plaintext);
+  if (vars.CDR_CA_FILE !== undefined && url.protocol !== "https:") {
+    problems.push(
+      "CDR_CA_FILE is set, but CDR_BASE_URL uses http, so no certificate is checked: use https or unset CDR_CA_FILE",
+    );
+  }
+  return problems;
+}
+
+/** Reads `CDR_CA_FILE` and returns the agent that trusts it, or refuses the file. */
+async function loadCaAgent(path: string, readTextFile: ReadTextFile): Promise<Agent> {
+  let text: string;
+  try {
+    text = await readTextFile(path);
+  } catch (cause) {
+    refuse([`CDR_CA_FILE names ${path}, which cannot be read`], cause);
+  }
+  const bundle = parseCaBundle(text, "CDR_CA_FILE", path);
+  if (!bundle.ok) refuse([bundle.error]);
+  return cdrTrustAgent(bundle.value);
+}
+
 /**
  * Loads the configured CDR from the environment, with the password from `CDR_PASSWORD` or from
- * the file `CDR_PASSWORD_FILE` names.
+ * the file `CDR_PASSWORD_FILE` names, the trust anchors `CDR_CA_FILE` adds and the ITS-REST release
+ * `CDR_ITS_REST_VERSION` names.
  *
  * Every problem the variables show is collected into one error. A password file's trailing
  * line break is dropped. No message names the password. No specification governs the
  * variables: our own design.
  *
  * @throws {@link ConfigError} `invalid-cdr` when a variable is missing or refused, both
- *   password variables are set, or the password file cannot be read or is empty.
+ *   password variables are set, the password file cannot be read or is empty, or the CA file
+ *   cannot be read or holds anything but PEM certificates.
  */
 export async function loadCdrConfig(
   env: Readonly<Record<string, string | undefined>>,
@@ -242,15 +290,12 @@ export async function loadCdrConfig(
       ? ok(null)
       : parseBaseUrl(vars.CDR_PUBLIC_BASE_URL, "CDR_PUBLIC_BASE_URL");
   if (!publicBaseUrl.ok) problems.push(publicBaseUrl.error);
-  for (const name of NOT_IMPLEMENTED) {
-    const value = env[name];
-    if (value !== undefined && value !== "") {
-      problems.push(`${name} is not implemented yet, so the server cannot honour it: unset it`);
-    }
-  }
+  if (baseUrl.ok) problems.push(...transportProblems(new URL(baseUrl.value), vars));
   const source: SecretSource = password.ok ? password.value : { kind: "unset" };
   if (password.ok) problems.push(...credentialProblems(vars.CDR_AUTH, vars.CDR_USERNAME, source));
   if (!baseUrl.ok || !publicBaseUrl.ok || problems.length > 0) refuse(problems);
+  const agent =
+    vars.CDR_CA_FILE === undefined ? undefined : await loadCaAgent(vars.CDR_CA_FILE, readTextFile);
 
   const settings = {
     baseUrl: baseUrl.value,
@@ -261,6 +306,10 @@ export async function loadCdrConfig(
     maxRequestBytes: Number(vars.CDR_MAX_REQUEST_BYTES ?? "4194304"),
     adl2Templates: (vars.CDR_ADL2_TEMPLATES ?? "true") === "true",
     storedQueries: (vars.CDR_STORED_QUERIES ?? "true") === "true",
+    ...(agent === undefined ? {} : { agent }),
+    ...(vars.CDR_ITS_REST_VERSION === undefined
+      ? {}
+      : { itsRestVersion: vars.CDR_ITS_REST_VERSION }),
   };
   if (source.kind === "unset" || vars.CDR_USERNAME === undefined) {
     return { ...settings, credential: null };

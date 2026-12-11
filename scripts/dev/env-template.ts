@@ -15,6 +15,7 @@ export interface EnvValues {
   readonly CDR_AUTH: "basic" | "none";
   readonly CDR_USERNAME?: string;
   readonly CDR_PASSWORD?: string;
+  readonly CDR_CA_FILE?: string;
 }
 
 /** One variable of the template: its name, a one-line meaning and its default, if any. */
@@ -98,7 +99,7 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
       },
       {
         name: "CDR_CA_FILE",
-        description: "not read yet, so setting it stops the server: a PEM bundle for a private CA",
+        description: "a PEM bundle of the private CA the CDR's certificate chains to, with https",
       },
       {
         name: "CDR_CONNECT_TIMEOUT_MS",
@@ -132,7 +133,7 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
       },
       {
         name: "CDR_ITS_REST_VERSION",
-        description: "not read yet, so setting it stops the server: the CDR's ITS-REST version",
+        description: "the CDR's ITS-REST release, 1.0.2, 1.0.3 or 1.1.0; unset asks the CDR",
       },
     ],
   },

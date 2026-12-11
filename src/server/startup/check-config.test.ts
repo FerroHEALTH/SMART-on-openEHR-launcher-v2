@@ -103,6 +103,56 @@ describe("checkConfigAtStartup", () => {
     },
   );
 
+  it.each([
+    [
+      "a Basic login over http to a public host (RFC 7617 §4)",
+      {
+        CDR_BASE_URL: "http://cdr.example.org/rest/openehr/v1",
+        CDR_AUTH: "basic",
+        CDR_USERNAME: "launcher",
+        CDR_PASSWORD: "leaked-password-91c2",
+      },
+      "CDR_BASE_URL uses http with CDR_AUTH=basic",
+    ],
+    [
+      "a CA file that holds a private key",
+      {
+        CDR_AUTH: "basic",
+        CDR_USERNAME: "launcher",
+        CDR_PASSWORD_FILE: "/cdr-password",
+        CDR_CA_FILE: "/ca.pem",
+      },
+      "CDR_CA_FILE names /ca.pem, which holds a PRIVATE KEY block",
+    ],
+    [
+      "an ITS-REST version the launcher does not support",
+      { CDR_ITS_REST_VERSION: "leaked-password-91c2" },
+      "CDR_ITS_REST_VERSION must be one of the ITS-REST releases the launcher supports",
+    ],
+  ])("stops the process for %s and prints no secret", async (_, change, text) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const exit = exitSpy();
+    const { checkConfigAtStartup } = await import("./check-config");
+    const files = memoryFiles({
+      "/seal": testSealText(),
+      "/cdr-password": "leaked-password-91c2\n",
+      "/ca.pem":
+        "-----BEGIN PRIVATE KEY-----\nbGVha2VkLWtleS1ieXRlcw==\n-----END PRIVATE KEY-----\n",
+    });
+
+    await expect(
+      checkConfigAtStartup(exit, {
+        ...inputs({ ...validEnv, ...change }),
+        readTextFile: files,
+      }),
+    ).rejects.toThrow("exit 1");
+    const printed = log.mock.calls.flat().map(String).join("\n");
+    expect(printed).toContain(text);
+    expect(printed).not.toContain("leaked-password-91c2");
+    expect(printed).not.toContain("bGVha2VkLWtleS1ieXRlcw==");
+    expect(printed).not.toContain(testSealText());
+  });
+
   it("lets the server start when the configuration loads", async () => {
     const exit = exitSpy();
     const { checkConfigAtStartup } = await import("./check-config");

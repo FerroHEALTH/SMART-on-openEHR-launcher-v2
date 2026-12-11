@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
+import { getCdrVersionSource } from "../cdr/runtime";
 import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
 import { getKeyRing } from "../keys/runtime";
@@ -26,12 +27,18 @@ async function context(): Promise<DiscoveryContext> {
   };
 }
 
-/** Answers a discovery request with the process's origin, keys, clock and features. */
+/**
+ * Answers a discovery request with the process's origin, keys, clock and features, and the ITS-REST
+ * release of the configured CDR.
+ */
 export async function serveDiscoveryNow(
   document: DiscoveryDocument,
   path: IssuerPath,
 ): Promise<Response> {
-  return serveDiscovery(document, path, await context());
+  return serveDiscovery(document, path, {
+    ...(await context()),
+    configuredCdrVersion: await getCdrVersionSource(),
+  });
 }
 
 /** Answers a key set request under a `/sim/{code}` issuer with the process's keys. */

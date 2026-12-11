@@ -2058,14 +2058,14 @@ comes from a file only. No specification governs the names: our own design.
 | `CDR_USERNAME` | with `basic` | `ferroehr-launcher` | not secret |
 | `CDR_PASSWORD` | with `basic`, this or its `_FILE` | | the CDR password; `pnpm configure` writes it into `.env` |
 | `CDR_PASSWORD_FILE` | with `basic`, this or the value | `/run/secrets/cdr-password` | a file that holds the CDR password |
-| `CDR_CA_FILE` | no | | planned: a PEM bundle for a configured CDR on a private CA; never applies to remote CDRs; until it is read, a set value stops the server |
+| `CDR_CA_FILE` | no | | a PEM bundle of the private CA of a configured CDR, added to Node's default trust store (bundled roots and `NODE_EXTRA_CA_CERTS`) for the pickers, the proxy and the `pnpm configure` check; only `CERTIFICATE` blocks, each parsed at start; refused beside an `http` `CDR_BASE_URL`; never applies to remote CDRs (SSRF R10) |
 | `CDR_CONNECT_TIMEOUT_MS` | no, default `2000` | `2000` | |
 | `CDR_REQUEST_TIMEOUT_MS` | no, default `30000` | `30000` | past it the proxy answers 504 |
 | `CDR_MAX_RESPONSE_BYTES` | no, default `16777216` | | the most the proxy buffers of a CDR answer to rewrite it |
 | `CDR_MAX_REQUEST_BYTES` | no, default `4194304` | | the most the proxy reads of a request body; past it, 413 |
 | `CDR_ADL2_TEMPLATES` | no, default `true` | `true` | `false` leaves out `/definition/template/adl2` (EHRbase) |
 | `CDR_STORED_QUERIES` | no, default `true` | `true` | `false` leaves out stored queries |
-| `CDR_ITS_REST_VERSION` | no | detected | planned: overrides the `restapi_specs_version` read from `OPTIONS /`; until it is read, a set value stops the server |
+| `CDR_ITS_REST_VERSION` | no | detected | `1.0.2`, `1.0.3` or `1.1.0` (the R5 set), matched exactly; overrides the `restapi_specs_version` read from `OPTIONS /`, which the launcher asks on the first discovery request and keeps once read; while unknown, discovery leaves `services["org.openehr.rest"].version` out |
 | `REMOTE_CDR_MODE` | no, default `off` | `off` | `off`, `open` or `session` (section 3.12) |
 | `REMOTE_CDR_SEAL_KEY` | with `session`, this or its `_FILE` | | the secret-grade key of R3, 32 bytes base64url |
 | `REMOTE_CDR_SEAL_KEY_FILE` | with `session`, this or the value | `/run/secrets/remote-cdr-key` | a file that holds that key |
@@ -2180,9 +2180,7 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
   `scripts/integration/stack.ts` generates both passwords, their Argon2id
   hashes, the database password and the sandbox keys for each run, and the
   `integration` job of `ci.yml` runs `tests/integration/` against it (#30).
-  The launcher reads the `CDR_*` variables of section 4, except
-  `CDR_CA_FILE` and `CDR_ITS_REST_VERSION`, which are not implemented yet
-  and stop the server when set.
+  The launcher reads the `CDR_*` variables of section 4.
 
 ## 6. What the launcher refuses
 
@@ -2228,7 +2226,8 @@ asserted negative test.
 | a CDR that refuses the launcher's credential, redirects, is unreachable, answers too much, breaks off a buffered answer, or answers a list read with a status other than 200 | 502 | `rfc9110 §15.6.3` | 3.10 |
 | a CDR past the connect or request timeout | 504 | `rfc9110 §15.6.5` | 3.10 |
 | a proxy request body over `CDR_MAX_REQUEST_BYTES` | 413 | `rfc9110 §15.5.14` | 3.10 |
-| `CDR_CA_FILE` or `CDR_ITS_REST_VERSION` set before they are implemented | the server does not start | fail loud | 4 |
+| `CDR_AUTH=basic` with an `http` `CDR_BASE_URL` whose host is neither a loopback address (`127.0.0.0/8`, `[::1]`) nor a single-label name such as `localhost` or a Compose service | the server does not start, and `pnpm configure` writes no `.env` | `rfc7617 §4`; `rfc9700 §2.6`; the exception is our own design | 4 |
+| a `CDR_CA_FILE` that cannot be read, holds no certificate, a block other than `CERTIFICATE`, text outside its blocks or a certificate that does not parse, or sits beside an `http` `CDR_BASE_URL`; a `CDR_ITS_REST_VERSION` outside `1.0.2`, `1.0.3` and `1.1.0` | the server does not start | fail loud | 4 |
 | patient AQL that does not provably read the EHR in context (A1 to A5), a reverse solidus or `NOT CONTAINS` in it, an unsafe parameter value (A8), a parameter outside a `WHERE` comparison value or the root predicate (A10) | 403 naming `user/aql-*.s` or `user/aql-<name>.s` | `aql master03`; `its-rest docs/query/Request.md`; our own design | 3.10 |
 | in a checked AQL request: a raw `+`, a repeated or case-variant parameter, `query_parameters=` on `GET`, a body on `GET`, a leading zero in `offset` or `fetch`, a body that is not UTF-8 JSON or repeats a member, an unknown member (A9, P3) | 400 `invalid_request` | `rfc6750 §3.1`; our own design | 3.10 |
 | an `openehr-ehr-id` header or `ehr_id` query parameter that names another EHR than the path | 400 `invalid_request` | `its-rest docs/query/Request.md`; our own design | 3.10 |

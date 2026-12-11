@@ -7,12 +7,17 @@ import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
 import type { CdrCredential } from "../cdr/config";
 import {
+  type ItsRestVersion,
+  optionsSchema,
+  SUPPORTED_ITS_REST_VERSIONS,
+  supportedItsRestVersion,
+} from "../cdr/its-rest-version";
+import {
   type CdrReply,
   CdrTransportError,
   type CdrTransportLimits,
   sendToCdr,
 } from "../cdr/transport";
-import { type ItsRestVersion, SUPPORTED_ITS_REST_VERSIONS } from "./descriptor";
 import { CHECK_MAX_BYTES, REMOTE_LIMITS } from "./network";
 import { hostOf, type RemoteCdrUrl } from "./url";
 
@@ -32,18 +37,6 @@ export interface CompatibilityFailure {
   readonly step: "options" | "version" | "endpoints" | "query" | "network";
   readonly description: string;
 }
-
-const text = z.string().max(200);
-
-// NOTE: ITS-REST 1.1.0 `schemas/others/Options.yaml`: every member is optional in the schema; R5
-// requires restapi_specs_version.
-const optionsSchema = z.object({
-  solution: text.optional(),
-  solution_version: text.optional(),
-  vendor: text.optional(),
-  restapi_specs_version: text,
-  endpoints: z.array(z.string().max(200)).max(100).optional(),
-});
 
 const resultSetSchema = z.object({ columns: z.array(z.unknown()), rows: z.array(z.unknown()) });
 
@@ -203,7 +196,7 @@ export async function runCompatibilityCheck(
     );
   }
   const reported = parsed.data.restapi_specs_version;
-  const version = SUPPORTED_ITS_REST_VERSIONS.find((supported) => supported === reported);
+  const version = supportedItsRestVersion(reported);
   if (version === undefined) {
     return fail(
       "version",

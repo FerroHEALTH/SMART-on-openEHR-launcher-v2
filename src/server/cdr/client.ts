@@ -41,14 +41,17 @@ export type CdrAnswer =
   | { readonly kind: "no-content" };
 
 /**
- * Reads the configured CDR. It can only read: `GET` on ITS-REST resources and the AQL query
- * endpoint (`POST /query/aql`, ITS-REST Query API, `query_execute_adhoc_post`).
+ * Reads the configured CDR. It can only read: `GET` on ITS-REST resources, `OPTIONS` on the API
+ * root (ITS-REST System API) and the AQL query endpoint (`POST /query/aql`, ITS-REST Query API,
+ * `query_execute_adhoc_post`).
  */
 export interface CdrClient {
   /** Sends `GET` to the path the segments make, each segment percent-encoded. */
   get(segments: readonly string[]): Promise<CdrAnswer>;
   /** Runs an ad hoc AQL query with no `ehr_id`, so it is a population query. */
   queryAql(q: string, fetchRows: number): Promise<CdrAnswer>;
+  /** Sends `OPTIONS` to the API root, which answers the ITS-REST `Options` schema. */
+  options(): Promise<CdrAnswer>;
 }
 
 /** The login the client sends: the `Authorization` value and the variable its password came from. */
@@ -102,7 +105,11 @@ function isTimeout(error: unknown): boolean {
 
 /** Creates a {@link CdrClient} for the configured CDR. */
 export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch): CdrClient {
-  async function send(method: "GET" | "POST", path: string, body?: string): Promise<CdrAnswer> {
+  async function send(
+    method: "GET" | "POST" | "OPTIONS",
+    path: string,
+    body?: string,
+  ): Promise<CdrAnswer> {
     const request = describeRequest(method, path);
     const headers: Record<string, string> = { Accept: "application/json" };
     if (config.credential !== null) {
@@ -201,6 +208,7 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
     get: (segments) =>
       send("GET", segments.map((segment) => `/${encodeURIComponent(segment)}`).join("")),
     queryAql: (q, fetchRows) => send("POST", "/query/aql", JSON.stringify({ q, fetch: fetchRows })),
+    options: () => send("OPTIONS", "/"),
   };
 }
 
