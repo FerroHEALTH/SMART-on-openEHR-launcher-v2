@@ -67,9 +67,9 @@ test.describe("the UserInfo endpoint (OpenID Connect Core 1.0 §5.3)", () => {
     const body = await userinfo.json();
     expect(body).toEqual({
       sub: decodeJwt(tokens.id_token).sub,
-      name: "Iris Voorbeeld",
-      given_name: "Iris",
-      family_name: "Voorbeeld",
+      name: "Maren Okafor",
+      given_name: "Maren",
+      family_name: "Okafor",
     });
 
     const posted = await request.post(discovery.userinfo_endpoint, {

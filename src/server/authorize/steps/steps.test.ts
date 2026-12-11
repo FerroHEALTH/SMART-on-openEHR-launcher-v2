@@ -18,6 +18,7 @@ import {
 import { EHR_1, EHR_2, EPISODE_1, ehrLaunchInput } from "../../../../tests/fixtures/launch-options";
 import type { StepView } from "../../../components/authorize-steps/view";
 import { fixedClock } from "../../clock";
+import { unlistedPatientSub } from "../../demo/people";
 import type { Feature } from "../../discovery/features";
 import { decodeAuthorizationCode } from "../code";
 import { OPTIONS_ONLY_DIRECTORY, type StepDirectory } from "./directory";
@@ -299,7 +300,7 @@ describe("POST {iss}/auth/steps: the journey", () => {
     expect(view(await b.get()).remaining).toEqual(["sign-in"]);
   });
 
-  it("signs a patient in as their own EHR and needs no EHR picker", async () => {
+  it("signs a patient in as their own EHR and needs no EHR picker; an unlisted EHR gets a derived sub", async () => {
     const b = await browser(stepsInput({ userType: "patient", practitionerIds: [] }));
     const signIn = view(await b.get());
     expect(signIn).toMatchObject({ step: "sign-in", userType: "patient" });
@@ -308,7 +309,7 @@ describe("POST {iss}/auth/steps: the journey", () => {
     expect(
       await codeOf(await b.post({ step_token: consent.token, decision: "approve" })),
     ).toMatchObject({
-      sub: EHR_2,
+      sub: unlistedPatientSub(EHR_2),
       ehrId: EHR_2,
     });
   });

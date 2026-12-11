@@ -112,7 +112,7 @@ export async function userinfo(
     return err(invalidToken(`the access token aud does not name ${audience}`));
   }
   const sub = claims.value.sub;
-  const profile = granted.has("profile") ? context.people(sub) : undefined;
+  const profile = granted.has("profile") ? context.people.profile(sub) : undefined;
   // NOTE: OpenID Connect Core 1.0 §5.3.2: sub "MUST always be returned"; a claim not returned
   // is omitted, never null or empty.
   return ok(profile === undefined ? { sub } : { sub, ...profile });

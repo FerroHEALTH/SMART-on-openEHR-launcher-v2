@@ -68,7 +68,7 @@ async function sessionCookie(
     {
       typ: "session+jwe",
       claims: {
-        sub: "practitioner-01",
+        user: "practitioner-01",
         userType: "practitioner",
         auth_time: T0 - 100,
         consents: [
@@ -165,7 +165,7 @@ describe("the session cookie (decision D3)", () => {
 
   it.each([
     ["of another user type", { userType: "patient" }],
-    ["of a practitioner the options do not offer", { sub: "practitioner-02" }],
+    ["of a practitioner the options do not offer", { user: "practitioner-02" }],
     ["with claims the launcher does not issue", { role: "admin" }],
   ])("is no session when it is %s", async (_, claims) => {
     const cookie = await sessionCookie(claims);
@@ -226,8 +226,8 @@ describe("id_token_hint with prompt=none (OIDC Core 1.0 §3.1.2.1)", () => {
     );
   }
 
-  async function withHint(make: (iss: string) => Promise<string>) {
-    const { code, iss } = await issuerFor(direct());
+  async function withHint(make: (iss: string) => Promise<string>, input = direct()) {
+    const { code, iss } = await issuerFor(input);
     const request = getRequest(
       `${iss}/auth/authorize`,
       params(iss, { prompt: "none", id_token_hint: await make(iss) }),
@@ -265,6 +265,18 @@ describe("id_token_hint with prompt=none (OIDC Core 1.0 §3.1.2.1)", () => {
         fixedClock(T0),
       ),
     );
+    expect(errorOf(response)).toBe("login_required");
+  });
+
+  const patient = () => ({ ...direct(), userType: "patient", practitionerIds: [] });
+
+  it("accepts a hint that names a signed-in patient by their fixture id (OIDC Core §2)", async () => {
+    const response = await withHint((iss) => hint(iss, { sub: "patient-01" }), patient());
+    expect(locationQuery(response).has("code")).toBe(true);
+  });
+
+  it("answers login_required for a hint that names a patient by their EHR id", async () => {
+    const response = await withHint((iss) => hint(iss, { sub: EHR_1 }), patient());
     expect(errorOf(response)).toBe("login_required");
   });
 

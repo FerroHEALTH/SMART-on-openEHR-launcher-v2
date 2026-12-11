@@ -686,8 +686,8 @@ switch happens without a page.
   §3.1.2.1`):
   - no valid session cookie: `login_required`;
   - an `id_token_hint` must verify against the launcher's keys, carry this
-    `iss`, list the requesting `client_id` in `aud` and name the session's
-    `sub`; an expired hint is accepted, since it describes a past session;
+    `iss`, list the requesting `client_id` in `aud` and name the `sub` of
+    the session's user (section 3.11); an expired hint is accepted, since it describes a past session;
     otherwise `login_required`;
   - consent counts as given when the launch options skip consent or the
     session records this client and these scopes; otherwise
@@ -862,8 +862,8 @@ tokens SHOULD NOT be issued"; `expires_in` "SHOULD NOT exceed 300").
   `launch/episode`, `offline_access` and `online_access` act at the
   authorization server only, so they stay in the token response `scope` and
   out of the claim; the claim is left out when nothing remains (T7).
-- `sub` is the signed-in user's fixture id (section 3.11); for a backend
-  service it is the `client_id` (`rfc9068 §2.2`).
+- `sub` is the signed-in user's `sub` by the rule of section 3.11 (E10);
+  for a backend service it is the `client_id` (`rfc9068 §2.2`).
 - A simulated request-time error (#24) travels as one more private claim.
   Our own design.
 
@@ -1281,11 +1281,33 @@ fixture entry shows its `ehr_id` and subject reference and no invented name.
 The banner computes age from `birthDate` with the server clock. Fixture
 values render as text, never HTML.
 
-**Practitioners.** Each practitioner's `id` is the `sub` of the tokens and
-its name fills the UserInfo claims. In a patient-facing launch the signed-in
-user is the patient, with the patient entry's `id` as `sub`. Ids are unique
-across practitioners and patients, so a `sub` never names two people (`oidc
-core §2`: "locally unique and never reassigned within the Issuer").
+**Practitioners and `sub` (E10).** Each practitioner's `id` is the `sub` of
+the tokens and its name fills the UserInfo claims. In a patient-facing launch
+the signed-in user is the patient: they sign in as their EHR, and the patient
+entry's `id` for that `ehr_id` is the `sub`, never the `ehr_id`, because an
+`ehr_id` names a record and `sub` names a person (`oidc core §2`: "locally
+unique and never reassigned within the Issuer"; `§5.7`: `sub` and `iss` are
+the only stable user key). Ids are unique across practitioners and patients,
+so a `sub` never names two people. A user the fixture does not list still
+signs in (E3 allows a hand-typed or discovered `ehr_id`), with a `sub` in a
+namespace no fixture id can take, since the fixture's ids are `[a-z0-9-]` and
+these hold a colon:
+
+- a patient whose `ehr_id` has no fixture entry gets `patient:` and the
+  base64url SHA-256 of `patient-sub:{ehr_id}`: stable across restarts and
+  instances, one per EHR, and opaque, so an app cannot read the record from
+  it and takes the EHR from the `ehrId` context only;
+- a practitioner id the fixture does not list gets `practitioner:{id}`, so a
+  typed `patient-01` never shares the `sub` of the fixture patient.
+
+Neither gets profile claims (T8). Refusing such a sign-in was the
+alternative; it would make a patient launch impossible for every EHR the
+picker finds by AQL or the developer types, which E3 allows, and no
+specification asks for it. A fixture that later lists the EHR gives it the
+listed `id` from then on, a configuration change of the sandbox. The session
+cookie records the account signed in (the `ehr_id` or the practitioner id),
+and the `sub` is derived from it when the code is issued. No specification
+governs the derivation: our own design (decided on #110, 2026-12-11).
 
 **Episodes (E2).** An episode is a sub-folder of the directory folder at the
 episodes path (`episodes` by default). `episodeId` is that folder's path in
@@ -1818,6 +1840,7 @@ corrected D6, S4 and S7 and changed P1.
 | E7: a CDR failure reaches the picker as a typed problem with a message that names the fix, shown with "Try again", never as an empty list | our own design | delegated to #26 |
 | E8: a missing fixture EHR is listed and cannot be newly picked; the table badges exceptions only | RM EHR IM §4.8.5; our own design | delegated to #26 |
 | E9: the episodes path counts below the directory root; a typed `episodeId` names any directory folder, or is opaque without a directory | `its-rest parameters/query/path.yaml`; our own design | delegated to #26 |
+| E10: `sub` is the fixture `id` of the signed-in patient or practitioner, never an `ehr_id`; an unlisted EHR's patient gets `patient:` and the base64url SHA-256 of `patient-sub:{ehr_id}`, an unlisted practitioner `practitioner:{id}`; neither is refused | `oidc core §2`, `§5.7`; the derivation is our own design | decided on #110 (owner delegated), 2026-12-11 |
 | M1: a method RFC 9110 Table 4 defines gets 405 with `Allow` where the route or page does not support it, an unrecognised method gets 501; a page allows `GET`, `HEAD` and `OPTIONS`; a path no route serves stays 404 | `rfc9110 §9.1`, `§10.2.1`, `§15.5.6`, `§15.6.2` | decided 2026-12-11 on #87 |
 | R1: a remote CDR credential is held for the browser session in a sealed cookie, never in a launch code or URL, and needs a registered client with exact redirect URIs | `rfc9700 §4.3`; ASVS 5.0 14.2.1; `rfc9068 §6`; RFC 7516; the model is our own design | none |
 | R2: the public instance runs `REMOTE_CDR_MODE=off` until #42's negative tests and a security review pass, then `session` | owner decision 2026-12-10 | the owner switches the mode |

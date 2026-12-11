@@ -15,6 +15,7 @@ import {
 } from "../../lib/scopes";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
+import type { PeopleDirectory } from "../demo/people";
 import type { Feature } from "../discovery/features";
 import { type Issuer, plainIssuer, simCodeSchema, simIssuer } from "../discovery/issuer";
 import { ArtefactError } from "../jose/artefact-error";
@@ -54,6 +55,8 @@ export interface AuthorizeContext {
   readonly signing: SigningKeys;
   readonly clock: Clock;
   readonly features: ReadonlySet<Feature>;
+  /** The simulated users, which give a signed-in account its `sub`. */
+  readonly people: PeopleDirectory;
 }
 
 /** The path of the simulated sign-in, consent and picker pages under an issuer. */
@@ -216,7 +219,7 @@ async function hintNamesUser(
       { typ: "JWT", issuer, audience: client.clientId, acceptExpired: true },
       context.clock,
     );
-    return payload.sub === user.sub;
+    return payload.sub === context.people.subject(client.options.userType, user.account);
   } catch (error) {
     // NOTE: OpenID Connect Core 1.0 §3.1.2.1: a hint that does not verify names no signed-in
     // user, which the caller answers with login_required.
@@ -291,7 +294,9 @@ export async function issueCode(
       redirect_uri: client.redirectUri,
       ...(checked.codeChallenge === undefined ? {} : { code_challenge: checked.codeChallenge }),
       scope: serializeScopeSet(checked.granted),
-      sub: user.sub,
+      // NOTE: OpenID Connect Core 1.0 §2, §5.7: sub names the person and is never reassigned, so a
+      // patient's is their fixture id, never the EHR id (docs/architecture.md section 3.11).
+      sub: context.people.subject(client.options.userType, user.account),
       auth_time: user.authTime,
       ...launchContext,
       ...(checked.nonce === undefined ? {} : { nonce: checked.nonce }),

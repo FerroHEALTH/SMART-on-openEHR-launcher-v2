@@ -253,7 +253,7 @@ describe("the simulated steps (#21 builds the pages)", () => {
     expect(outcome).toMatchObject({ kind: "interaction", steps: ["ehr-picker"] });
   });
 
-  it("signs a patient in as their own EHR", async () => {
+  it("signs a patient in as their own EHR, with the fixture patient's id as sub (OIDC Core §2)", async () => {
     const code = await h.simCode({
       ...directStandaloneInput(),
       userType: "patient",
@@ -264,7 +264,7 @@ describe("the simulated steps (#21 builds the pages)", () => {
       kind: "sim",
       code,
     });
-    expect(await codeOf(response)).toMatchObject({ sub: EHR_1, ehrId: EHR_1 });
+    expect(await codeOf(response)).toMatchObject({ sub: "patient-01", ehrId: EHR_1 });
   });
 
   it("asks for an episode for launch/episode while episode context is offered, or takes the chosen one", async () => {

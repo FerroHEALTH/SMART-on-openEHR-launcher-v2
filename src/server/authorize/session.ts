@@ -23,7 +23,8 @@ export const SESSION_LIFETIME_SECONDS = 8 * 60 * 60;
  * consents given in this session, each a client and the scope it was granted.
  */
 export const sessionClaimsSchema = z.strictObject({
-  sub: z.string().min(1).max(256),
+  /** The account signed in: a patient's EHR id or a practitioner's id, never the token `sub`. */
+  user: z.string().min(1).max(256),
   userType: z.enum(["practitioner", "patient"]),
   auth_time: z.int().nonnegative(),
   consents: z.array(z.strictObject({ client_id: clientIdSchema, scope: z.string() })).max(64),

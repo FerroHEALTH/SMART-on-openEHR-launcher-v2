@@ -4,6 +4,7 @@
 import "@tanstack/react-start/server-only";
 import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
+import { getPeople } from "../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../discovery/features";
 import { getKeyRing } from "../keys/runtime";
 import { type AuthorizePath, authorize } from "./authorize";
@@ -18,6 +19,7 @@ export async function serveAuthorizeNow(request: Request, path: AuthorizePath): 
     signing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
+    people: await getPeople(),
   });
   return toResponse(outcome, request.method);
 }
