@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { ehrIdSchema, episodeIdSchema } from "../../src/lib/launch/ids";
 import { parseLaunchOptions } from "../../src/lib/launch/options";
 import { fixedClock } from "../../src/server/clock";
 import type { SealingKeys } from "../../src/server/keys/key-ring";
 import { encodeLaunchValue, encodeOptionsCode } from "../../src/server/launch/codec";
 import { arriveAtApp } from "../e2e-support/app-redirect";
+import { expect, test } from "../e2e-support/hydration";
 import { e2eSealingKeys } from "../e2e-support/keys";
 import { test as ownCdrTest } from "../e2e-support/own-cdr";
 import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";

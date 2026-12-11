@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { EHR_1 } from "../fixtures/launch-options";
 import { STUB_EHR } from "../fixtures/stub-cdr";
 
@@ -55,6 +56,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
 
     await signInAndAllow(app);
     await expect(app).toHaveURL(/\/sample-app\/?$/);
+    await waitForHydration(app);
     await expect(app).toHaveTitle(/^Sample app · /);
     await expect(app.getByRole("heading", { level: 1, name: "Sample app" })).toBeVisible();
     const launchContext = app.getByRole("region", { name: "Launch context" });
@@ -98,6 +100,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/sample-app\/?$/);
+    await waitForHydration(page);
     await expect(
       page
         .getByRole("region", { name: "Launch context" })
@@ -155,6 +158,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await page.getByRole("button", { name: "Launch", exact: true }).click();
     const app = await opened;
     await expect(app).toHaveURL(/\/sample-app\/?$/);
+    await waitForHydration(app);
     await app.getByRole("button", { name: "Run the AQL query" }).click();
     await expect(app.getByRole("status").filter({ hasText: /^Ad-hoc AQL query: / })).toHaveText(
       "Ad-hoc AQL query: refused with status 403, error insufficient_scope.",

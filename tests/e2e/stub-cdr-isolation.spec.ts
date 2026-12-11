@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect } from "../e2e-support/hydration";
 import { meet } from "../e2e-support/meet";
 import { test } from "../e2e-support/own-cdr";
 import { MARKUP_FOLDER, STUB_EHR } from "../fixtures/stub-cdr";

@@ -1,0 +1,1 @@
+- The launch form's Launch button and the Browse EHRs button stay disabled until the page has loaded its scripts, so pressing Enter before then no longer sends the form natively with the client secret in the page URL, and the EHR picker no longer ignores a click. Without JavaScript the page says that the launcher needs it (#178).

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type FrameLocator, type Page, test } from "@playwright/test";
+import type { FrameLocator, Page } from "@playwright/test";
+import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { EHR_ACTIVE, EHR_NOT_QUERYABLE } from "../integration-support/demo";
 
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
@@ -36,6 +37,7 @@ test.describe("the bundled sample app against the seeded CDR (SMART App Launch 2
     await page.getByRole("button", { name: "Launch", exact: true }).click();
     const frame = await opened;
     await expect(frame).toHaveTitle(/^Simulated EHR · /);
+    await waitForHydration(frame);
     await expect(frame.getByRole("region", { name: "Lotte Brandsma" })).toContainText(EHR_ACTIVE);
 
     const app = frame.frameLocator(`iframe[title="${APP_TITLE}"]`);
@@ -43,6 +45,7 @@ test.describe("the bundled sample app against the seeded CDR (SMART App Launch 2
     await app.getByRole("button", { name: "Sign in" }).click();
     await app.getByRole("button", { name: "Allow" }).click();
     await expect(app.getByRole("heading", { level: 1, name: "Sample app" })).toBeVisible();
+    await waitForHydration(app);
     await runAdhocQuery(app);
     // The default query reads the EHR in context, which the CDR answers with that EHR alone.
     await expect(app.getByRole("table")).toContainText(EHR_ACTIVE);
@@ -72,6 +75,7 @@ test.describe("the bundled sample app against the seeded CDR (SMART App Launch 2
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(page).toHaveURL(/\/sample-app\/?$/);
+    await waitForHydration(page);
     await page.getByRole("textbox", { name: /AQL query/ }).fill("SELECT e/ehr_id/value FROM EHR e");
     await runAdhocQuery(page);
     const table = page.getByRole("table");

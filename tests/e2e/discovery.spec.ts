@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import { fixedClock } from "../../src/server/clock";
 import { seal } from "../../src/server/jose/seal";
+import { expect, test } from "../e2e-support/hydration";
 import { e2eSealingKeys } from "../e2e-support/keys";
 import { ehrLaunchInput } from "../fixtures/launch-options";
 

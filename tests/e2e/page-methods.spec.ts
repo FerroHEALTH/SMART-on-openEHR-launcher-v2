@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../e2e-support/hydration";
 import { PAGE_ALLOW, PAGE_REFUSED_METHODS, PAGE_ROUTES } from "../fixtures/page-routes";
 
 const APP_ORIGIN = "https://app.example.test";

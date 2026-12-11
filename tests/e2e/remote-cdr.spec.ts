@@ -4,7 +4,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { e2eRunDirs } from "../e2e-support/run-dirs";
 import { STUB_HOST } from "../fixtures/https-stub";
 import { REMOTE_CDR_PASSWORD, REMOTE_CDR_USERNAME, STUB_EHR } from "../fixtures/stub-cdr";
@@ -105,6 +106,7 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
     await app.getByRole("button", { name: "Allow" }).click();
 
     await expect(app).toHaveURL(/\/sample-app\/?$/);
+    await waitForHydration(app);
     await expect(
       app.getByRole("region", { name: "Access token", exact: true }).getByRole("status"),
     ).toContainText("Valid: the signature matches the issuer's key set");
