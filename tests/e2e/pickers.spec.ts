@@ -514,4 +514,34 @@ test.describe("the EHR picker on the bundled fixture, more than one page long (#
     await expect(notice).not.toContainText("cleared");
     await expectNoAxeViolations(page);
   });
+
+  test("shows an ehr_id typed again that is already picked, on its page and past the filters", async ({
+    page,
+  }) => {
+    await page.goto(`${FULL_FIXTURE}/?launchType=ehr`);
+    await openDialog(page);
+    await expect(dialog(page)).toContainText("1 picked: Lotte Brandsma");
+    await dialog(page).getByRole("columnheader", { name: "Name" }).getByRole("button").click();
+    await dialog(page).getByRole("combobox", { name: "Sex" }).click();
+    await page.getByRole("option", { name: "Male", exact: true }).click();
+    await expect(row(page, "Lotte Brandsma")).toHaveCount(0);
+
+    await addByEhrId(page, STUB_EHR.active);
+    const picked = dialog(page).getByRole("radio", { name: /^Select Lotte Brandsma/ });
+    await expect(picked).toBeChecked();
+    await expect(picked).toBeFocused();
+    await expect(dialog(page).getByRole("combobox", { name: "Sex" })).toContainText("Any");
+    await expect(dialog(page).getByText("Page 3 of 3", { exact: true })).toBeVisible();
+    await expect(dialog(page).getByRole("textbox", { name: "ehr_id" })).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await expect(
+      dialog(page)
+        .getByRole("status")
+        .filter({ hasText: "Lotte Brandsma, EHR c89b7177 is already picked, on page 3 of 3." }),
+    ).toContainText("The search and the filters are cleared to show it.");
+    await expect(dialog(page)).toContainText("1 picked: Lotte Brandsma");
+    await expectNoAxeViolations(page);
+  });
 });

@@ -1,1 +1,1 @@
-- An EHR you add by its `ehr_id` in the EHR picker is now shown and picked whatever the page, sort and filters: the picker clears the search and the filters when they hide it, turns to its page, moves the focus to it and announces it.
+- An EHR you add by its `ehr_id` in the EHR picker, or type again when it is already picked, is now shown and picked whatever the page, sort and filters: the picker clears the search and the filters when they hide it, turns to its page, moves the focus to it and announces it.

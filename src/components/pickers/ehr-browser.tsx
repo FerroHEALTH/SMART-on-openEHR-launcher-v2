@@ -181,16 +181,20 @@ export function EhrBrowser({
   }
   async function checkTyped(ehrId: EhrId): Promise<string | null> {
     if (selected.has(ehrId)) {
-      return `The EHR ${ehrId} is already picked.`;
+      // accept shows a picked EHR that has a row; one the CDR has not confirmed has none to show.
+      return rows.some((row) => row.ehrId === ehrId) ? null : `The EHR ${ehrId} is already picked.`;
     }
     const result = await queryClient.fetchQuery(pickerQueries.ehrCheck(ehrId));
     return result.ok ? null : result.problem.message;
   }
-  // NOTE: no specification governs this: our own design (#165). An EHR added by ehr_id is shown:
-  // the filters that hide it are cleared, the page turns to it, and its control takes the focus.
+  // NOTE: no specification governs this: our own design (#165). An EHR typed by ehr_id is shown,
+  // picked before or now: hiding filters are cleared, the page turns to it, its control takes focus.
   function accept(ehrId: EhrId) {
-    const next = mode === "single" ? [ehrId] : [...value, ehrId];
-    onChange(next);
+    const already = selected.has(ehrId);
+    const next = already ? [...value] : mode === "single" ? [ehrId] : [...value, ehrId];
+    if (!already) {
+      onChange(next);
+    }
     const checked = queryClient.getQueryData(pickerQueries.ehrCheck(ehrId).queryKey);
     const ehr: PickerEhr | undefined =
       rows.find((row) => row.ehrId === ehrId) ?? (checked?.ok === true ? checked.ehr : undefined);
@@ -214,7 +218,9 @@ export function EhrBrowser({
       ehrId,
       focus: true,
       notice:
-        `Added and picked ${ehrLabel(ehr)}, on page ${onPage} of ${pages}.` +
+        (already
+          ? `${ehrLabel(ehr)} is already picked, on page ${onPage} of ${pages}.`
+          : `Added and picked ${ehrLabel(ehr)}, on page ${onPage} of ${pages}.`) +
         (cleared ? " The search and the filters are cleared to show it." : ""),
     });
   }
