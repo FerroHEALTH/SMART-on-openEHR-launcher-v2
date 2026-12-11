@@ -1406,14 +1406,16 @@ owner's delegation. `docker/Dockerfile` builds it, `deploy/hosted/compose.yml`
 runs it on the box and `docker/compose.yml` runs it on a developer machine.
 
 - **Base.** The build stage is the official `node` image at the exact
-  version of `.node-version` (`26.13.1-trixie-slim`), pinned by digest, with
+  version of `.node-version` (the `trixie-slim` variant), pinned by digest, with
   pnpm installed from the registry and checked against its sha512 integrity.
   The runtime is `gcr.io/distroless/cc-debian13:nonroot`, pinned by digest,
   with the `node` binary and `libatomic.so.1` copied from that same `node`
   image. The distroless Node.js image carries a Node.js patch release of its
   own, so it would run a version `.node-version` does not name. The runtime
   has no shell, no package manager and no npm. Dependabot (`docker`) bumps
-  both digests.
+  both digests; it moves only the Dockerfile, so a Node.js bump is finished
+  with `bash scripts/checks/node-version.sh --sync`, and CI fails while the
+  Dockerfile, `.node-version` and `package.json` disagree.
 - **Contents.** Only the Nitro `.output/` tree, root-owned, under `/app`; it
   bundles its dependencies, so the image needs no `node_modules` install.
   `.dockerignore` keeps keys, `.env` files, secrets and the tests out of the

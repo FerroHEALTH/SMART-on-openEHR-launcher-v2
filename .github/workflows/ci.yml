@@ -354,8 +354,15 @@ jobs:
         run: |
           set -euo pipefail
           # Read when the step runs: a re-run replays the event payload.
-          title="$(gh api "repos/${GH_REPO}/pulls/${PR}" --jq .title)"
-          bash scripts/checks/pr-title.sh "$title"
+          pr="$(gh api "repos/${GH_REPO}/pulls/${PR}")"
+          title="$(jq -r .title <<<"$pr")"
+          # Dependabot's titles can run past the length cap, which no option
+          # of dependabot.yml bounds; every other rule still applies.
+          if [ "$(jq -r .user.login <<<"$pr")" = "dependabot[bot]" ]; then
+            bash scripts/checks/pr-title.sh --dependabot "$title"
+          else
+            bash scripts/checks/pr-title.sh "$title"
+          fi
 
   # Every change on main traces to an issue. Bots are skipped: a dependency
   # bump has no issue of its own.
@@ -446,7 +453,9 @@ jobs:
           bash scripts/gh/project.sh --self-test
           bash scripts/gh/repo-settings.sh --self-test
 
-  # The guards above prove they still refuse what they claim to refuse.
+  # The guards above prove they still refuse what they claim to refuse, and
+  # every Node.js pin names the same release (a Dependabot base-image bump
+  # fails here until scripts/checks/node-version.sh --sync finishes it).
   guard-self-tests:
     name: guard-self-tests
     runs-on: ubuntu-latest
@@ -465,6 +474,8 @@ jobs:
           bash scripts/checks/conflict-markers.sh --self-test
           bash scripts/checks/conflict-markers.sh
           bash scripts/checks/image-secrets.sh --self-test
+          bash scripts/checks/node-version.sh --self-test
+          bash scripts/checks/node-version.sh
           bash scripts/release/changelog.sh --self-test
 
   # The vendored specifications under docs/specs/ still hash to the pins of
