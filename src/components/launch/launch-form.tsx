@@ -36,7 +36,10 @@ function TabTrigger({
   invalid,
 }: Readonly<{ value: LaunchFormTab; label: string; invalid: boolean }>) {
   return (
-    <TabsTrigger value={value} className="h-8 flex-1 px-3 sm:flex-none">
+    <TabsTrigger
+      value={value}
+      className="h-8 flex-1 px-3 data-active:text-primary sm:flex-none dark:data-active:text-primary"
+    >
       <span>
         {label}
         {invalid ? <span className="sr-only">, has problems</span> : null}
@@ -101,9 +104,19 @@ export function LaunchForm({
       onChange: ({ formApi }) => sync(formApi.state.values),
       onChangeDebounceMs: URL_SYNC_DEBOUNCE_MS,
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, meta }) => {
       sync(value);
-      const output = await queryClient.fetchQuery(launchOutputQueryOptions(value));
+      if (
+        meta.target === "your-app" &&
+        value.launchType === "ehr" &&
+        value.launchUrl.trim() === ""
+      ) {
+        focusField("launchUrl");
+        return;
+      }
+      // An empty launch URL is what launches the bundled sample app.
+      const launched = meta.target === "sample-app" ? { ...value, launchUrl: "" } : value;
+      const output = await queryClient.fetchQuery(launchOutputQueryOptions(launched));
       switch (output.kind) {
         case "refused":
           toast.error(output.message);
@@ -112,10 +125,18 @@ export function LaunchForm({
         case "ehr":
           if (output.frameUrl !== undefined && isSafeAppUrl(output.frameUrl)) {
             window.open(output.frameUrl, "_blank", "noopener,noreferrer");
-            toast.success("The simulated EHR opened your app in a new tab");
+            toast.success(
+              meta.target === "sample-app"
+                ? "The simulated EHR opened the sample app in a new tab"
+                : "The simulated EHR opened your app in a new tab",
+            );
           } else if (isSafeAppUrl(output.appLaunchUrl)) {
             window.open(output.appLaunchUrl, "_blank", "noopener,noreferrer");
-            toast.success("Your app opened in a new tab");
+            toast.success(
+              meta.target === "sample-app"
+                ? "The sample app opened in a new tab"
+                : "Your app opened in a new tab",
+            );
           }
           return;
         case "standalone":

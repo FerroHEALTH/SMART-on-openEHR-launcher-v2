@@ -71,6 +71,42 @@ test.describe("the footer", () => {
     expect(results.violations).toEqual([]);
   });
 
+  test("reads its hidden link text as words with spaces, aloud and when copied (#184)", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const footer = page.getByRole("contentinfo");
+    const [versionName] = VERSION_LINK;
+    const version = footer.getByRole("link", { name: versionName, exact: true });
+    // innerText is what a copy of the footer holds and what a screen reader's text view reads.
+    await expect(version).toHaveText(versionName, {
+      useInnerText: true,
+    });
+    const commit = footer.getByRole("link", { name: /^Commit / });
+    await expect(commit).toHaveAccessibleName(
+      `Commit ${HEAD.slice(0, 8)} on GitHub, full SHA ${HEAD}`,
+    );
+    await expect(commit).toHaveText(
+      `Commit ${HEAD.slice(0, 8)}\u2026 on GitHub, full SHA ${HEAD}`,
+      { useInnerText: true },
+    );
+  });
+
+  for (const [kind, path, sandboxLine] of [
+    ["the sample app", "/sample-app/", /running in a test sandbox/],
+    ["the sample app's launch page", "/sample-app/launch", /running in a test sandbox/],
+    ["the simulated EHR frame", "/ehr", /simulated EHR in a test sandbox/],
+  ] as const) {
+    test(`is not on ${kind}, which keeps its own sandbox line (#184)`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByText(sandboxLine)).toBeVisible();
+      await expect(page.getByRole("contentinfo")).toHaveCount(0);
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      expect(results.violations).toEqual([]);
+    });
+  }
+
   test("is rendered on the server", async ({ request }) => {
     const html = await (await request.get("/")).text();
     expect(html).toContain(`${REPOSITORY}/commit/${HEAD}`);

@@ -16,7 +16,7 @@ import type { EhrSource, EhrState } from "@/lib/pickers/types";
 interface Exception {
   readonly key: string;
   readonly icon: ReactNode;
-  readonly variant: "outline" | "destructive";
+  readonly variant: "outline" | "destructive" | "warning";
   readonly text: string;
 }
 
@@ -26,7 +26,7 @@ function exceptionsOf(state: EhrState, source: EhrSource, deceased: boolean): Ex
     found.push({
       key: "deceased",
       icon: <HeartOffIcon aria-hidden="true" />,
-      variant: "outline",
+      variant: "warning",
       text: "Deceased",
     });
   }
@@ -93,7 +93,14 @@ export function EhrStatusBadges({
       <ul className="flex flex-wrap gap-1">
         {exceptions.map((exception) => (
           <li key={exception.key}>
-            <Badge variant={exception.variant}>
+            <Badge
+              variant={exception.variant === "warning" ? "outline" : exception.variant}
+              className={
+                exception.variant === "warning"
+                  ? "border-transparent bg-warning-ground text-warning"
+                  : undefined
+              }
+            >
               {exception.icon}
               {exception.text}
             </Badge>

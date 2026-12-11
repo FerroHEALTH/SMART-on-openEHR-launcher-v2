@@ -28,7 +28,7 @@ function LaunchContext({ session }: Readonly<{ session: SampleSession }>) {
   const body = session.tokenResponse;
   return (
     <section aria-labelledby="context-heading" className="flex min-w-0 flex-col gap-3">
-      <h2 id="context-heading" className="text-lg font-semibold">
+      <h2 id="context-heading" className="text-lg font-semibold text-primary">
         Launch context
       </h2>
       <p className="text-sm text-muted-foreground">
@@ -87,7 +87,7 @@ export function SessionView({
       </div>
       <LaunchContext session={session} />
       <section aria-labelledby="response-heading" className="flex min-w-0 flex-col gap-3">
-        <h2 id="response-heading" className="text-lg font-semibold">
+        <h2 id="response-heading" className="text-lg font-semibold text-primary">
           Token response
         </h2>
         <JsonBlock label="Token response" value={session.tokenResponse} />

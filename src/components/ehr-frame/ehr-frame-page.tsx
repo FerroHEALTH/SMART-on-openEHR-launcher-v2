@@ -17,7 +17,8 @@ import { Button } from "@/components/ui/button";
 import type { EhrFrameProblem, EhrFrameView, FrameEpisode } from "@/server/ehr-frame/frame";
 import { PatientBanner } from "./patient-banner";
 
-const LINK_CLASS = "inline-flex min-h-6 items-center underline-offset-4 hover:underline";
+const LINK_CLASS =
+  "inline-flex min-h-6 items-center font-medium text-primary underline-offset-4 hover:text-primary-hover hover:underline";
 
 // NOTE: HTML Living Standard §4.8.5 (iframe sandbox): scripts run the app, same-origin keeps its
 // own storage and origin for the token request, forms post the simulated sign-in and consent.
@@ -42,7 +43,7 @@ function FrameShell({
           <div className="flex flex-wrap items-center gap-3">
             <HospitalIcon aria-hidden="true" className="size-6 shrink-0" />
             <h1 className="font-heading text-2xl font-semibold tracking-tight">Simulated EHR</h1>
-            <Badge variant="secondary">
+            <Badge className="bg-warning-ground text-warning">
               <FlaskConicalIcon aria-hidden="true" />
               Sandbox: synthetic data
             </Badge>
@@ -105,7 +106,7 @@ function userText(view: EhrFrameView): ReactNode {
 function ContextStrip({ view }: Readonly<{ view: EhrFrameView }>) {
   return (
     <section aria-labelledby="frame-context-heading" className="flex flex-col gap-2">
-      <h2 id="frame-context-heading" className="text-sm font-semibold">
+      <h2 id="frame-context-heading" className="text-sm font-semibold text-primary">
         Launch context
       </h2>
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
@@ -158,7 +159,7 @@ export function EhrFramePage({ view }: Readonly<{ view: EhrFrameView }>) {
       <ContextStrip view={view} />
       <section aria-labelledby="frame-app-heading" className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="frame-app-heading" className="text-sm font-semibold">
+          <h2 id="frame-app-heading" className="text-sm font-semibold text-primary">
             {view.appName}
           </h2>
           <Button asChild variant="link" className="h-6 p-0">

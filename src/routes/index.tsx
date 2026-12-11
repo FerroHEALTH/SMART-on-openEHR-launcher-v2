@@ -7,6 +7,7 @@ import { FlaskConicalIcon } from "lucide-react";
 import { z } from "zod";
 import { onlyEhrId } from "@/components/launch/context-pickers";
 import { LaunchForm } from "@/components/launch/launch-form";
+import { PAGE_WIDTH } from "@/components/layout/page-width";
 import { PickerSkeleton } from "@/components/pickers/picker-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { REPOSITORY_URL } from "@/lib/build-info";
@@ -20,6 +21,7 @@ import {
   pickerCdrOf,
 } from "@/lib/launch/form-values";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
+import { cn } from "@/lib/utils";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 import { pickerQueries } from "@/server/pickers/queries";
 import { remoteCdrQueries } from "@/server/remote-cdr/queries";
@@ -58,7 +60,7 @@ export const Route = createFileRoute("/")({
   },
   head: () => ({ meta: [{ title: pageTitle() }] }),
   pendingComponent: () => (
-    <main id="main" className="mx-auto max-w-5xl px-4 py-8">
+    <main id="main" className={cn(PAGE_WIDTH, "py-8")}>
       <PickerSkeleton label="Loading the launch form" rows={6} />
     </main>
   ),
@@ -69,12 +71,12 @@ function Home() {
   const search = Route.useSearch();
   const { data: ehrs } = useSuspenseQuery(pickerQueries.ehrList(pickerCdrOf(valuesOf(search))));
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
+    <div className={cn(PAGE_WIDTH, "flex flex-col gap-6 py-8")}>
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{APP_NAME}</h1>
-            <Badge variant="secondary">
+            <Badge className="bg-warning-ground text-warning">
               <FlaskConicalIcon aria-hidden="true" />
               Sandbox: synthetic data
             </Badge>
@@ -82,19 +84,19 @@ function Home() {
           <nav aria-label="Project" className="flex gap-4 text-sm">
             <a
               href={DOCS_URL}
-              className="inline-flex min-h-6 items-center underline-offset-4 hover:underline"
+              className="inline-flex min-h-6 items-center font-medium text-primary underline-offset-4 hover:text-primary-hover hover:underline"
             >
               Docs
             </a>
             <a
               href={REPOSITORY_URL}
-              className="inline-flex min-h-6 items-center underline-offset-4 hover:underline"
+              className="inline-flex min-h-6 items-center font-medium text-primary underline-offset-4 hover:text-primary-hover hover:underline"
             >
               GitHub
             </a>
           </nav>
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="max-w-[75ch] text-sm text-muted-foreground">
           This is a test sandbox and every record is synthetic demo data. Tokens are signed with
           sandbox keys and grant nothing outside this sandbox; never use it with real patient data
           or a production system.

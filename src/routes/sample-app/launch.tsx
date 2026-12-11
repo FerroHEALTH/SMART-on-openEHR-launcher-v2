@@ -12,6 +12,8 @@ import { pageTitle } from "@/lib/page-title";
 const optionalText = z.string().min(1).optional().catch(undefined);
 
 export const Route = createFileRoute("/sample-app/launch")({
+  // The sample app stands in for a developer's own app: its own sandbox line, no footer (#184).
+  staticData: { siteFooter: false },
   validateSearch: z.object({ iss: optionalText, launch: optionalText }),
   head: () => ({ meta: [{ title: pageTitle("Launch: sample app") }] }),
   component: SampleLaunchPage,

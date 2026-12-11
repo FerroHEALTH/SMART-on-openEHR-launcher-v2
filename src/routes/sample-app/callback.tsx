@@ -13,6 +13,8 @@ import { completeLaunch } from "@/lib/sample-app/flow";
 import type { LaunchProblem } from "@/lib/sample-app/problems";
 
 export const Route = createFileRoute("/sample-app/callback")({
+  // The sample app stands in for a developer's own app: its own sandbox line, no footer (#184).
+  staticData: { siteFooter: false },
   head: () => ({ meta: [{ title: pageTitle("Callback: sample app") }] }),
   component: SampleCallbackPage,
 });
@@ -40,7 +42,7 @@ function SampleCallbackPage() {
   return (
     <SampleAppPage title="Sample app">
       <section aria-labelledby="callback-heading" className="flex flex-col gap-4">
-        <h2 id="callback-heading" className="text-lg font-semibold">
+        <h2 id="callback-heading" className="text-lg font-semibold text-primary">
           Finishing the launch
         </h2>
         <p role="status" className="flex items-center gap-2 text-sm">

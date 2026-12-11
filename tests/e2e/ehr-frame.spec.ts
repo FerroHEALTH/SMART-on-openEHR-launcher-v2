@@ -16,14 +16,14 @@ async function expectNoAxeViolations(page: Page) {
   expect(results.violations).toEqual([]);
 }
 
-/** Opens the launch form with the given search and launches into the simulated EHR. */
+/** Opens the launch form with the given search and launches the sample app into the simulated EHR. */
 async function launchIntoFrame(page: Page, search: string): Promise<Page> {
   await page.goto(`/${search}`);
   await expect(page.getByRole("region", { name: "Launch" }).getByRole("status")).toContainText(
-    "Ready. Practitioner EHR launch, open client.",
+    "Practitioner EHR launch, open client.",
   );
   const opened = page.context().waitForEvent("page");
-  await page.getByRole("button", { name: "Launch", exact: true }).click();
+  await page.getByRole("button", { name: "Launch the sample app" }).click();
   const frame = await opened;
   await expect(frame).toHaveTitle(/^Simulated EHR · /);
   await waitForHydration(frame);

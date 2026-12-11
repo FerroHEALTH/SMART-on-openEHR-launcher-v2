@@ -44,7 +44,7 @@ export function DetailsSheet({ output }: Readonly<{ output: Encoded }>) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button type="button" variant="ghost" className="h-9">
+        <Button type="button" variant="outline" className="h-9">
           Details
         </Button>
       </SheetTrigger>

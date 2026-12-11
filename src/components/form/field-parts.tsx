@@ -43,10 +43,14 @@ export function useFieldWiring(hasDescription: boolean) {
   };
 }
 
-/** Renders the help line of a field. */
+/** Renders the help line of a field, at a readable line length however wide the field. */
 export function FieldHelp({ id, children }: Readonly<{ id: string; children: ReactNode }>) {
   if (children === undefined || children === null) return null;
-  return <FieldDescription id={id}>{children}</FieldDescription>;
+  return (
+    <FieldDescription id={id} className="max-w-[75ch]">
+      {children}
+    </FieldDescription>
+  );
 }
 
 /** Renders the errors of a field with an icon, so an error never rests on colour alone. */

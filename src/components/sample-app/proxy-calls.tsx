@@ -219,7 +219,7 @@ export function ProxyCalls({
   return (
     <section aria-labelledby="calls-heading" className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h2 id="calls-heading" className="text-lg font-semibold">
+        <h2 id="calls-heading" className="text-lg font-semibold text-primary">
           Calls through the proxy
         </h2>
         <p className="text-sm text-muted-foreground">

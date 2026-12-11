@@ -73,7 +73,7 @@ function DialogBody({
   const searchRef = useRef<HTMLInputElement>(null);
   return (
     <DialogContent
-      className="flex h-dvh max-h-dvh max-w-none flex-col gap-4 rounded-none sm:h-auto sm:max-h-[85vh] sm:max-w-4xl sm:rounded-xl"
+      className="flex h-dvh max-h-dvh max-w-none flex-col gap-4 rounded-none sm:h-auto sm:max-h-[85vh] sm:max-w-4xl sm:rounded-xl xl:max-w-6xl 2xl:max-w-7xl"
       onOpenAutoFocus={(event) => {
         if (searchRef.current !== null) {
           event.preventDefault();

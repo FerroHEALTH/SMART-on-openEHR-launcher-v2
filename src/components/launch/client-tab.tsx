@@ -24,48 +24,51 @@ export const ClientTab = withForm({
     const backend = launchType === "backend-service";
     const registered = backend || mode === "registered";
     const credential = backend ? "confidential-asymmetric" : type;
+    // From xl the client's kind sits in one column and its registration in the other two (#185).
     return (
-      <FieldGroup className="gap-6">
-        {backend ? (
-          <p className="text-sm">
-            A backend service is always a registered client with a signed JWT.
-          </p>
-        ) : (
-          <>
-            <form.AppField name="clientMode">
-              {(field) => (
-                <field.ToggleGroupField label="Client mode" choices={CLIENT_MODE_CHOICES} />
-              )}
-            </form.AppField>
-            {registered ? (
-              <form.AppField name="clientType">
+      <div className="grid gap-6 xl:grid-cols-3 xl:gap-x-12">
+        <FieldGroup className="max-w-2xl gap-6">
+          {backend ? (
+            <p className="text-sm">
+              A backend service is always a registered client with a signed JWT.
+            </p>
+          ) : (
+            <>
+              <form.AppField name="clientMode">
                 {(field) => (
-                  <field.RadioGroupField label="Client type" choices={CLIENT_TYPE_CHOICES} />
+                  <field.ToggleGroupField label="Client mode" choices={CLIENT_MODE_CHOICES} />
                 )}
               </form.AppField>
-            ) : (
-              <ul className="flex flex-col gap-2 text-sm" aria-label="What an open client may do">
-                {OPEN_CLIENT_RULES.map((rule) => (
-                  <li key={rule} className="flex items-start gap-2">
-                    <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    {rule}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form.AppField name="pkce">
-              {(field) => (
-                <field.ToggleGroupField
-                  label="PKCE"
-                  description="SMART App Launch requires PKCE; SMART on openEHR lets a confidential client leave it out."
-                  choices={PKCE_CHOICES}
-                />
+              {registered ? (
+                <form.AppField name="clientType">
+                  {(field) => (
+                    <field.RadioGroupField label="Client type" choices={CLIENT_TYPE_CHOICES} />
+                  )}
+                </form.AppField>
+              ) : (
+                <ul className="flex flex-col gap-2 text-sm" aria-label="What an open client may do">
+                  {OPEN_CLIENT_RULES.map((rule) => (
+                    <li key={rule} className="flex items-start gap-2">
+                      <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                      {rule}
+                    </li>
+                  ))}
+                </ul>
               )}
-            </form.AppField>
-          </>
-        )}
+              <form.AppField name="pkce">
+                {(field) => (
+                  <field.ToggleGroupField
+                    label="PKCE"
+                    description="SMART App Launch requires PKCE; SMART on openEHR lets a confidential client leave it out."
+                    choices={PKCE_CHOICES}
+                  />
+                )}
+              </form.AppField>
+            </>
+          )}
+        </FieldGroup>
         {registered ? (
-          <div className="grid gap-6 md:grid-cols-2 md:gap-x-10">
+          <div className="grid content-start gap-6 md:grid-cols-2 md:gap-x-10 xl:col-span-2">
             <form.AppField name="clientId">
               {(field) => (
                 <field.TextField label="Client id" autoComplete="off" spellCheck={false} />
@@ -149,7 +152,7 @@ export const ClientTab = withForm({
             ) : null}
           </div>
         ) : null}
-      </FieldGroup>
+      </div>
     );
   },
 });
