@@ -2129,8 +2129,16 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
   same Trivy gate as CI, and only then tags it `X.Y.Z` (never `latest`) and
   publishes the draft release with the SBOMs, the provenance bundle and the
   scan report (`docs/release.md`).
-- **The seeded CDR of the local stack** waits for the compose test stack
-  of #30. The launcher reads the `CDR_*` variables of section 4, except
+- **The integration stack.** `docker/compose.integration.yml` runs the
+  launcher image beside FerroEHR, the CDR of the public instance, pinned by
+  index digest with its PostgreSQL image, a development token issuer for its
+  SCIM provisioning and the operator grants that bind its two Basic users:
+  `seed`, which loads the synthetic data of `tests/integration/seed/`, and
+  `launcher`, which holds the E4 grants of the public instance's CDR user.
+  `scripts/integration/stack.ts` generates both passwords, their Argon2id
+  hashes, the database password and the sandbox keys for each run, and the
+  `integration` job of `ci.yml` runs `tests/integration/` against it (#30).
+  The launcher reads the `CDR_*` variables of section 4, except
   `CDR_CA_FILE` and `CDR_ITS_REST_VERSION`, which are not implemented yet
   and stop the server when set.
 

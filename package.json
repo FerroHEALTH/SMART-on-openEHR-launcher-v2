@@ -38,6 +38,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:integration": "playwright test -c playwright.integration.config.ts",
+    "integration:stack": "node scripts/integration/stack.ts",
     "test:setup": "node tests/setup/fresh-checkout.ts",
     "test:e2e:install": "playwright install --with-deps chromium",
     "check": "pnpm typecheck && pnpm lint && pnpm test",

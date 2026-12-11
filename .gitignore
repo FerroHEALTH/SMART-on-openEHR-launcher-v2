@@ -175,3 +175,5 @@ blob-report/
 # The build of each e2e run (playwright.config.ts)
 .e2e-build/
 .keys.env
+# The credentials and keys of an integration run (scripts/integration/stack.ts)
+.integration/

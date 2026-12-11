@@ -116,3 +116,21 @@ updates:
     commit-message:
       prefix: "build"
       include: "scope"
+
+  # The service images of docker/compose.integration.yml (the FerroEHR CDR, its
+  # PostgreSQL, the development issuer and curl), pinned by digest.
+  - package-ecosystem: "docker-compose"
+    directory: "/docker"
+    labels:
+      - "dependencies"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    groups:
+      integration-stack:
+        patterns: ["*"]
+    commit-message:
+      prefix: "test"
+      include: "scope"

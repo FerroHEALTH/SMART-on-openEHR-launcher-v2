@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The FerroEHR CDR of the integration stack (docker/compose.integration.yml): a
+# sandbox with two Basic users whose passwords are generated for each run and
+# reach the CDR only as Argon2id hashes in files. No specification governs this
+# file: our own design, read against FerroEHR's quickstart and its hosted
+# sandbox configuration (deploy/hosted/ferroehr.sandbox.toml in FerroEHR).
+#
+# - `seed` loads the synthetic demo data (tests/integration/seed/seed-cdr.ts).
+# - `launcher` is the launcher's proxy, with the grants the public instance's
+#   CDR user holds (docs/architecture.md, section 3.11, E4).
+
+[deployment]
+profile = "sandbox"
+
+# The issuer the Basic users bind under. It signs nothing: its key set ships in
+# the FerroEHR image, and a Basic user maps to the PERSON with its binding key.
+[auth.issuer.basic_users]
+issuer = "https://basic-users.ferroehr.invalid"
+audience = ["ferroehr-basic-users"]
+jwks_file = "/opt/sandbox-posture/basic-users-jwks.json"
+
+[auth.issuer.basic_users.party]
+identifier_issuer = "urn:example:basic-user"
+identifier_type = "login"
+group_claim = "groups"
+group_identifier_issuer = "urn:example:groups"
+
+[[auth.basic.users]]
+user = "seed"
+password_hash_file = "/run/secrets/cdr-seed-password-hash"
+
+[[auth.basic.users]]
+user = "launcher"
+password_hash_file = "/run/secrets/cdr-launcher-password-hash"
+
+[authz.party_binding]
+provider = { issuer = "urn:oid:2.999.7.9", id = "launcher-integration" }
+
+[[authz.party_binding.basic_user]]
+user = "seed"
+key_issuer = "urn:example:basic-user"
+key = "seed"
+
+[[authz.party_binding.basic_user]]
+user = "launcher"
+key_issuer = "urn:example:basic-user"
+key = "launcher"
+
+# The development issuer the provisioning one-shot takes a SCIM token from. It
+# answers on the CDR's loopback only, in the network namespace they share.
+[auth.issuer.provisioning]
+issuer = "http://localhost:8180/integration"
+audience = ["ferroehr-scim"]
+
+[auth.issuer.provisioning.profile]
+token_types = ["JWT"]
+
+# The base the CDR names in Location; the launcher's CDR_BASE_URL starts with it,
+# so the proxy rewrites it to its own base.
+[server]
+public_base_url = "http://cdr:8080"
+
+[auth.scim]
+
+[authz.grants]
+allowed = ["scim_provision", "hold_scopes"]
+
+# No role gate: what each user may do is the scopes its PERSON holds.
+[authz.rbac]
+enabled = false
+first_admin = "seed"
+
+# FerroEHR keeps the subject-to-EHR index itself, so no patient identity source
+# runs beside it.
+[record]
+subject_index = "local"

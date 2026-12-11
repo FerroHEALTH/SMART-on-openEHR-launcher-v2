@@ -1,0 +1,304 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The integration stack: docker/compose.yml with a seeded FerroEHR CDR beside the
+# launcher, so the integration lane (tests/integration/) runs the whole launch
+# flow and the proxy against a real CDR and a real AQL engine (#30).
+#
+# Run it through the lane, which writes the throwaway credentials and keys first:
+#
+#   pnpm test:integration
+#
+# scripts/integration/stack.ts generates, for each run, the passwords of the
+# CDR's two Basic users, their Argon2id hashes, the database password and the
+# launcher's sandbox keys into the git-ignored .integration/ directory, starts
+# this file on top of docker/compose.yml, and removes the stack and the
+# directory afterwards. No credential is in this file or in the repository.
+#
+# The CDR is the one the public instance proxies to, FerroEHR, pinned by index
+# digest (.claude/rules/ci-cd.md). FerroEHR runs like its quickstart: its
+# PostgreSQL image, a development token issuer whose network namespace the CDR
+# joins (FerroEHR trusts a plain-http issuer on loopback only), the operator
+# grants that bind each Basic user to a PERSON, and the SCIM call that creates
+# those PERSONs. Nothing here touches the public sandbox CDR.
+
+name: smart-launcher-integration
+
+x-ferroehr-image: &ferroehr-image ghcr.io/ferrohealth/ferroehr:6.0.0-rc9@sha256:b532ef0de815c5a4b67ff0a9b37b75b9b9e0988437dbbde569569a6dd4e1c97d
+x-curl-image: &curl-image docker.io/curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777
+
+# What every FerroEHR one-shot and the server itself read: the configuration,
+# the database and no usage report (a test stack is no installation).
+x-ferroehr-env: &ferroehr-env
+  FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+  FERROEHR__DATABASE__URL: postgres://ferroehr:${INTEGRATION_DB_PASSWORD:?run the stack through scripts/integration/stack.ts}@cdr-db:5432/ferroehr
+  FERROEHR__USAGE_REPORT__ENABLED: "false"
+  FERROEHR__TELEMETRY__FORMAT: json
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  # The keys come from the lane, readable by the test runner that seals launch
+  # options with them, so the one-shot keeps them and hands them to nobody.
+  keys:
+    command:
+      - /scripts/generate-sandbox-keys.mjs
+      - /keys
+      - --keep
+
+  cdr-db:
+    image: ghcr.io/ferrohealth/ferroehr-postgres:6.0.0-rc9@sha256:a90e3160dca8427da407f45144626314d087809a2ca6663de782beda1451101b
+    <<: *hardened
+    # The entrypoint starts as root to own the data directory, then drops to postgres.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_PASSWORD: ${INTEGRATION_DB_PASSWORD:?run the stack through scripts/integration/stack.ts}
+      PG_INIT_USER: ferroehr
+      PG_INIT_PASSWORD: ${INTEGRATION_DB_PASSWORD:?run the stack through scripts/integration/stack.ts}
+      PG_INIT_DB: ferroehr
+    shm_size: 256mb
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ferroehr -d ferroehr"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+
+  # The development issuer (NAV's mock-oauth2-server) and the owner of the
+  # network namespace the CDR joins. It signs the provisioning client a token
+  # for FerroEHR's SCIM endpoint and nothing else; it publishes no port.
+  cdr-issuer:
+    image: ghcr.io/navikt/mock-oauth2-server:6.1.5@sha256:d88e445d55c4ff6eed59b02d86adfece47d985233b1616fb712669b98328c8a2
+    <<: *hardened
+    networks:
+      default:
+        aliases: [cdr]
+    environment:
+      SERVER_PORT: "8180"
+      JSON_CONFIG: >-
+        {"tokenCallbacks":[{"issuerId":"integration",
+        "requestMappings":[{"requestParam":"scope","match":"ferroehr/scim",
+        "claims":{"sub":"$${clientId}","client_id":"$${clientId}",
+        "aud":["ferroehr-scim"],"scope":"$${scope}"}}]}]}
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # The issuer's image has no probe, so this one-shot in its namespace is the gate.
+  cdr-issuer-ready:
+    image: *curl-image
+    <<: *hardened
+    network_mode: service:cdr-issuer
+    depends_on:
+      cdr-issuer:
+        condition: service_started
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        for i in $$(seq 1 120); do
+        curl -fsS -o /dev/null http://localhost:8180/integration/.well-known/openid-configuration && exit 0;
+        sleep 1; done; echo 'the issuer did not answer in 120 s' >&2; exit 1
+    read_only: true
+
+  cdr:
+    image: *ferroehr-image
+    <<: *hardened
+    network_mode: service:cdr-issuer
+    depends_on:
+      cdr-db:
+        condition: service_healthy
+      cdr-issuer-ready:
+        condition: service_completed_successfully
+    environment: *ferroehr-env
+    volumes:
+      - ./integration/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro
+    secrets:
+      - cdr-seed-password-hash
+      - cdr-launcher-password-hash
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/ferroehr", "healthcheck"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+
+  # Grants the provisioning client scim_provision on the operator's authority,
+  # since no user can log in before the PERSONs it provisions exist.
+  cdr-grant:
+    image: *ferroehr-image
+    <<: *hardened
+    network_mode: service:cdr-issuer
+    depends_on:
+      cdr:
+        condition: service_healthy
+    environment: *ferroehr-env
+    volumes:
+      - ./integration/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro
+    secrets:
+      - cdr-seed-password-hash
+      - cdr-launcher-password-hash
+    command:
+      - party-binding
+      - grant
+      - --issuer
+      - http://localhost:8180/integration
+      - --client-id
+      - integration-scim
+      - --operation
+      - scim_provision
+      - --element
+      - binding_issuer=urn:example:basic-user
+      - --element
+      - token_scope=ferroehr/scim
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # Creates the PERSONs of the two Basic users through FerroEHR's SCIM endpoint
+  # (RFC 7644 §3.3), each with its binding key.
+  cdr-provision:
+    image: *curl-image
+    <<: *hardened
+    network_mode: service:cdr-issuer
+    depends_on:
+      cdr-grant:
+        condition: service_completed_successfully
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        set -e;
+        token=$$(curl -fsS -d grant_type=client_credentials -d client_id=integration-scim
+        -d client_secret=integration -d scope=ferroehr/scim
+        http://localhost:8180/integration/token | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p');
+        for user in seed launcher; do
+        status=$$(curl -sS -o /tmp/answer -w '%{http_code}' -X POST
+        -H "Authorization: Bearer $$token" -H 'Content-Type: application/scim+json'
+        --data "{\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:User\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\"],\"userName\":\"$$user\",\"urn:ietf:params:scim:schemas:extension:ferrohealth:2.0:User\":{\"loginIdentifier\":\"$$user\"}}"
+        http://localhost:8080/scim/v2/Users);
+        case $$status in 201|409) ;; *) echo "provisioning $$user answered $$status" >&2; cat /tmp/answer >&2; exit 1;; esac;
+        done; echo 'seed and launcher are provisioned'
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # The seed user may write everything the demo data needs.
+  cdr-hold-seed:
+    image: *ferroehr-image
+    <<: *hardened
+    network_mode: service:cdr-issuer
+    depends_on:
+      cdr-provision:
+        condition: service_completed_successfully
+    environment: *ferroehr-env
+    volumes:
+      - ./integration/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro
+    secrets:
+      - cdr-seed-password-hash
+      - cdr-launcher-password-hash
+    command:
+      - party-binding
+      - grant
+      - --basic-user
+      - seed
+      - --operation
+      - hold_scopes
+      - --element
+      - scope=user/composition-*.cruds
+      - --element
+      - scope=user/template-*.cruds
+      - --element
+      - scope=user/aql-*.cruds
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # The launcher holds exactly the grants of the public instance's CDR user
+  # (docs/architecture.md, section 3.11, E4), so the lane tests them too.
+  cdr-hold-launcher:
+    image: *ferroehr-image
+    <<: *hardened
+    network_mode: service:cdr-issuer
+    depends_on:
+      cdr-hold-seed:
+        condition: service_completed_successfully
+    environment: *ferroehr-env
+    volumes:
+      - ./integration/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro
+    secrets:
+      - cdr-seed-password-hash
+      - cdr-launcher-password-hash
+    command:
+      - party-binding
+      - grant
+      - --basic-user
+      - launcher
+      - --operation
+      - hold_scopes
+      - --element
+      - scope=user/composition-*.cruds
+      - --element
+      - scope=user/aql-*.cruds
+      - --element
+      - scope=user/template-*.rs
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # Loads the synthetic demo data over ITS-REST as the seed user, with the
+  # launcher image's node and no dependency, and exits.
+  cdr-seed:
+    image: ${LAUNCHER_IMAGE:-smart-on-openehr-launcher:dev}
+    <<: *hardened
+    depends_on:
+      cdr-hold-launcher:
+        condition: service_completed_successfully
+    environment:
+      CDR_BASE_URL: http://cdr:8080/ferroehr/rest/openehr/v1
+      CDR_SEED_USERNAME: seed
+      CDR_SEED_PASSWORD_FILE: /run/secrets/cdr-seed-password
+      CDR_LAUNCHER_USERNAME: launcher
+      CDR_LAUNCHER_PASSWORD_FILE: /run/secrets/cdr-launcher-password
+    entrypoint: ["/usr/local/bin/node", "/seed/seed-cdr.ts"]
+    command: []
+    volumes:
+      - ../tests/integration/seed:/seed:ro
+    secrets:
+      - cdr-seed-password
+      - cdr-launcher-password
+    user: "65532:65532"
+    read_only: true
+    healthcheck:
+      disable: true
+
+  launcher:
+    depends_on:
+      cdr-seed:
+        condition: service_completed_successfully
+    environment:
+      CDR_BASE_URL: http://cdr:8080/ferroehr/rest/openehr/v1
+      CDR_AUTH: basic
+      CDR_USERNAME: launcher
+      CDR_PASSWORD: ""
+      CDR_PASSWORD_FILE: /run/secrets/cdr-launcher-password
+    secrets:
+      - cdr-launcher-password
+
+secrets:
+  cdr-seed-password:
+    file: ${INTEGRATION_SECRETS_DIR:?run the stack through scripts/integration/stack.ts}/cdr-seed-password
+  cdr-seed-password-hash:
+    file: ${INTEGRATION_SECRETS_DIR:?run the stack through scripts/integration/stack.ts}/cdr-seed-password-hash
+  cdr-launcher-password:
+    file: ${INTEGRATION_SECRETS_DIR:?run the stack through scripts/integration/stack.ts}/cdr-launcher-password
+  cdr-launcher-password-hash:
+    file: ${INTEGRATION_SECRETS_DIR:?run the stack through scripts/integration/stack.ts}/cdr-launcher-password-hash

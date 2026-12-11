@@ -209,7 +209,15 @@ Run the checks before you open a pull request:
 pnpm check                 # TypeScript, Biome and the Vitest suite
 pnpm test:e2e:install      # once: the Playwright browser
 pnpm test:e2e              # the production build, Playwright and the axe scan
+pnpm test:integration      # Docker: the image against a seeded FerroEHR CDR
 ```
+
+`pnpm test:integration` builds the image, starts it beside a FerroEHR CDR
+loaded with synthetic demo data (`docker/compose.integration.yml`), runs the
+launch flow and the proxy against it, and removes the stack. Its passwords
+and keys are generated for each run into the git-ignored `.integration/`. Set
+`INTEGRATION_KEEP_STACK=1` to keep the stack for
+`pnpm integration:stack logs`, and `pnpm integration:stack down` to remove it.
 
 [^pnpm]: If `pnpm` is missing: Node.js 25 and later no longer bundle
     Corepack, so install it once with `npm install --global corepack` and
