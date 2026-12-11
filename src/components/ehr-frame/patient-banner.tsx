@@ -70,7 +70,7 @@ export function PatientBanner({ banner }: Readonly<{ banner: Banner }>) {
       </dl>
       {display === null ? (
         <p className="text-sm text-muted-foreground">
-          The launch fixture has no display data for this EHR, so the banner shows its ehr_id only.
+          No demo display data for this EHR, so the banner shows its ehr_id only.
         </p>
       ) : null}
     </section>

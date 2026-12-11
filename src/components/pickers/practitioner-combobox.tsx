@@ -101,8 +101,9 @@ function ComboboxBody({ value, onChange }: PractitionerComboboxProps) {
         </PopoverContent>
       </Popover>
       <FieldDescription id={descriptionId}>
-        Synthetic people from the launcher's fixture; the id becomes the token's sub. With none
-        picked, the sign-in screen offers every practitioner.
+        Synthetic practitioners. The one who signs in becomes the token&rsquo;s{" "}
+        <code className="font-mono">sub</code>. With none picked, the sign-in screen offers every
+        practitioner.
       </FieldDescription>
     </Field>
   );

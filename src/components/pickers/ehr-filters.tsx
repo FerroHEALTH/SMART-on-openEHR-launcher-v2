@@ -46,9 +46,9 @@ const VITAL_OPTIONS: readonly [VitalFilter, string][] = [
 
 const STATUS_OPTIONS: readonly [StatusFilter, string][] = [
   ["any", "Any"],
-  ["takes-writes", "Takes writes"],
-  ["not-queryable", "Not queryable"],
-  ["not-modifiable", "Not modifiable"],
+  ["takes-writes", "Accepts writes"],
+  ["not-queryable", "Left out of AQL results"],
+  ["not-modifiable", "Read-only"],
   ["missing", "Missing on the CDR"],
 ];
 

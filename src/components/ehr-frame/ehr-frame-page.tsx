@@ -96,7 +96,7 @@ function episodeText(episode: FrameEpisode): ReactNode {
 
 function userText(view: EhrFrameView): ReactNode {
   if (view.userType === "patient") return "The patient signs in";
-  if (view.practitioners.length === 0) return "Any practitioner of the fixture, at sign-in";
+  if (view.practitioners.length === 0) return "Any practitioner, chosen at sign-in";
   return view.practitioners
     .map((p) => (p.name === null ? p.id : `${p.name}${p.role === null ? "" : `, ${p.role}`}`))
     .join("; ");

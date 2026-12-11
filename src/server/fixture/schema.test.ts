@@ -79,8 +79,14 @@ describe("the bundled fixture", () => {
 
   it("notes the not-queryable patient 7 and the not-modifiable patient 8", () => {
     const fixture = launchFixtureSchema.parse(bundled);
-    expect(fixture.patients[6]?.note).toContain("not queryable");
-    expect(fixture.patients[7]?.note).toContain("not modifiable");
+    expect(fixture.patients[6]?.note).toContain("A population query leaves this EHR out");
+    expect(fixture.patients[7]?.note).toContain("The CDR refuses writes");
+  });
+
+  it("notes that the CDR refuses writes to the deceased patient-22", () => {
+    const fixture = launchFixtureSchema.parse(bundled);
+    const patient = fixture.patients.find((entry) => entry.id === "patient-22");
+    expect(patient?.note).toBe("Deceased: the CDR refuses writes to this EHR");
   });
 
   it("gives the three deceased patients their death dates (FerroHEALTH/FerroEHR#7502)", () => {

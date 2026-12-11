@@ -23,7 +23,7 @@ export function ehrListIntro(limit: number, truncated: boolean): string {
   return [
     `The list shows this launcher's demo EHRs and the other EHRs it finds on the CDR, up to ${limit}.`,
     truncated ? `The CDR holds more than ${limit} EHRs, so some are not listed.` : null,
-    "An EHR you expect can be missing because its EHR status keeps it out of searches; add it by its ehr_id below.",
+    "An EHR left out of AQL results (is_queryable is false) is not listed; add it by its ehr_id below.",
   ]
     .filter((sentence) => sentence !== null)
     .join(" ");
