@@ -74,14 +74,16 @@ test.describe("the pickers of the launch form", () => {
     await expect(dialog(page).getByRole("heading", { name: "Choose EHRs" })).toBeVisible();
     await expect(dialog(page).getByRole("searchbox", { name: "Search EHRs" })).toBeFocused();
     await expect(row(page, "Lotte Brandsma").getByRole("listitem")).toHaveCount(0);
-    await expect(row(page, "Sanne Dijkhuis")).toContainText("Not queryable");
-    await expect(row(page, "Teun Velsink")).toContainText("Not modifiable");
+    await expect(row(page, "Sanne Dijkhuis")).toContainText(
+      "Left out of AQL results (is_queryable is false)",
+    );
+    await expect(row(page, "Teun Velsink")).toContainText("Read-only (is_modifiable is false)");
     await expect(row(page, "Nienke Ploeger")).toContainText("Missing on the CDR");
     await expect(row(page, "Nienke Ploeger").getByRole("checkbox")).toBeDisabled();
-    await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("Found by AQL");
+    await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("Found on the CDR");
     await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("No display data");
     await expect(dialog(page)).toContainText(
-      "The list shows this launcher's demo EHRs and the other EHRs it finds on the CDR, up to 200. An EHR you expect can be missing because its EHR status keeps it out of searches; add it by its ehr_id below.",
+      "The list shows this launcher's demo EHRs and the other EHRs it finds on the CDR, up to 200. An EHR left out of AQL results (is_queryable is false) is not listed; add it by its ehr_id below.",
     );
     await expectNoAxeViolations(page);
   });
@@ -149,11 +151,11 @@ test.describe("the pickers of the launch form", () => {
     await dialog(page).getByRole("button", { name: "Clear filters" }).first().click();
     await expect(search).toHaveValue("");
     await search.fill(STUB_EHR.discovered.slice(0, 13));
-    await expect(row(page, "Found by AQL")).toBeVisible();
+    await expect(row(page, "Found on the CDR")).toBeVisible();
     await search.fill("");
 
     await dialog(page).getByRole("combobox", { name: "Status", exact: true }).click();
-    await page.getByRole("option", { name: "Not modifiable" }).click();
+    await page.getByRole("option", { name: "Read-only" }).click();
     await expect(dialog(page).getByRole("row")).toHaveCount(3);
     await expect(row(page, "Teun Velsink")).toBeVisible();
     await expect(row(page, "Dvořák van")).toBeVisible();
@@ -191,7 +193,10 @@ test.describe("the pickers of the launch form", () => {
     await expect(infant).toContainText("Died aged 2 months");
     await expect(infant).toContainText("born 2025-01-10, died 2025-03-28");
     const longAgo = row(page, "Dvořák van");
-    await expect(longAgo.getByRole("listitem")).toHaveText(["Deceased", "Not modifiable"]);
+    await expect(longAgo.getByRole("listitem")).toHaveText([
+      "Deceased",
+      "Read-only (is_modifiable is false)",
+    ]);
     await expect(longAgo).toContainText("Died aged 77");
     await expect(row(page, "Lotte Brandsma")).not.toContainText("Deceased");
     await expectNoAxeViolations(page);
@@ -318,6 +323,10 @@ test.describe("the pickers of the launch form", () => {
     await expect(page).toHaveURL(/episodeId=episodes%2Fepisode-1/);
 
     const practitioners = page.getByRole("combobox", { name: "Practitioners", exact: true });
+    // The help says what the pick means for the token, never the launcher's internals (#195).
+    await expect(practitioners).toHaveAccessibleDescription(
+      "Synthetic practitioners. The one who signs in becomes the token’s sub. With none picked, the sign-in screen offers every practitioner.",
+    );
     // The practitioners come before the episode, one Shift+Tab back.
     await pressTo(page, practitioners, "Shift+Tab");
     await page.keyboard.press("Enter");
@@ -410,7 +419,9 @@ test.describe("the pickers of the launch form", () => {
 
     await entry.fill(STUB_EHR.typedOnly);
     await dialog(page).getByRole("button", { name: "Add EHR" }).click();
-    await expect(row(page, "Added by ehr_id")).toContainText("Not queryable");
+    await expect(row(page, "Added by ehr_id")).toContainText(
+      "Left out of AQL results (is_queryable is false)",
+    );
     await expectNoAxeViolations(page);
     await dialog(page).getByRole("button", { name: "Use 1 EHR" }).click();
     await expect(page).toHaveURL(new RegExp(STUB_EHR.typedOnly));

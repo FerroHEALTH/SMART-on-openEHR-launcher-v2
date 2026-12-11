@@ -53,7 +53,7 @@
       "name": { "given": ["Sanne"], "family": "Dijkhuis" },
       "birthDate": "1972-01-19",
       "sex": "female",
-      "note": "EHR_STATUS ends not queryable: AQL leaves this EHR out"
+      "note": "A population query leaves this EHR out; your app reaches it by ehr_id"
     },
     {
       "ehrId": "7c3c2bae-3e73-4ac2-b6b0-400e5253869b",
@@ -61,7 +61,7 @@
       "name": { "given": ["Teun"], "family": "Velsink" },
       "birthDate": "1946-10-08",
       "sex": "male",
-      "note": "EHR_STATUS ends not modifiable: the CDR refuses writes"
+      "note": "The CDR refuses writes to this EHR"
     },
     {
       "ehrId": "db0394cf-fc69-49b3-9b5b-c809c40cb000",
@@ -195,7 +195,7 @@
       "deceasedDate": "2009-03-15",
       "sex": "female",
       "tags": ["deceased"],
-      "note": "EHR_STATUS ends not modifiable after the death"
+      "note": "Died long ago: the CDR refuses writes to the EHR"
     },
     {
       "ehrId": "abf59e1d-1a7c-4f8b-baaf-9e578dac6777",

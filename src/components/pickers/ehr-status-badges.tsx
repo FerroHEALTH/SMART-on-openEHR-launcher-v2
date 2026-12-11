@@ -43,7 +43,7 @@ function exceptionsOf(state: EhrState, source: EhrSource, deceased: boolean): Ex
         key: "queryable",
         icon: <EyeOffIcon aria-hidden="true" />,
         variant: "outline",
-        text: "Not queryable",
+        text: "Left out of AQL results (is_queryable is false)",
       });
     }
     if (state.isModifiable === false) {
@@ -51,7 +51,7 @@ function exceptionsOf(state: EhrState, source: EhrSource, deceased: boolean): Ex
         key: "modifiable",
         icon: <LockIcon aria-hidden="true" />,
         variant: "outline",
-        text: "Not modifiable",
+        text: "Read-only (is_modifiable is false)",
       });
     }
   }
@@ -60,7 +60,7 @@ function exceptionsOf(state: EhrState, source: EhrSource, deceased: boolean): Ex
       key: "aql",
       icon: <SearchIcon aria-hidden="true" />,
       variant: "outline",
-      text: "Found by AQL",
+      text: "Found on the CDR",
     });
   }
   if (source === "typed") {
@@ -76,8 +76,9 @@ function exceptionsOf(state: EhrState, source: EhrSource, deceased: boolean): Ex
 
 /**
  * Shows only what sets an EHR apart, each as an icon and text (WCAG 1.4.1): a deceased patient,
- * not queryable, not modifiable, missing on the CDR with the CDR's answer, found by AQL, or added
- * by `ehr_id`. A normal EHR shows nothing.
+ * left out of AQL results, read-only, missing on the CDR with the CDR's answer, found on the CDR
+ * by AQL discovery, or added by `ehr_id`. A normal EHR shows nothing. Each badge says what the
+ * flag means for the app first and names the `EHR_STATUS` field once (#195).
  */
 export function EhrStatusBadges({
   state,

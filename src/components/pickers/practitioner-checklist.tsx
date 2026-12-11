@@ -50,7 +50,8 @@ function PractitionerPickerBody({
     <FieldSet disabled={disabled}>
       <FieldLegend variant="label">{legend}</FieldLegend>
       <FieldDescription>
-        Synthetic people from the launcher's fixture; the id becomes the token's sub.
+        Synthetic practitioners. The one who signs in becomes the token&rsquo;s{" "}
+        <code className="font-mono">sub</code>.
       </FieldDescription>
       <FieldGroup className="gap-3">
         {practitioners.map((practitioner) => {

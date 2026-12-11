@@ -253,7 +253,7 @@ test.describe("the simulated steps of the authorize flow", () => {
     await page.getByRole("button", { name: "Allow" }).click();
     await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
     await expect(page.getByRole("table", { name: "EHRs of the configured CDR" })).toBeVisible();
-    await expect(page.getByText("Found by AQL").first()).toBeVisible();
+    await expect(page.getByText("Found on the CDR").first()).toBeVisible();
 
     await page.getByLabel("Status", { exact: true }).selectOption("not-queryable");
     await page.getByRole("button", { name: "Apply" }).click();
