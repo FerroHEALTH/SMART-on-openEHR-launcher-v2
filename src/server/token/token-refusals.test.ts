@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { alterPart } from "../../../tests/fixtures/alter";
 import {
   AUTH_ORIGIN,
   directStandaloneInput,
@@ -111,7 +112,7 @@ describe("the authorization code is single use and short-lived (RFC 6749 §4.1.2
 
   it("refuses an altered code", async () => {
     const value = await code();
-    const altered = `${value.slice(0, -2)}${value.endsWith("A") ? "B" : "A"}A`;
+    const altered = alterPart(value, 4);
     await expectError(
       await h.postToken(sim(), exchange(altered)),
       400,

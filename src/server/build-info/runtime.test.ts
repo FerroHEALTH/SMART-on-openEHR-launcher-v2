@@ -1,10 +1,17 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const SHA = "64374254a1b2c3d4e5f60718293a4b5c6d7e8f90";
 const BUILD_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+// NOTE: no specification governs this: our own design. The first import pays the Vite
+// transform, so it runs here under the hook timeout and each test only re-evaluates it.
+beforeAll(async () => {
+  await import("./runtime");
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
