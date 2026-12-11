@@ -85,7 +85,7 @@ sealing key protects sandbox client secrets, so treat it as a secret.
 
 ### Planned
 
-These join with the proxy and the pickers in
+These join with the proxy and a CDR you name in
 [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
 The public instance's compose file already sets the `CDR_*` values.
 

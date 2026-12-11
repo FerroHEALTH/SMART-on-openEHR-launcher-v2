@@ -102,15 +102,19 @@ delivers it.
 | Sign tokens with rotating sandbox keys and publish the key set | built |
 | Carry the launch options in a sealed, stateless launch code, so every launch is a shareable URL | built |
 | Serve the SMART and OpenID discovery documents | built |
-| Authorize an embedded (EHR) or standalone launch, with PKCE | in progress, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
-| Issue tokens with the `ehrId` and `episodeId` launch context, and refresh tokens | planned, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
-| Authenticate public, confidential-symmetric and confidential-asymmetric clients | planned, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
-| Backend services (client credentials), introspection and UserInfo | planned, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
-| Simulated sign-in, consent and context pickers, and simulated errors in the authorize and token steps | planned, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| Authorize an embedded (EHR) or standalone launch, with PKCE | built |
+| Issue tokens with the `ehrId` and `episodeId` launch context, and refresh tokens | built |
+| Authenticate public, confidential-symmetric and confidential-asymmetric clients | built |
+| Backend services (client credentials), introspection and UserInfo | built |
+| Simulated sign-in, consent and context pickers in the authorize flow | built |
+| Simulated errors in the authorize and token steps | planned, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| The launch form and the EHR, practitioner and episode pickers | built; finishing the form (episode mode, one picker page) is planned for [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 | Proxy ITS-REST and AQL calls to the CDR, enforcing the token's scopes and the EHR in context | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
-| The launch form, the EHR, practitioner and episode pickers, the simulated EHR frame and a sample app | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
+| The simulated EHR frame and a sample app | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 | Launch against a CDR you name | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
-| The OCI image, the release pipeline and the public instance at launch.ferrohealth.eu | planned, [v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) |
+| The [documentation site](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/) on GitHub Pages | built |
+| The OCI image and the release pipeline | built |
+| The public instance at launch.ferrohealth.eu | planned, [v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) |
 
 ## Use the public instance
 
@@ -131,10 +135,10 @@ Every issuer serves these endpoints
 | SMART configuration | `/.well-known/smart-configuration` | built |
 | OpenID Connect configuration | `/.well-known/openid-configuration` | built |
 | Key set (JWKS) | `/.well-known/jwks.json` | built |
-| Authorize | `/auth/authorize` | in progress |
-| Token | `/auth/token` | planned |
+| Authorize | `/auth/authorize` | built |
+| Token | `/auth/token` | built |
 | Introspection | `/auth/introspect` | built |
-| UserInfo | `/auth/userinfo` | planned |
+| UserInfo | `/auth/userinfo` | built |
 | openEHR REST API (the proxy, the `org.openehr.rest` service) | `/openehr/rest/v1` | planned |
 
 Tokens are signed with sandbox keys. Never use the sandbox with real patient

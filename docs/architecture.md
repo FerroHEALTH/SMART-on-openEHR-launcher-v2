@@ -402,6 +402,8 @@ test fails when a listed endpoint, scope or capability is not implemented
   "authorization_endpoint": "https://launch.ferrohealth.eu/auth/authorize",
   "token_endpoint": "https://launch.ferrohealth.eu/auth/token",
   "introspection_endpoint": "https://launch.ferrohealth.eu/auth/introspect",
+  "introspection_endpoint_auth_methods_supported": ["Bearer", "client_secret_basic", "private_key_jwt"],
+  "introspection_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
   "userinfo_endpoint": "https://launch.ferrohealth.eu/auth/userinfo",
   "grant_types_supported": ["authorization_code", "client_credentials"],
   "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "private_key_jwt"],
@@ -1048,6 +1050,12 @@ returns a remote CDR credential.
   counts: our own design. A public or open-mode client's `client_id` alone
   is no authentication; it uses its access token. The plain issuer
   registers no client, so there only the bearer form works.
+  Both discovery documents state these methods as
+  `introspection_endpoint_auth_methods_supported` (`Bearer`,
+  `client_secret_basic`, `private_key_jwt`, never `none`), because
+  `rfc8414 §2` leaves an omitted list to "other means", and list RS384 and
+  ES384 in `introspection_endpoint_auth_signing_alg_values_supported`, which
+  `rfc8414 §2` requires with `private_key_jwt`.
 - **What it may see (I2).** Any access or refresh token of the same issuer
   (`sal token-introspection`: "able to introspect tokens issued to any
   client"); a token of another issuer is inactive. `token_type_hint` is

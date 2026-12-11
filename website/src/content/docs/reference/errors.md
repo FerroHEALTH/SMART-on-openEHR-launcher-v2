@@ -25,8 +25,9 @@ from OpenID Connect Core 1.0 §3.1.2.6.
 | `login_required`, `consent_required`, `interaction_required` | `prompt=none` when a screen would be needed |
 | `access_denied` | the simulated user chose Deny on the consent screen |
 | `invalid_grant` | an expired, spent or foreign code, a `redirect_uri` or `client_id` that does not match the code, a wrong `code_verifier`, a spent or revoked refresh token |
-| `invalid_client` | a public client that presents a credential; for now also every confidential client, until client authentication ships in v0.2.0 |
-| `unsupported_grant_type` | a grant other than `authorization_code` and `refresh_token`, including `client_credentials` until backend services ship |
+| `invalid_client` | a public client that presents a credential, a wrong or missing client secret, a client assertion that fails its checks, a confidential client that uses the method of another type |
+| `unauthorized_client` | `client_credentials` from a confidential client registered for an interactive launch |
+| `unsupported_grant_type` | a grant other than `authorization_code`, `refresh_token` and `client_credentials` |
 
 An error before the launcher trusts the redirect URI (an unknown client, a
 redirect URI that does not match) shows a launcher page and never redirects

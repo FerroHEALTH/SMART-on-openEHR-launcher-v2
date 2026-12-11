@@ -30,6 +30,12 @@ const COMPLETE: SmartConfiguration = {
   authorization_endpoint: "https://launch.ferrohealth.eu/auth/authorize",
   token_endpoint: "https://launch.ferrohealth.eu/auth/token",
   introspection_endpoint: "https://launch.ferrohealth.eu/auth/introspect",
+  introspection_endpoint_auth_methods_supported: [
+    "Bearer",
+    "client_secret_basic",
+    "private_key_jwt",
+  ],
+  introspection_endpoint_auth_signing_alg_values_supported: ["RS384", "ES384"],
   userinfo_endpoint: "https://launch.ferrohealth.eu/auth/userinfo",
   grant_types_supported: ["authorization_code", "client_credentials"],
   token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "private_key_jwt"],
@@ -174,6 +180,42 @@ describe("buildSmartConfiguration with features pending", () => {
     },
   );
 
+  describe("introspection authentication (RFC 8414 §2; decision I1)", () => {
+    it("states Bearer and the confidential client methods with the introspection endpoint", () => {
+      const document = buildSmartConfiguration(ISSUER, ALL_FEATURES);
+      expect(document.introspection_endpoint_auth_methods_supported).toEqual([
+        "Bearer",
+        "client_secret_basic",
+        "private_key_jwt",
+      ]);
+      expect(document.introspection_endpoint_auth_signing_alg_values_supported).toEqual([
+        "RS384",
+        "ES384",
+      ]);
+    });
+
+    it("never lists none, because a client_id alone is refused", () => {
+      const document = buildSmartConfiguration(ISSUER, ALL_FEATURES);
+      expect(document.introspection_endpoint_auth_methods_supported).not.toContain("none");
+    });
+
+    it("lists Bearer alone and no algorithms while only public clients are served", () => {
+      const document = buildSmartConfiguration(
+        ISSUER,
+        without("client-secret-basic", "private-key-jwt"),
+      );
+      expect(document.introspection_endpoint_auth_methods_supported).toEqual(["Bearer"]);
+      expect(document.introspection_endpoint_auth_signing_alg_values_supported).toBeUndefined();
+    });
+
+    it("drops the methods and algorithms with the introspection endpoint", () => {
+      const document = buildSmartConfiguration(ISSUER, without("introspection"));
+      expect(document.introspection_endpoint).toBeUndefined();
+      expect(document.introspection_endpoint_auth_methods_supported).toBeUndefined();
+      expect(document.introspection_endpoint_auth_signing_alg_values_supported).toBeUndefined();
+    });
+  });
+
   it("drops the openEHR service until the proxy is served", () => {
     expect(buildSmartConfiguration(ISSUER, without("openehr-proxy")).services).toBeUndefined();
   });
@@ -276,6 +318,39 @@ describe("smartConfigurationSchema refuses", () => {
 
   it("client_secret_post, which the launcher does not offer", () => {
     expect(refused({ token_endpoint_auth_methods_supported: ["client_secret_post"] })).toBe(false);
+  });
+
+  it("an introspection endpoint without its authentication methods (RFC 8414 §2)", () => {
+    const { introspection_endpoint_auth_methods_supported: _methods, ...rest } = COMPLETE;
+    expect(smartConfigurationSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it("introspection authentication methods without the introspection endpoint", () => {
+    const { introspection_endpoint: _endpoint, ...rest } = COMPLETE;
+    expect(smartConfigurationSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it("private_key_jwt at introspection without its signing algorithms (RFC 8414 §2)", () => {
+    const { introspection_endpoint_auth_signing_alg_values_supported: _algs, ...rest } = COMPLETE;
+    expect(smartConfigurationSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it("introspection signing algorithms without private_key_jwt", () => {
+    expect(
+      refused({ introspection_endpoint_auth_methods_supported: ["Bearer", "client_secret_basic"] }),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["none, which decision I1 refuses", "none"],
+    ["client_secret_post, which the launcher does not offer", "client_secret_post"],
+    ["DPoP, which the launcher does not accept", "DPoP"],
+  ])("an introspection authentication method %s", (_, method) => {
+    expect(
+      refused({
+        introspection_endpoint_auth_methods_supported: ["Bearer", "private_key_jwt", method],
+      }),
+    ).toBe(false);
   });
 
   it("a field the launcher does not publish", () => {

@@ -62,5 +62,5 @@ names the user, never the record.
 
 The `launch` value, the token response, the refresh response and the access
 token carry `ehrId` and `episodeId` today. The EHR and episode pickers that choose them are built, at `/launch-context`
-and inside the authorize flow. Introspection is planned for
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2).
+and inside the authorize flow. Introspection returns the same launch
+context for an active token.

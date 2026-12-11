@@ -61,6 +61,8 @@ describe("buildOpenIdConfiguration", () => {
       "response_types_supported",
       "grant_types_supported",
       "token_endpoint_auth_methods_supported",
+      "introspection_endpoint_auth_methods_supported",
+      "introspection_endpoint_auth_signing_alg_values_supported",
       "code_challenge_methods_supported",
     ] as const) {
       expect(openid?.[field]).toEqual(smart[field]);
@@ -73,6 +75,25 @@ describe("buildOpenIdConfiguration", () => {
       without("client-secret-basic", "private-key-jwt"),
     );
     expect(document?.token_endpoint_auth_methods_supported).toEqual(["none"]);
+  });
+
+  it("states the introspection authentication methods of decision I1 (RFC 8414 §2)", () => {
+    const document = buildOpenIdConfiguration(ISSUER, ALL_FEATURES);
+    expect(document?.introspection_endpoint_auth_methods_supported).toEqual([
+      "Bearer",
+      "client_secret_basic",
+      "private_key_jwt",
+    ]);
+    expect(document?.introspection_endpoint_auth_signing_alg_values_supported).toEqual([
+      "RS384",
+      "ES384",
+    ]);
+  });
+
+  it("omits the introspection authentication methods while introspection is not served", () => {
+    const document = buildOpenIdConfiguration(ISSUER, without("introspection"));
+    expect(document?.introspection_endpoint).toBeUndefined();
+    expect(document?.introspection_endpoint_auth_methods_supported).toBeUndefined();
   });
 
   it("lists no userinfo_endpoint and no profile claims until UserInfo is served", () => {
@@ -93,6 +114,33 @@ describe("openIdConfigurationSchema refuses", () => {
   ])("%s (OIDC Discovery 1.0 §3, response_modes_supported)", (_, modes) => {
     expect(
       openIdConfigurationSchema.safeParse({ ...complete, response_modes_supported: modes }).success,
+    ).toBe(false);
+  });
+
+  it("an introspection endpoint without its authentication methods (RFC 8414 §2)", () => {
+    expect(
+      openIdConfigurationSchema.safeParse({
+        ...complete,
+        introspection_endpoint_auth_methods_supported: undefined,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("private_key_jwt at introspection without its signing algorithms (RFC 8414 §2)", () => {
+    expect(
+      openIdConfigurationSchema.safeParse({
+        ...complete,
+        introspection_endpoint_auth_signing_alg_values_supported: undefined,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("none as an introspection authentication method (decision I1)", () => {
+    expect(
+      openIdConfigurationSchema.safeParse({
+        ...complete,
+        introspection_endpoint_auth_methods_supported: ["none"],
+      }).success,
     ).toBe(false);
   });
 
