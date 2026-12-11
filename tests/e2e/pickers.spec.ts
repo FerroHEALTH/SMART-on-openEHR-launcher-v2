@@ -256,6 +256,9 @@ test.describe("the pickers of the launch form", () => {
     const search = dialog(page).getByRole("searchbox", { name: "Search EHRs" });
     await expect(search).toBeFocused();
     await page.keyboard.type("lotte");
+    // The search applies after a pause, and a row it removes takes the focus with it, so the
+    // journey tabs on once the list shows the one EHR the search matches, as a user would see.
+    await expect(dialog(page)).toContainText(/Showing 1 of \d+ EHRs, 0 picked\./);
     const lotte = dialog(page).getByRole("checkbox", { name: /^Select Lotte Brandsma/ });
     await tabTo(page, lotte);
     await page.keyboard.press("Space");
@@ -281,9 +284,12 @@ test.describe("the pickers of the launch form", () => {
     await expect(page).toHaveURL(/episodeId=episodes%2Fepisode-1/);
 
     const practitioners = page.getByRole("combobox", { name: "Practitioners", exact: true });
-    await tabTo(page, practitioners);
+    // The practitioners come before the episode, one Shift+Tab back.
+    await pressTo(page, practitioners, "Shift+Tab");
     await page.keyboard.press("Enter");
+    await expect(page.getByRole("combobox", { name: "Search practitioners" })).toBeFocused();
     await page.keyboard.type("okafor");
+    await expect(page.getByRole("option")).toHaveText([/Maren Okafor/]);
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/practitionerIds=.*practitioner-01/);
