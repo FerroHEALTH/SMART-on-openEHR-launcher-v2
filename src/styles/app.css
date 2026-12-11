@@ -188,6 +188,8 @@
   }
   html {
     @apply font-sans;
+    /* The launch bar sticks to the bottom; a focused control scrolls clear of it (WCAG 2.4.11). */
+    scroll-padding-bottom: calc(var(--sticky-bottom-inset, 0px) + 0.75rem);
   }
 }
 /* react-ui.md "Motion": no animation or transition for those who ask for less motion.
@@ -200,8 +202,9 @@
     animation-duration: 0.01ms !important;
     /* biome-ignore lint/complexity/noImportantStyles: must outrank the utility classes */
     animation-iteration-count: 1 !important;
-    /* biome-ignore lint/complexity/noImportantStyles: must outrank the utility classes */
-    transition-duration: 0.01ms !important;
+    /* No transition at all: even a 0.01 ms one paints its first frame at the old value.
+       biome-ignore lint/complexity/noImportantStyles: must outrank the utility classes */
+    transition-property: none !important;
     /* biome-ignore lint/complexity/noImportantStyles: must outrank the utility classes */
     scroll-behavior: auto !important;
   }

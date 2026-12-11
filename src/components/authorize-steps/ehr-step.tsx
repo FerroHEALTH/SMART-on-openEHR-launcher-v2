@@ -119,7 +119,10 @@ function EhrRow({ ehr, invalid }: Readonly<{ ehr: PickerEhr; invalid: boolean }>
       </TableCell>
       <TableCell className="whitespace-normal">
         {ehr.display === null ? (
-          <span className="text-muted-foreground">No display data</span>
+          // The visible text labels the radio as well, so the cell is its target (WCAG 2.2 SC 2.5.8).
+          <label htmlFor={id} className="text-muted-foreground">
+            No display data
+          </label>
         ) : (
           <label htmlFor={id} className="flex flex-col">
             <PatientNameLines display={ehr.display} />

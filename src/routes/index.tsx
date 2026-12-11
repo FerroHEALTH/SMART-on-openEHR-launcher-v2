@@ -20,7 +20,7 @@ import {
   launchSearchSchema,
   pickerCdrOf,
 } from "@/lib/launch/form-values";
-import { APP_NAME, pageTitle } from "@/lib/page-title";
+import { APP_NAME, matchedPageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 import { pickerQueries } from "@/server/pickers/queries";
@@ -58,7 +58,7 @@ export const Route = createFileRoute("/")({
       await queryClient.ensureQueryData(launchOutputQueryOptions(values));
     }
   },
-  head: () => ({ meta: [{ title: pageTitle() }] }),
+  head: ({ matches }) => ({ meta: [{ title: matchedPageTitle(matches) }] }),
   pendingComponent: () => (
     <main id="main" className={cn(PAGE_WIDTH, "py-8")}>
       <PickerSkeleton label="Loading the launch form" rows={6} />

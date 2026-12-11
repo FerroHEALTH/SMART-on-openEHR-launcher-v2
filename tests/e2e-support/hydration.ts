@@ -33,8 +33,13 @@ async function settle(page: Page, waitUntil: string | undefined): Promise<void> 
  * The e2e `test`: its `page` waits for hydration after every `goto` and `reload`, so a spec acts
  * only on a page that answers (#178). Every spec imports `test` from here, never from
  * `@playwright/test`; tests/unit/e2e-hydration.test.ts fails a spec that does not.
+ *
+ * Every context asks for reduced motion, which the app honours (src/styles/app.css), so no axe
+ * scan measures a colour halfway through a transition. A spec about motion calls
+ * `page.emulateMedia({ reducedMotion: "no-preference" })`.
  */
 export const test = base.extend({
+  reducedMotion: "reduce",
   page: async ({ page, javaScriptEnabled }, use) => {
     const goto = page.goto.bind(page);
     const reload = page.reload.bind(page);
