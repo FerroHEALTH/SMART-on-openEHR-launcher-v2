@@ -2,39 +2,96 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { UseQueryResult } from "@tanstack/react-query";
-import { CircleAlertIcon, KeyRoundIcon } from "lucide-react";
+import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, KeyRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Result } from "@/lib/result";
 import type { HttpAnswer } from "@/lib/sample-app/proxy-call";
 import { JsonBlock } from "./json-block";
+import { type SectionId, sectionAnchor, useOpenSections } from "./open-sections";
 import { answerSummary, HttpAnswerView } from "./proxy-answer";
 
-/** Returns the heading id of a panel from its title. */
-export function panelId(title: string): string {
-  return `panel-${title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`;
+/** How a section summary reads: an icon goes with a good or bad state, so colour is never alone (WCAG 2.2 SC 1.4.1). */
+export type SummaryTone = "good" | "bad" | "pending" | "plain";
+
+/** A detail section's one-line summary, shown in its header while it is closed. */
+export interface SectionSummary {
+  readonly tone: SummaryTone;
+  readonly text: string;
+}
+
+function SummaryIcon({ tone }: Readonly<{ tone: SummaryTone }>) {
+  switch (tone) {
+    case "good":
+      return <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />;
+    case "bad":
+      return (
+        <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+      );
+    case "pending":
+      return <Spinner aria-hidden="true" className="mt-0.5 shrink-0" />;
+    case "plain":
+      return null;
+    default: {
+      const unknown: never = tone;
+      return unknown;
+    }
+  }
 }
 
 /**
- * One panel of the session page: its heading, where its data came from with the specification
- * section that defines it, and its content.
+ * One detail section of the session page: a disclosure whose header names the section and
+ * summarises it in one line, and whose body says where the data came from, with the
+ * specification section that defines it, and shows it. The open state lives in
+ * {@link useOpenSections}, so it survives a reload.
  */
 export function DataPanel({
+  id,
   title,
+  summary,
   source,
   children,
-}: Readonly<{ title: string; source: ReactNode; children: ReactNode }>) {
-  const id = panelId(title);
+}: Readonly<{
+  id: SectionId;
+  title: string;
+  summary: SectionSummary;
+  source: ReactNode;
+  children: ReactNode;
+}>) {
+  const sections = useOpenSections();
+  const titleId = `${sectionAnchor(id)}-title`;
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2 id={id} className="text-lg font-semibold text-primary">
-          {title}
+    <section
+      id={sectionAnchor(id)}
+      aria-labelledby={titleId}
+      className="min-w-0 scroll-mt-6 rounded-xl border bg-card text-card-foreground"
+    >
+      <Collapsible open={sections.isOpen(id)} onOpenChange={(open) => sections.setOpen(id, open)}>
+        <h2 className="text-base font-semibold text-primary">
+          <CollapsibleTrigger className="group flex min-h-12 w-full items-start gap-3 rounded-xl px-4 py-3 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+            />
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span id={titleId}>{title}</span>
+              <span className="flex min-w-0 items-start gap-1.5 text-sm font-normal text-muted-foreground">
+                <SummaryIcon tone={summary.tone} />
+                <span className="min-w-0 wrap-anywhere">{summary.text}</span>
+              </span>
+            </span>
+          </CollapsibleTrigger>
         </h2>
-        <p className="text-sm break-words text-muted-foreground">{source}</p>
-      </div>
-      {children}
+        <CollapsibleContent className="min-w-0 border-t px-4 py-4">
+          <div className="flex min-w-0 flex-col gap-3">
+            <p className="text-sm break-words text-muted-foreground">{source}</p>
+            {children}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }
@@ -81,8 +138,37 @@ export function ReadableOrJson({
   );
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+/** Says whether a value is a JSON object. */
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Returns the one-line summary of a read: reading, the refusal or failure, or what `describe`
+ * makes of the answer's JSON object.
+ */
+export function readSummary(
+  read: UseQueryResult<Result<HttpAnswer, string>>,
+  describe: (body: Readonly<Record<string, unknown>>) => string,
+): SectionSummary {
+  const result = read.data;
+  if (result === undefined) {
+    return read.isError
+      ? { tone: "bad", text: "The read failed." }
+      : { tone: "pending", text: "Reading." };
+  }
+  if (!result.ok) return { tone: "bad", text: result.error };
+  const answer = result.value;
+  if (answer.status < 200 || answer.status >= 300) {
+    const error = answer.challenge?.params["error"];
+    return {
+      tone: "bad",
+      text: `Refused with status ${answer.status}${error === undefined ? "" : `, error ${error}`}.`,
+    };
+  }
+  return isRecord(answer.json)
+    ? { tone: "good", text: describe(answer.json) }
+    : { tone: "bad", text: `Answered status ${answer.status} with no JSON object.` };
 }
 
 /**

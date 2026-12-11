@@ -1,0 +1,1 @@
+- The sample app opens with a launch summary (launch type, client, signed-in user, EHR, episode, granted scopes as chips, token expiry and the token actions) and the calls through the proxy; the server, configuration, token and context details fold into sections with a one-line summary each, which stay open across a reload.

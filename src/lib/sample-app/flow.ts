@@ -56,12 +56,14 @@ export async function beginLaunch(
   if (!discovery.ok) return discovery;
   const found = discovery.value;
   const codeVerifier = oauth.generateRandomCodeVerifier();
+  const launchType = input.launch === undefined ? "standalone" : "ehr";
   const pending: PendingLaunch = {
     state: oauth.generateRandomState(),
     iss: iss.value,
     clientId: SAMPLE_APP_CLIENT_ID,
+    launchType,
     redirectUri: sampleAppRedirectUri(env.origin),
-    scope: sampleAppScope(input.launch === undefined ? "standalone" : "ehr"),
+    scope: sampleAppScope(launchType),
     codeVerifier,
     nonce: oauth.generateRandomNonce(),
     authorizationEndpoint: found.authorizationEndpoint,
@@ -141,7 +143,13 @@ function bodyOf(text: string, processed: oauth.TokenEndpointResponse): Record<st
 /** What a session keeps that no token response changes. */
 type SessionBase = Pick<
   SampleSession,
-  "iss" | "clientId" | "serviceBaseUrl" | "tokenEndpoint" | "jwksUri" | "userinfoEndpoint"
+  | "iss"
+  | "clientId"
+  | "launchType"
+  | "serviceBaseUrl"
+  | "tokenEndpoint"
+  | "jwksUri"
+  | "userinfoEndpoint"
 >;
 
 /**
@@ -163,6 +171,7 @@ function sessionOf(
   return {
     iss: base.iss,
     clientId: base.clientId,
+    launchType: base.launchType,
     serviceBaseUrl: base.serviceBaseUrl,
     tokenEndpoint: base.tokenEndpoint,
     ...(base.jwksUri === undefined ? {} : { jwksUri: base.jwksUri }),

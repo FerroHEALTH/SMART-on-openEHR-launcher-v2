@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { FrameLocator, Page } from "@playwright/test";
 import { chooseEpisode } from "../e2e-support/episode";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
+import { openSection } from "../e2e-support/sample-app";
 import { EHR_1 } from "../fixtures/launch-options";
 import { STUB_EHR } from "../fixtures/stub-cdr";
 
@@ -47,10 +48,10 @@ async function runAppInFrame(app: FrameLocator) {
   await expect(app.getByRole("table")).toContainText(STUB_EHR.active);
 }
 
-/** Returns the value the sample app shows for one token response member. */
-function contextValue(app: FrameLocator, member: string) {
-  return app
-    .getByRole("region", { name: "Launch context" })
+/** Opens the sample app's token response and returns the value it shows for one member. */
+async function contextValue(app: FrameLocator, member: string) {
+  const response = await openSection(app, "Token response");
+  return response
     .getByRole("term")
     .filter({ hasText: new RegExp(`^${member}$`) })
     .locator("xpath=following-sibling::dd[1]");
@@ -80,8 +81,8 @@ test.describe("the simulated EHR frame (SMART App Launch 2.2, EHR launch)", () =
     await expect(iframe).toHaveAttribute("allow", "clipboard-write");
     const app = frame.frameLocator(`iframe[title="${APP_TITLE}"]`);
     await runAppInFrame(app);
-    await expect(contextValue(app, "ehrId")).toHaveText(EHR_1);
-    await expect(contextValue(app, "need_patient_banner")).toHaveText("false");
+    await expect(await contextValue(app, "ehrId")).toHaveText(EHR_1);
+    await expect(await contextValue(app, "need_patient_banner")).toHaveText("false");
     await expectNoAxeViolations(frame);
 
     // WCAG 2.2 SC 1.4.10: the frame page reflows at 320 CSS px.
@@ -101,7 +102,7 @@ test.describe("the simulated EHR frame (SMART App Launch 2.2, EHR launch)", () =
     );
     const app = frame.frameLocator(`iframe[title="${APP_TITLE}"]`);
     await runAppInFrame(app);
-    await expect(contextValue(app, "need_patient_banner")).toHaveText("true");
+    await expect(await contextValue(app, "need_patient_banner")).toHaveText("true");
     await expectNoAxeViolations(frame);
   });
 

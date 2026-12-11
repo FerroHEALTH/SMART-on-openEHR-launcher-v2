@@ -59,6 +59,7 @@ describe("the sample app's queries", () => {
     const options = proxyCallMutationOptions({
       iss: ORIGIN,
       clientId: "sample-app",
+      launchType: "ehr",
       serviceBaseUrl: BASE,
       tokenEndpoint: `${ORIGIN}/auth/token`,
       grant: "authorization_code",
@@ -97,6 +98,7 @@ describe("the sample app's queries", () => {
     const result = await options.mutationFn({
       iss: ORIGIN,
       clientId: "sample-app",
+      launchType: "ehr",
       serviceBaseUrl: BASE,
       tokenEndpoint: `${ORIGIN}/auth/token`,
       grant: "authorization_code",

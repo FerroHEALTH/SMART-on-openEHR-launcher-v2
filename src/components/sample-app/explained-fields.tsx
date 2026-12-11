@@ -3,6 +3,7 @@
 
 import { ClockAlertIcon, ClockIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import {
   displayValue,
   type FieldTable,
@@ -52,6 +53,37 @@ export function TimeNote({
   );
 }
 
+/** The members whose string value is a space-separated list (RFC 6749 §3.3; RFC 9068 §2.2.3). */
+const SPACE_LISTS: ReadonlySet<string> = new Set(["scope", "grant_scope"]);
+
+/** Returns the items of a list value: an array of strings, or a space-separated scope string. */
+function listItems(name: string, value: unknown): readonly string[] | undefined {
+  if (Array.isArray(value) && value.length > 0) {
+    const items = value.filter((item) => typeof item === "string");
+    return items.length === value.length ? items : undefined;
+  }
+  if (typeof value === "string" && SPACE_LISTS.has(name)) {
+    const items = value.split(" ").filter((item) => item !== "");
+    return items.length > 0 ? items : undefined;
+  }
+  return undefined;
+}
+
+/** Shows a list value as chips that wrap inside their cell. */
+function Chips({ label, items }: Readonly<{ label: string; items: readonly string[] }>) {
+  return (
+    <ul aria-label={label} className="flex min-w-0 flex-wrap gap-1.5">
+      {items.map((item) => (
+        <li key={item} className="min-w-0 max-w-full">
+          <Badge variant="outline" className="h-auto max-w-full whitespace-normal break-all">
+            {item}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ValueText({ text }: Readonly<{ text: string }>) {
   if (!OPAQUE.test(text)) return <span className="min-w-0 wrap-anywhere">{text}</span>;
   if (text.length <= LONG_VALUE) return <span className="min-w-0 break-all">{text}</span>;
@@ -90,24 +122,29 @@ export function ExplainedFields({
   const entries = Object.entries(values);
   if (entries.length === 0) return <p className="text-sm">The {label} has no members.</p>;
   return (
-    <dl aria-label={label} className="flex min-w-0 flex-col text-sm">
+    <dl aria-label={label} className="@container flex min-w-0 flex-col text-sm">
       {entries.map(([name, value]) => {
         const meaning = meaningOf(table, name);
+        const items = listItems(name, value);
         const date =
           dates[name] ?? (TIME_CLAIMS.has(name) && typeof value === "number" ? value : undefined);
         return (
           <div
             key={name}
-            className="grid min-w-0 gap-x-6 gap-y-1 border-b py-2.5 last:border-b-0 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]"
+            className="grid min-w-0 gap-x-6 gap-y-1 border-b py-2.5 last:border-b-0 @lg:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]"
           >
-            <dt className="font-mono font-medium break-all md:row-span-2">{name}</dt>
-            <dd className="flex min-w-0 flex-col gap-1 font-mono md:col-start-2">
-              <ValueText text={displayValue(value)} />
+            <dt className="font-mono font-medium break-all @lg:row-span-2">{name}</dt>
+            <dd className="flex min-w-0 flex-col gap-1 font-mono @lg:col-start-2">
+              {items === undefined ? (
+                <ValueText text={displayValue(value)} />
+              ) : (
+                <Chips label={`${name}: ${items.length} values`} items={items} />
+              )}
               {date === undefined ? null : (
                 <TimeNote seconds={date} now={now} expiry={name === expiry} />
               )}
             </dd>
-            <dd className="min-w-0 break-words text-muted-foreground md:col-start-2">
+            <dd className="min-w-0 break-words text-muted-foreground @lg:col-start-2">
               {meaning.meaning}
               {meaning.source === "" ? null : (
                 <cite className="not-italic"> ({meaning.source})</cite>
