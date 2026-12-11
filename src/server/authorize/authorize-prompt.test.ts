@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { alterPart } from "../../../tests/fixtures/alter";
 import {
   AUTH_ORIGIN,
   directStandaloneInput,
@@ -175,7 +176,8 @@ describe("the session cookie (decision D3)", () => {
 
   it("is no session when it is altered or sent twice", async () => {
     const cookie = await sessionCookie();
-    const altered = `${cookie.slice(0, -4)}AAAA`;
+    const token = cookie.slice(cookie.lastIndexOf("=") + 1);
+    const altered = cookie.replace(token, alterPart(token, 4));
     expect(errorOf((await send(sessionInput(), { prompt: "none" }, altered)).response)).toBe(
       "login_required",
     );

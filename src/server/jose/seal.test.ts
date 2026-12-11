@@ -3,6 +3,7 @@
 
 import { base64url, CompactEncrypt, decodeProtectedHeader, EncryptJWT } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
+import { alterPart } from "../../../tests/fixtures/alter";
 import { testSealText } from "../../../tests/fixtures/test-keys";
 import { fixedClock } from "../clock";
 import type { SealingKeys } from "../keys/key-ring";
@@ -45,14 +46,6 @@ async function refusalKind(
 }
 
 /** Flips one bit of the given compact JWE part (0 header, 2 iv, 3 ciphertext, 4 tag). */
-function flip(token: string, part: number): string {
-  const parts = token.split(".");
-  const bytes = base64url.decode(parts[part] ?? "");
-  bytes[0] = (bytes[0] ?? 0) ^ 1;
-  parts[part] = base64url.encode(bytes);
-  return parts.join(".");
-}
-
 describe("seal", () => {
   it("seals with dir and A256GCM, the current kid and the typ (RFC 7518 §4.5, §5.3)", async () => {
     expect(decodeProtectedHeader(await sealCode())).toEqual({
@@ -107,7 +100,7 @@ describe("unseal: refusals", () => {
     ["authentication tag", 4],
     ["initialization vector", 2],
   ])("refuses an artefact with an altered %s", async (_, part) => {
-    expect(await refusalKind(flip(await sealCode(), part))).toBe("altered");
+    expect(await refusalKind(alterPart(await sealCode(), part))).toBe("altered");
   });
 
   it("refuses an artefact whose protected header was altered", async () => {

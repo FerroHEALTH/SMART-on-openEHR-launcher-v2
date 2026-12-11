@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { alterPart } from "../../../../tests/fixtures/alter";
 import { T0 } from "../../../../tests/fixtures/authorize";
 import { EHR_1, EPISODE_1 } from "../../../../tests/fixtures/launch-options";
 import { testSealText } from "../../../../tests/fixtures/test-keys";
@@ -80,7 +81,7 @@ describe("the step token (decision D1, typ step+jwe)", () => {
 
   it("refuses an altered token", async () => {
     const token = await sealStepState(sealing, state(), fixedClock(T0));
-    const altered = `${token.slice(0, -2)}AA`;
+    const altered = alterPart(token, 4);
     expect(await openStepState(sealing, altered, fixedClock(T0))).toBeUndefined();
   });
 });

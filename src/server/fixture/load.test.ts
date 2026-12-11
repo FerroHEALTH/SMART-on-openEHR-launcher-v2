@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import bundled from "../../../fixtures/ferroehr-sandbox.json";
 import { ConfigError } from "../config/config-error";
 import { loadFixture } from "./load";
@@ -27,6 +27,13 @@ async function refusal(env: Record<string, string>, contents: Record<string, str
   expect(error).toMatchObject({ kind: "invalid-fixture" });
   return error as ConfigError;
 }
+
+// NOTE: no specification governs this: our own design. The first import pays the Vite
+// transform, so it runs here under the hook timeout and each test only re-evaluates it.
+beforeAll(async () => {
+  await import("./runtime");
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.resetModules();

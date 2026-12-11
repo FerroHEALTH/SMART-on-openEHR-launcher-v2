@@ -3,6 +3,7 @@
 
 import { base64url, decodeProtectedHeader } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
+import { alterPart } from "../../../tests/fixtures/alter";
 import {
   backendLaunchInput,
   EHR_1,
@@ -68,14 +69,6 @@ const launch = async (input = ehrLaunchInput(), ctx = context) =>
   value(await encodeLaunchValue(sealing, options(input), ctx, at(0)));
 
 /** Flips one bit of the given part (0 header, 2 iv, 3 ciphertext, 4 tag) of a compact JWE. */
-function flip(token: string, part: number): string {
-  const parts = token.split(".");
-  const bytes = base64url.decode(parts[part] ?? "");
-  bytes[0] = (bytes[0] ?? 0) ^ 1;
-  parts[part] = base64url.encode(bytes);
-  return parts.join(".");
-}
-
 const visible = (launchValue: string): Record<string, unknown> =>
   JSON.parse(new TextDecoder().decode(base64url.decode(launchValue)));
 
@@ -156,7 +149,7 @@ describe("the launch options code", () => {
     ["ciphertext", 3],
     ["authentication tag", 4],
   ])("is refused with an altered %s", async (_, part) => {
-    const decoded = await decodeOptionsCode(sealing, flip(await code(), part), at(0));
+    const decoded = await decodeOptionsCode(sealing, alterPart(await code(), part), at(0));
     expect(failure(decoded)).toMatchObject({ kind: "refused-artefact" });
   });
 
@@ -326,7 +319,7 @@ describe("the launch value", () => {
 
   it("is refused when __launch was altered", async () => {
     const members = visible(await launch());
-    members["__launch"] = flip(String(members["__launch"]), 3);
+    members["__launch"] = alterPart(String(members["__launch"]), 3);
     expect(failure(await decodeLaunchValue(sealing, rewrap(members), at(0)))).toMatchObject({
       kind: "refused-artefact",
       reason: "altered",

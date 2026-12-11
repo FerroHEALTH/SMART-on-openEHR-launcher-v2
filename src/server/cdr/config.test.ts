@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { inspect } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfigError } from "../config/config-error";
 import { loadCdrConfig } from "./config";
 
@@ -36,6 +36,13 @@ async function refusal(env: Record<string, string | undefined>): Promise<ConfigE
   expect((error as ConfigError).message).not.toContain(PASSWORD);
   return error as ConfigError;
 }
+
+// NOTE: no specification governs this: our own design. The first import pays the Vite
+// transform, so it runs here under the hook timeout and each test only re-evaluates it.
+beforeAll(async () => {
+  await import("./runtime");
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.resetModules();
