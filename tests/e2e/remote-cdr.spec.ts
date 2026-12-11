@@ -8,6 +8,7 @@ import type { Page } from "@playwright/test";
 import { chooseEpisode } from "../e2e-support/episode";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { e2eRunDirs } from "../e2e-support/run-dirs";
+import { openSection } from "../e2e-support/sample-app";
 import { STUB_HOST } from "../fixtures/https-stub";
 import { REMOTE_CDR_PASSWORD, REMOTE_CDR_USERNAME, STUB_EHR } from "../fixtures/stub-cdr";
 
@@ -110,14 +111,12 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
 
     await expect(app).toHaveURL(/\/sample-app\/?$/);
     await waitForHydration(app);
-    await expect(
-      app.getByRole("region", { name: "Access token", exact: true }).getByRole("status"),
-    ).toContainText("Valid: the signature matches the issuer's key set");
+    const accessToken = await openSection(app, "Access token");
+    await expect(accessToken.getByRole("status")).toContainText(
+      "Valid: the signature matches the issuer's key set",
+    );
     // The token carries the credential sealed for its family; the proxy forwards to that CDR only.
-    await app
-      .getByRole("region", { name: "Access token", exact: true })
-      .getByRole("tab", { name: "JSON" })
-      .click();
+    await accessToken.getByRole("tab", { name: "JSON" }).click();
     await expect(app.getByRole("region", { name: "Access token claims" })).toContainText(
       '"cdr": "',
     );

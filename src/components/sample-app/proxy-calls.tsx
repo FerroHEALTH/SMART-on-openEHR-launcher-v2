@@ -21,7 +21,7 @@ function useProxyCall(session: SampleSession) {
 
 type CallState = ReturnType<typeof useProxyCall>;
 
-/** One call section: its heading, its controls and its answer, announced in a live region. */
+/** One call: its heading, its controls and its outcome, announced in a live region. */
 function CallSection({
   id,
   title,
@@ -35,7 +35,10 @@ function CallSection({
   else if (result?.ok === true) status = answerSummary(what, result.value);
   else if (result?.ok === false) status = `${what}: ${result.error}`;
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
+    <section
+      aria-labelledby={id}
+      className="flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4"
+    >
       <h3 id={id} className="font-semibold">
         {title}
       </h3>
@@ -43,7 +46,6 @@ function CallSection({
       <p role="status" className="text-sm">
         {status}
       </p>
-      {result?.ok === true ? <HttpAnswerView what={what} answer={result.value} /> : null}
       {result?.ok === false ? (
         <p className="flex items-start gap-2 text-sm">
           <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />
@@ -54,11 +56,26 @@ function CallSection({
   );
 }
 
-function EhrRead({
-  session,
-  ehrId,
-}: Readonly<{ session: SampleSession; ehrId: string | undefined }>) {
-  const call = useProxyCall(session);
+/** The last answer of one call, at the full width of the calls, so a result set has room. */
+function CallAnswer({
+  id,
+  title,
+  what,
+  call,
+}: Readonly<{ id: string; title: string; what: string; call: CallState }>) {
+  const result = call.data;
+  if (result?.ok !== true) return null;
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 border-t pt-4">
+      <h3 id={id} className="font-semibold">
+        {title}
+      </h3>
+      <HttpAnswerView what={what} answer={result.value} />
+    </section>
+  );
+}
+
+function EhrRead({ call, ehrId }: Readonly<{ call: CallState; ehrId: string | undefined }>) {
   return (
     <CallSection id="call-ehr" title="Read the EHR" what="EHR read" call={call}>
       {ehrId === undefined ? (
@@ -67,7 +84,9 @@ function EhrRead({
         </p>
       ) : (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-sm break-all">GET /ehr/{ehrId}, the EHR in context.</p>
+          <p className="text-sm">
+            <code className="break-all">GET /ehr/{ehrId}</code>, the EHR in context.
+          </p>
           <Button
             type="button"
             variant="outline"
@@ -98,11 +117,7 @@ const storedQuerySchema = z.object({
     ),
 });
 
-function StoredQuery({
-  session,
-  ehrId,
-}: Readonly<{ session: SampleSession; ehrId: string | undefined }>) {
-  const call = useProxyCall(session);
+function StoredQuery({ call, ehrId }: Readonly<{ call: CallState; ehrId: string | undefined }>) {
   const form = useAppForm({
     defaultValues: { name: "" },
     validationLogic: revalidateLogic(),
@@ -147,11 +162,7 @@ function defaultQuery(ehrId: string | undefined): string {
     : `SELECT e/ehr_id/value, e/time_created/value FROM EHR e[ehr_id/value='${ehrId}']`;
 }
 
-function AdhocQuery({
-  session,
-  ehrId,
-}: Readonly<{ session: SampleSession; ehrId: string | undefined }>) {
-  const call = useProxyCall(session);
+function AdhocQuery({ call, ehrId }: Readonly<{ call: CallState; ehrId: string | undefined }>) {
   const form = useAppForm({
     defaultValues: { q: defaultQuery(ehrId) },
     validationLogic: revalidateLogic(),
@@ -211,13 +222,23 @@ function QueryForm({
   );
 }
 
+/** The anchor of the proxy calls, for the jump links. */
+export const CALLS_ANCHOR = "section-calls";
+
 /** The calls the sample app makes through the launcher's proxy with its access token. */
 export function ProxyCalls({
   session,
   ehrId,
 }: Readonly<{ session: SampleSession; ehrId: string | undefined }>) {
+  const ehrRead = useProxyCall(session);
+  const stored = useProxyCall(session);
+  const adhoc = useProxyCall(session);
   return (
-    <section aria-labelledby="calls-heading" className="flex min-w-0 flex-col gap-6">
+    <section
+      id={CALLS_ANCHOR}
+      aria-labelledby="calls-heading"
+      className="flex min-w-0 scroll-mt-6 flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground sm:p-5"
+    >
       <div className="flex flex-col gap-1">
         <h2 id="calls-heading" className="text-lg font-semibold text-primary">
           Calls through the proxy
@@ -229,9 +250,24 @@ export function ProxyCalls({
           refuses patient/ AQL until it can show that a query stays in the EHR in context.
         </p>
       </div>
-      <EhrRead session={session} ehrId={ehrId} />
-      <StoredQuery session={session} ehrId={ehrId} />
-      <AdhocQuery session={session} ehrId={ehrId} />
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-3">
+        <EhrRead call={ehrRead} ehrId={ehrId} />
+        <StoredQuery call={stored} ehrId={ehrId} />
+        <AdhocQuery call={adhoc} ehrId={ehrId} />
+      </div>
+      <CallAnswer id="answer-ehr" title="Answer: read the EHR" what="EHR read" call={ehrRead} />
+      <CallAnswer
+        id="answer-stored"
+        title="Answer: the stored query"
+        what="Stored query"
+        call={stored}
+      />
+      <CallAnswer
+        id="answer-adhoc"
+        title="Answer: the ad-hoc AQL query"
+        what="Ad-hoc AQL query"
+        call={adhoc}
+      />
     </section>
   );
 }

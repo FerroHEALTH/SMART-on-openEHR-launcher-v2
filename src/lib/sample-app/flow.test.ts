@@ -153,6 +153,7 @@ describe("completeLaunch (RFC 6749 §4.1.2, §4.1.3; RFC 7636 §4.5)", () => {
     expect(result.value.tokenResponse["ehrId"]).toBe(EHR);
     expect(result.value.accessToken).toBe("access-1");
     expect(result.value.serviceBaseUrl).toBe(BASE);
+    expect(result.value.launchType).toBe("ehr");
     expect(readSession(harness.store)).toEqual(result.value);
   });
 

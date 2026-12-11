@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { chooseEpisode } from "../e2e-support/episode";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
+import { openSection, sampleSection, sectionTrigger } from "../e2e-support/sample-app";
 import { EHR_1, EPISODE_1 } from "../fixtures/launch-options";
 import { STUB_EHR } from "../fixtures/stub-cdr";
 
@@ -20,14 +21,10 @@ async function expectNoPageScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 }
 
-/** Returns one panel of the sample app by its heading. */
-function panel(page: Page, name: string) {
-  return page.getByRole("region", { name, exact: true });
-}
-
-/** Switches a panel to its JSON view. */
+/** Opens a detail section and switches it to its JSON view. */
 async function showJson(page: Page, name: string) {
-  await panel(page, name).getByRole("tab", { name: "JSON" }).first().click();
+  const section = await openSection(page, name);
+  await section.getByRole("tab", { name: "JSON" }).first().click();
 }
 
 /** Signs in as the first practitioner and allows the request on the simulated screens. */
@@ -71,9 +68,18 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await waitForHydration(app);
     await expect(app).toHaveTitle(/^Sample app · /);
     await expect(app.getByRole("heading", { level: 1, name: "Sample app" })).toBeVisible();
-    const launchContext = app.getByRole("region", { name: "Launch context" });
-    await expect(launchContext.getByRole("definition").filter({ hasText: EHR_1 })).toBeVisible();
-    await expect(panel(app, "Access token").getByRole("status")).toContainText(
+    const summary = sampleSection(app, "Launch summary");
+    await expect(summary.getByRole("definition").filter({ hasText: EHR_1 })).toBeVisible();
+    await expect(summary.getByRole("definition").filter({ hasText: "EHR launch" })).toBeVisible();
+    await expect(
+      summary.getByRole("listitem").filter({ hasText: /^user\/aql-\*\.rs$/ }),
+    ).toBeVisible();
+    // The header of a closed section carries its one-line summary.
+    await expect(sectionTrigger(app, "Access token")).toHaveAttribute("aria-expanded", "false");
+    await expect(sectionTrigger(app, "Access token")).toContainText(
+      /Valid, signature checked, expires in (59 minutes|1 hour)\./,
+    );
+    await expect((await openSection(app, "Access token")).getByRole("status")).toContainText(
       "Valid: the signature matches the issuer's key set",
     );
     await showJson(app, "Access token");
@@ -117,11 +123,10 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
 
     await expect(page).toHaveURL(/\/sample-app\/?$/);
     await waitForHydration(page);
+    const summary = sampleSection(page, "Launch summary");
+    await expect(summary.getByRole("definition").filter({ hasText: EHR_1 })).toBeVisible();
     await expect(
-      page
-        .getByRole("region", { name: "Launch context" })
-        .getByRole("definition")
-        .filter({ hasText: EHR_1 }),
+      summary.getByRole("definition").filter({ hasText: "Standalone launch" }),
     ).toBeVisible();
     await runAdhocQuery(page);
     await expectNoAxeViolations(page);
@@ -205,18 +210,19 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
       '"sim_error": "request-expired-token"',
     );
     // Each read the app makes as it opens shows its own refusal; the rest of the page works.
+    await expect(sectionTrigger(app, "Server")).toContainText(
+      "Refused with status 401, error invalid_token.",
+    );
+    const server = await openSection(app, "Server");
+    await expect(server.getByRole("status").filter({ hasText: /^Server options: / })).toHaveText(
+      "Server options: refused with status 401, error invalid_token.",
+    );
+    const ehr = await openSection(app, "EHR in context");
+    await expect(ehr.getByRole("status").filter({ hasText: /^EHR: / })).toHaveText(
+      "EHR: refused with status 401, error invalid_token.",
+    );
     await expect(
-      panel(app, "Server")
-        .getByRole("status")
-        .filter({ hasText: /^Server options: / }),
-    ).toHaveText("Server options: refused with status 401, error invalid_token.");
-    await expect(
-      panel(app, "EHR in context")
-        .getByRole("status")
-        .filter({ hasText: /^EHR: / }),
-    ).toHaveText("EHR: refused with status 401, error invalid_token.");
-    await expect(
-      panel(app, "Server").getByRole("heading", { name: /WWW-Authenticate challenge \(Bearer/ }),
+      server.getByRole("heading", { name: /WWW-Authenticate challenge \(Bearer/ }),
     ).toBeVisible();
     await app.getByRole("button", { name: "Read the EHR" }).click();
     await expect(app.getByRole("status").filter({ hasText: /^EHR read: / })).toHaveText(
@@ -249,27 +255,33 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await waitForHydration(app);
 
     // ITS-REST 1.1.0, System API: the CDR's options through the proxy.
-    const server = panel(app, "Server");
+    await app.getByRole("button", { name: "Open all sections" }).click();
+    const server = sampleSection(app, "Server");
     await expect(server.getByRole("status")).toHaveText("Server options: answered status 200.");
     await expect(server.getByRole("definition").filter({ hasText: /^stub$/ })).toBeVisible();
     // SMART App Launch 2.2, Conformance, "Metadata".
-    const configuration = panel(app, "SMART configuration");
+    const configuration = sampleSection(app, "SMART configuration");
     await expect(configuration.getByRole("term").filter({ hasText: /^services$/ })).toBeVisible();
-    await expect(configuration).toContainText("S256");
+    // A list value shows as chips.
+    await expect(
+      configuration
+        .getByRole("list", { name: /^code_challenge_methods_supported: / })
+        .getByRole("listitem"),
+    ).toHaveText(["S256"]);
     // SMART App Launch 2.2, "Obtain access token": each member explained, expires_in as a date.
-    const response = panel(app, "Token response");
+    const response = sampleSection(app, "Token response");
     await expect(response).toContainText("the authorization_code grant");
     await expect(response).toContainText(/Expires .* \(in (59 minutes|1 hour)\)/);
     await expect(response).toContainText("Sandbox only");
-    await expect(panel(app, "Access token")).toContainText("RFC 9068 §2.2.3");
-    await expect(panel(app, "ID token")).toContainText("OpenID Connect Core 1.0 §2");
+    await expect(sampleSection(app, "Access token")).toContainText("RFC 9068 §2.2.3");
+    await expect(sampleSection(app, "ID token")).toContainText("OpenID Connect Core 1.0 §2");
     // OpenID Connect Core 1.0 §5.3: the user, whose sub matches the id_token's.
-    const user = panel(app, "User");
+    const user = sampleSection(app, "User");
     await expect(user.getByRole("status")).toHaveText("UserInfo: answered status 200.");
     await expect(user).toContainText("sub equals the id_token's sub");
     await expect(user.getByRole("definition").filter({ hasText: /^Maren Okafor$/ })).toBeVisible();
     // The EHR and its EHR_STATUS, and the episode's folder (SMART on openEHR, Context Selection).
-    const ehr = panel(app, "EHR in context");
+    const ehr = sampleSection(app, "EHR in context");
     await expect(ehr.getByRole("status").filter({ hasText: /^EHR: / })).toHaveText(
       "EHR: answered status 200.",
     );
@@ -277,7 +289,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
       "EHR_STATUS: answered status 200.",
     );
     await expect(ehr.getByRole("term").filter({ hasText: /^is_queryable$/ })).toBeVisible();
-    const episode = panel(app, "Episode in context");
+    const episode = sampleSection(app, "Episode in context");
     await expect(episode).toContainText(`path=${encodeURIComponent(EPISODE_1)}`);
     await expect(episode.getByRole("definition").filter({ hasText: /^episode-1$/ })).toBeVisible();
     // The JSON view of a panel, by keyboard (WCAG 2.2 SC 2.1.1).
@@ -293,13 +305,14 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await expectNoAxeViolations(app);
 
     // SMART App Launch 2.2, "Refresh access token".
-    const refresh = panel(app, "Refresh token");
+    const refresh = sampleSection(app, "Refresh token");
     await expect(refresh).toContainText("Sandbox only");
     const firstToken = await app
       .getByRole("region", { name: "Refresh token (sealed)" })
       .textContent();
-    await refresh.getByRole("button", { name: "Refresh now" }).click();
-    await expect(refresh.getByRole("status")).toContainText(/^Refreshed /);
+    const summary = sampleSection(app, "Launch summary");
+    await summary.getByRole("button", { name: "Refresh now" }).click();
+    await expect(summary.getByRole("status").filter({ hasText: /^Refreshed / })).toBeVisible();
     await expect(response).toContainText("the refresh_token grant");
     await expect(app.getByRole("region", { name: "Refresh token (sealed)" })).not.toHaveText(
       firstToken ?? "",
@@ -322,17 +335,87 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     const app = await opened;
     await expect(app).toHaveURL(/\/sample-app\/?$/);
     await waitForHydration(app);
-    const refresh = panel(app, "Refresh token");
-    await refresh.getByRole("button", { name: "Refresh now" }).click();
-    await expect(refresh.getByRole("status")).toHaveText("The refresh failed.");
-    await expect(refresh.getByRole("alert")).toContainText(
+    const summary = sampleSection(app, "Launch summary");
+    await summary.getByRole("button", { name: "Refresh now" }).click();
+    await expect(summary.getByRole("status").filter({ hasText: "The refresh failed." })).toHaveText(
+      "The refresh failed.",
+    );
+    await expect(summary.getByRole("alert")).toContainText(
       "The token endpoint answered 400 with error invalid_grant",
     );
-    await expect(refresh.getByRole("alert")).toContainText("refresh_token is expired");
-    await expect(panel(app, "Episode in context")).toContainText(
+    await expect(summary.getByRole("alert")).toContainText("refresh_token is expired");
+    await expect(sectionTrigger(app, "Episode in context")).toContainText(
+      "No episodeId in the token response.",
+    );
+    await expect(await openSection(app, "Episode in context")).toContainText(
       "The token response has no episodeId",
     );
     await expectNoAxeViolations(app);
+  });
+
+  test("puts the summary and the proxy calls first and folds the detail sections (#199)", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/?episodeMode=none");
+    const opened = context.waitForEvent("page");
+    await page.getByRole("button", { name: "Launch the sample app" }).click();
+    const app = await opened;
+    await signInAndAllow(app);
+    await expect(app).toHaveURL(/\/sample-app\/?$/);
+    await waitForHydration(app);
+    await app.setViewportSize({ width: 1440, height: 900 });
+
+    // Every detail section starts closed, with its one-line summary in the header.
+    const sections = [
+      "Server",
+      "SMART configuration",
+      "Token response",
+      "Access token",
+      "ID token",
+      "Refresh token",
+      "User",
+      "EHR in context",
+      "Episode in context",
+    ];
+    for (const name of sections) {
+      await expect(sectionTrigger(app, name)).toHaveAttribute("aria-expanded", "false");
+    }
+    await expect(sectionTrigger(app, "User")).toContainText("Maren Okafor (practitioner-01)");
+    // The summary and the proxy calls fit the first screen; the closed page is under two.
+    const calls = await sampleSection(app, "Calls through the proxy").boundingBox();
+    expect((calls?.y ?? Number.POSITIVE_INFINITY) + (calls?.height ?? 0)).toBeLessThanOrEqual(900);
+    expect(await app.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(1800);
+    await expectNoAxeViolations(app);
+
+    // The disclosure pattern by keyboard: Enter opens, Space closes (WCAG 2.2 SC 2.1.1).
+    const server = sectionTrigger(app, "Server");
+    await server.focus();
+    await app.keyboard.press("Enter");
+    await expect(server).toHaveAttribute("aria-expanded", "true");
+    await expect(sampleSection(app, "Server").getByRole("status")).toHaveText(
+      "Server options: answered status 200.",
+    );
+    await app.keyboard.press("Space");
+    await expect(server).toHaveAttribute("aria-expanded", "false");
+    await app.keyboard.press("Enter");
+
+    // A jump link opens the section it names.
+    const jumps = app.getByRole("navigation", { name: "On this page" });
+    await jumps.getByRole("link", { name: "Access token" }).click();
+    await expect(sectionTrigger(app, "Access token")).toHaveAttribute("aria-expanded", "true");
+    await expectNoAxeViolations(app);
+
+    // The open sections survive a reload of the tab.
+    await app.reload();
+    await waitForHydration(app);
+    await expect(sectionTrigger(app, "Server")).toHaveAttribute("aria-expanded", "true");
+    await expect(sectionTrigger(app, "Access token")).toHaveAttribute("aria-expanded", "true");
+    await expect(sectionTrigger(app, "Token response")).toHaveAttribute("aria-expanded", "false");
+    await app.getByRole("button", { name: "Close all sections" }).click();
+    for (const name of sections) {
+      await expect(sectionTrigger(app, name)).toHaveAttribute("aria-expanded", "false");
+    }
   });
 
   test("says when the tab holds no launch, and offers the ways to start one", async ({ page }) => {
