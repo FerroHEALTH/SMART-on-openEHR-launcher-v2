@@ -20,7 +20,10 @@ change. A pull request names its issue with `Closes #<n>`.
 ## Build and test
 
 You need Node.js at the version in `.node-version` and pnpm at the version
-`packageManager` in `package.json` names. Install, then run the gate:
+`packageManager` in `package.json` names. `pnpm install` refuses any other
+Node.js version with `ERR_PNPM_BAD_RUNTIME_VERSION`, so update Node.js when
+`.node-version` changes (a version manager that reads `.node-version`, such
+as fnm or mise, does this for you). Install, then run the gate:
 
 ```
 pnpm install --frozen-lockfile
