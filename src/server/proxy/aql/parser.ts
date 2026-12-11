@@ -2,16 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { err, ok, type Result } from "../../../lib/result";
-import type {
-  AqlParseError,
-  ClassExpression,
-  ClassPredicate,
-  Containment,
-  ParsedAql,
-  PredicateOperand,
-} from "./ast";
-import { Failure, TokenCursor } from "./cursor";
-import { lexAql } from "./lexer";
+import type { AqlParseError, ClassExpression, ClassPredicate, Containment, ParsedAql } from "./ast";
+import { Failure } from "./cursor";
+import { type AqlToken, lexAql } from "./lexer";
+import { PathReader } from "./paths";
 
 export type { AqlParseError, ParsedAql } from "./ast";
 
@@ -25,9 +19,16 @@ const AGGREGATES = new Set(["COUNT", "MIN", "MAX", "SUM", "AVG"]);
 const ORDER_WORDS = new Set(["DESCENDING", "DESC", "ASCENDING", "ASC"]);
 
 /** A recursive descent reader of the vendored `AqlParser.g4`, rule by rule. */
-class Reader extends TokenCursor {
+class Reader extends PathReader {
   private whereNamesEhrId = false;
   private inWhere = false;
+  private comparisonParameters = 0;
+  private readonly parameters: number;
+
+  constructor(tokens: readonly AqlToken[], end: number) {
+    super(tokens, end);
+    this.parameters = tokens.filter((token) => token.kind === "parameter").length;
+  }
 
   selectQuery(): ParsedAql {
     this.keyword("SELECT");
@@ -70,7 +71,12 @@ class Reader extends TokenCursor {
     }
     if (this.isSymbol("--")) this.index += 1;
     if (this.peek() !== undefined) this.fail("the end of the query");
-    return { from, whereNamesEhrId: this.whereNamesEhrId };
+    return {
+      from,
+      whereNamesEhrId: this.whereNamesEhrId,
+      parameters: this.parameters,
+      comparisonParameters: this.comparisonParameters,
+    };
   }
 
   private selectExpr(): void {
@@ -144,36 +150,6 @@ class Reader extends TokenCursor {
     else this.primitive();
   }
 
-  private primitive(): void {
-    const token = this.take();
-    switch (token.kind) {
-      case "string":
-      case "date":
-      case "time":
-      case "datetime":
-      case "integer":
-      case "real":
-        return;
-      case "keyword":
-        if (token.name === "NULL") return;
-        break;
-      case "symbol":
-        if (token.text === "-") {
-          const next = this.take();
-          if (next.kind === "integer" || next.kind === "real") return;
-          if (next.kind === "symbol" && next.text === "-") {
-            this.index -= 1;
-            this.primitive();
-            return;
-          }
-        }
-        break;
-      default:
-        break;
-    }
-    throw new Failure(token.at, "expected a literal value");
-  }
-
   private identifiedPath(): readonly string[] {
     const parts = [this.identifier()];
     if (this.isSymbol("[")) this.pathPredicate();
@@ -183,84 +159,6 @@ class Reader extends TokenCursor {
     }
     if (this.inWhere && parts.slice(-2).join("/") === "ehr_id/value") this.whereNamesEhrId = true;
     return parts;
-  }
-
-  private objectPath(): { parts: string[]; predicated: boolean } {
-    const parts: string[] = [];
-    let predicated = false;
-    do {
-      if (parts.length > 0) this.index += 1;
-      parts.push(this.identifier());
-      if (this.isSymbol("[")) {
-        this.pathPredicate();
-        predicated = true;
-      }
-    } while (this.isSymbol("/"));
-    return { parts, predicated };
-  }
-
-  private pathPredicate(): ClassPredicate {
-    this.symbol("[");
-    const first = this.predicateAtom();
-    let predicate = first;
-    while (this.isKeyword("AND") || this.isKeyword("OR")) {
-      this.index += 1;
-      this.predicateAtom();
-      predicate = { kind: "other" };
-    }
-    this.symbol("]");
-    return predicate;
-  }
-
-  private predicateAtom(): ClassPredicate {
-    const token = this.peek();
-    if (token?.kind === "parameter") {
-      this.index += 1;
-      return { kind: "other" };
-    }
-    if (
-      token?.kind === "id-code" ||
-      token?.kind === "at-code" ||
-      token?.kind === "archetype-hrid"
-    ) {
-      this.index += 1;
-      if (this.isSymbol(",")) {
-        this.index += 1;
-        const value = this.take().kind;
-        const allowed = ["string", "parameter", "at-code", "id-code"];
-        if (!allowed.includes(value)) this.fail("a string, parameter or code after the comma");
-      }
-      return { kind: "other" };
-    }
-    const path = this.objectPath();
-    const operator = this.take();
-    if (operator.kind !== "comparison") return this.fail("a comparison operator");
-    const operand = this.predicateOperand();
-    return path.predicated
-      ? { kind: "other" }
-      : { kind: "comparison", path: path.parts, operator: operator.text, operand };
-  }
-
-  private predicateOperand(): PredicateOperand {
-    const token = this.peek();
-    switch (token?.kind) {
-      case "string":
-        this.index += 1;
-        return { kind: "string", raw: token.raw, escaped: token.escaped };
-      case "parameter":
-        this.index += 1;
-        return { kind: "parameter", name: token.name };
-      case "id-code":
-      case "at-code":
-        this.index += 1;
-        return { kind: "other" };
-      case "identifier":
-        this.objectPath();
-        return { kind: "other" };
-      default:
-        this.primitive();
-        return { kind: "other" };
-    }
   }
 
   private containsOr(): Containment {
@@ -290,11 +188,12 @@ class Reader extends TokenCursor {
     }
     const head = this.classExpression();
     let contains: Containment | undefined;
-    if (this.isKeyword("CONTAINS") || (this.isKeyword("NOT") && this.isKeyword("CONTAINS", 1))) {
-      this.index += this.isKeyword("NOT") ? 2 : 1;
+    const negated = this.isKeyword("NOT") && this.isKeyword("CONTAINS", 1);
+    if (this.isKeyword("CONTAINS") || negated) {
+      this.index += negated ? 2 : 1;
       contains = this.containsPrimary();
     }
-    return { kind: "chain", head, contains };
+    return { kind: "chain", head, contains, negated };
   }
 
   private classExpression(): ClassExpression {
@@ -362,6 +261,7 @@ class Reader extends TokenCursor {
 
   private comparison(): void {
     if (this.take().kind !== "comparison") this.fail("a comparison operator");
+    if (this.peek()?.kind === "parameter") this.comparisonParameters += 1;
     this.terminal();
   }
 

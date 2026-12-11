@@ -34,6 +34,8 @@ export type Containment =
       readonly kind: "chain";
       readonly head: ClassExpression;
       readonly contains: Containment | undefined;
+      /** Whether the operator is `NOT CONTAINS`. */
+      readonly negated: boolean;
     }
   | { readonly kind: "group"; readonly inner: Containment }
   | { readonly kind: "and" | "or"; readonly left: Containment; readonly right: Containment };
@@ -43,6 +45,10 @@ export interface ParsedAql {
   readonly from: Containment;
   /** Whether the `WHERE` clause compares a path ending in `ehr_id/value`. */
   readonly whereNamesEhrId: boolean;
+  /** How many parameters the query names, wherever they sit. */
+  readonly parameters: number;
+  /** How many of them are the whole right-hand terminal of a `WHERE` comparison. */
+  readonly comparisonParameters: number;
 }
 
 /** Why a query does not parse: the offset into the query text and what was expected there. */

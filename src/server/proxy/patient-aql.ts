@@ -50,16 +50,9 @@ interface Pair {
 }
 
 const PARAMETER_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-// NOTE: AQL master03, "Parameters": a CDR substitutes a value as quoted text, so a quote, a
-// reverse solidus or a control character could end the literal; our own design refuses them.
-const QUOTES_AND_SOLIDUS = [0x22, 0x27, 0x5c];
-
-function unsafeValue(value: string): boolean {
-  return [...value].some((char) => {
-    const code = char.codePointAt(0) ?? 0;
-    return code < 0x20 || code === 0x7f || QUOTES_AND_SOLIDUS.includes(code);
-  });
-}
+// NOTE: AQL master03, "Parameters": a CDR may substitute a value as text, so a string value
+// keeps to characters that cannot end a literal or start AQL syntax; our own design.
+const SAFE_VALUE = /^[A-Za-z0-9._:-]+$/;
 const INT32_MAX = 2_147_483_647;
 
 function badRequest(description: string): Result<never, ProxyFailure> {
@@ -111,10 +104,13 @@ function checkNames(names: readonly string[], where: string): Result<void, Proxy
 }
 
 function readCount(name: string, value: unknown): Result<void, ProxyFailure> {
-  const number = typeof value === "string" && /^[0-9]{1,10}$/.test(value) ? Number(value) : value;
+  const number =
+    typeof value === "string" && /^(?:0|[1-9][0-9]{0,9})$/.test(value) ? Number(value) : value;
   if (typeof number !== "number" || !Number.isInteger(number) || number < 0 || number > INT32_MAX) {
     // NOTE: ITS-REST 1.1.0 `schemas/query/Offset.yaml` and `Fetch.yaml`: an int32.
-    return badRequest(`${name} must be a whole number from 0 to ${INT32_MAX}`);
+    return badRequest(
+      `${name} must be a whole number from 0 to ${INT32_MAX}, without leading zeros`,
+    );
   }
   return ok(undefined);
 }
@@ -265,8 +261,8 @@ function parsePost(
  * section 3.10, A1 to A7).
  *
  * A malformed request is 400 `invalid_request`. A request that names another EHR in `ehr_id` or
- * `openehr-ehr-id` (any case), binds a parameter to a value a CDR could read as more than one
- * literal, or runs a query that does not provably read only the EHR in context is 403
+ * `openehr-ehr-id` (any case), binds a parameter to a value outside numbers, booleans and
+ * `[A-Za-z0-9._:-]+`, or runs a query that does not provably read only the EHR in context is 403
  * `insufficient_scope` naming the `user/` scope that would run it. On success the proxy forwards
  * the text it checked: the re-encoded query string with `ehr_id`, the re-serialised JSON body,
  * `openehr-ehr-id`, and a stored query at its exact version.
@@ -301,6 +297,18 @@ export async function holdPatientAql(
     );
   }
   const isPost = call.method === "POST";
+  const declared = Number(call.headers.get("content-length") ?? "0");
+  const hasBody =
+    (call.body !== undefined && call.body.byteLength > 0) ||
+    call.headers.has("transfer-encoding") ||
+    !(declared === 0);
+  if (!isPost && hasBody) {
+    // NOTE: ITS-REST 1.1.0 query.openapi.yaml: a GET query defines no request body, so the
+    // proxy forwards none and refuses one the app sends; our own design.
+    return badRequest(
+      `a ${call.method} AQL call carries no request body; send the query with POST`,
+    );
+  }
   const parsed = isPost ? parsePost(call, pairs.value, target) : parseGet(pairs.value, target);
   if (!parsed.ok) return parsed;
   const { parameters } = parsed.value;
@@ -311,10 +319,10 @@ export async function holdPatientAql(
         `the parameter ${name} names another EHR than the EHR in context ${ehrId}`,
       );
     }
-    if (typeof value === "string" && unsafeValue(value)) {
+    if (typeof value === "string" && !SAFE_VALUE.test(value)) {
       return forbid(
         "A8",
-        `the parameter ${name} holds a quote, a reverse solidus or a control character, which a CDR that substitutes it as text could read as more than one value`,
+        `the parameter ${name} holds a character outside letters, digits and . _ : -, which a CDR that substitutes it as text could read as AQL`,
       );
     }
   }

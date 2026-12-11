@@ -101,4 +101,24 @@ describe("the hold reads the body as UTF-8 only (RFC 8259 section 8.1)", () => {
     );
     expect(result).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
   });
+
+  it.each([
+    ["GET", new Headers(), new Uint8Array([0x7b, 0x7d])],
+    ["HEAD", new Headers({ "transfer-encoding": "chunked" }), undefined],
+  ])(
+    "refuses a %s call with a body with 400, before anything else is read",
+    async (method, headers, body) => {
+      const result = await holdPatientAql(
+        { method, search: "?q=x", headers, body },
+        { kind: "ad-hoc" },
+        {
+          ehrId: "e",
+          scope: "user/aql-*.s",
+          label: "an ad hoc AQL query",
+          readStored: () => Promise.reject(new Error("not called")),
+        },
+      );
+      expect(result).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
+    },
+  );
 });

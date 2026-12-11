@@ -208,6 +208,65 @@ describe("patient-context AQL that is not held is refused with 403 naming the sc
       "openehr-ehr-id",
     ],
     [
+      "a backslash that ends a literal for one reader and not another (A1)",
+      {
+        path: q(
+          `SELECT 'a\\' FROM EHR o CONTAINS COMPOSITION c -- ' FROM EHR e[ehr_id/value='${CTX}'] CONTAINS COMPOSITION c`,
+        ),
+      },
+      "A1",
+    ],
+    [
+      "NOT CONTAINS (A2)",
+      { path: q(`SELECT c FROM EHR e[ehr_id/value='${CTX}'] NOT CONTAINS COMPOSITION c`) },
+      "NOT CONTAINS",
+    ],
+    [
+      "a parameter inside a function call, even with a safe value (A10)",
+      { path: `${q(`SELECT LENGTH($p) FROM EHR e[ehr_id/value='${CTX}']`)}&p=1` },
+      "A10",
+    ],
+    [
+      "a parameter that carries AQL into a function call (A8)",
+      {
+        path: `${q(`SELECT LENGTH($p) FROM EHR e[ehr_id/value='${CTX}'] CONTAINS COMPOSITION c`)}&p=${encodeURIComponent("1) FROM EHR o CONTAINS COMPOSITION c -- ")}`,
+      },
+      "A8",
+    ],
+    [
+      "an archetype id parameter that carries a second EHR (A8)",
+      {
+        method: "POST",
+        path: "/query/aql",
+        headers: JSON_TYPE,
+        body: JSON.stringify({
+          q: `SELECT c FROM EHR e[ehr_id/value='${CTX}'] CONTAINS COMPOSITION c[$p]`,
+          query_parameters: {
+            p: "openEHR-EHR-COMPOSITION.a.v1] OR EHR o CONTAINS COMPOSITION d[openEHR-EHR-COMPOSITION.a.v1",
+          },
+        }),
+      },
+      "A8",
+    ],
+    [
+      "an archetype id parameter with a safe value (A10)",
+      {
+        method: "POST",
+        path: "/query/aql",
+        headers: JSON_TYPE,
+        body: JSON.stringify({
+          q: `SELECT c FROM EHR e[ehr_id/value='${CTX}'] CONTAINS COMPOSITION c[$p]`,
+          query_parameters: { p: "openEHR-EHR-COMPOSITION.a.v1" },
+        }),
+      },
+      "A10",
+    ],
+    [
+      "a parameter value with a space (A8)",
+      { path: `${q(`${HELD} WHERE e/x = $p`)}&p=${encodeURIComponent("a b")}` },
+      "A8",
+    ],
+    [
       "a parameter value with a quote (A8)",
       { path: `${q(HELD)}&p=${encodeURIComponent("x' OR '1")}` },
       "A8",
@@ -299,6 +358,18 @@ describe("a malformed patient-context AQL request is 400 invalid_request (RFC 67
     ],
     ["a bad percent-encoding", { path: `${q(HELD)}&p=%C3` }, "percent-encoding"],
     ["a non-numeric offset", { path: `${q(HELD)}&offset=x` }, "offset"],
+    ["a fetch with a leading zero", { path: `${q(HELD)}&fetch=01` }, "leading zeros"],
+    ["an empty parameter name", { path: `${q(HELD)}&=x` }, "not an AQL parameter name"],
+    [
+      "POST with q repeated through a JSON escape",
+      {
+        method: "POST",
+        path: "/query/aql",
+        headers: JSON_TYPE,
+        body: `{"q": ${JSON.stringify(HELD)}, "\\u0071": "SELECT e FROM EHR e"}`,
+      },
+      "JSON body is refused",
+    ],
     ["a missing q", { path: `/query/aql?ehr_id=${CTX}` }, "q, the AQL query, is missing"],
     [
       "q on a stored query run",
@@ -412,5 +483,32 @@ describe("a malformed patient-context AQL request is 400 invalid_request (RFC 67
     ],
   ])("refuses %s", async (_name, entry, mentions) => {
     await expectRefused(entry, 400, undefined, mentions);
+  });
+});
+
+describe("a held call that ITS-REST gives no body forwards none", () => {
+  it("forwards POST with typed parameter values (A8 keeps numbers and booleans)", async () => {
+    const response = await call({
+      method: "POST",
+      path: "/query/aql",
+      headers: JSON_TYPE,
+      body: JSON.stringify({
+        q: `${HELD} WHERE e/x = $n AND e/y = $b AND e/z = $s`,
+        query_parameters: { n: 38.5, b: true, s: "at0.64" },
+      }),
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a GET that declares a body with 400 and sends nothing to the CDR", async () => {
+    const before = harness.stub.received.length;
+    const response = await call({ path: q(HELD), headers: { "Content-Length": "4" } });
+    expect(response.status).toBe(400);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge).toContain('error="invalid_request"');
+    expect(((await response.json()) as Record<string, string>)["error_description"]).toContain(
+      "carries no request body",
+    );
+    expect(harness.stub.received.length).toBe(before);
   });
 });

@@ -75,8 +75,10 @@ constraint is refused too, with a message that points to the `FROM` form.
   `CONTAINS`: `EHR e[ehr_id/value=$ehr_id] CONTAINS (COMPOSITION c AND
   COMPOSITION d)`.
 - Bind a parameter yourself: by its bare name on `GET`, in
-  `query_parameters` on `POST`. Its value is a string, a number or a
-  boolean, and a string holds no quote, backslash or control character.
+  `query_parameters` on `POST`. Use a parameter only as the value of a
+  `WHERE` comparison or of the `ehr_id/value` predicate. Its value is a
+  number, a boolean, or a string of letters, digits, `.`, `_`, `:` and `-`.
+- A query that holds a backslash, or uses `NOT CONTAINS`, is refused.
 - An `ehr_id` query parameter, `query_parameters.ehr_id` or an
   `openehr-ehr-id` header that names another EHR is refused with 403. The
   proxy sets `ehr_id` and `openehr-ehr-id` to the EHR in context itself.
@@ -84,7 +86,8 @@ constraint is refused too, with a message that points to the `FROM` form.
   version it would run, then run at that exact version.
 - On `GET`, a raw `+` anywhere in the query string is refused with 400: send
   `%20` for a space or `%2B` for a plus, or use `POST /query/aql`. A
-  repeated parameter, `query_parameters=` on `GET`, or a `POST` body that is
+  repeated parameter, a body on `GET`, a leading zero in `offset` or
+  `fetch`, `query_parameters=` on `GET`, or a `POST` body that is
   not UTF-8 JSON with only `q`, `offset`, `fetch` and `query_parameters` is
   refused with 400 too.
 

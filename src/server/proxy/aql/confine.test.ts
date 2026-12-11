@@ -28,27 +28,27 @@ describe("queries held to the EHR in context", () => {
     `SELECT c FROM EHR e [ehr_id/value="${CTX}"] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]`,
     `SELECT o FROM ${HELD} CONTAINS COMPOSITION c CONTAINS (OBSERVATION o[openEHR-EHR-OBSERVATION.a.v1] OR OBSERVATION p[openEHR-EHR-OBSERVATION.b.v1.0.2-rc.1])`,
     `SELECT c, d FROM ${HELD} CONTAINS (COMPOSITION c AND COMPOSITION d)`,
-    `SELECT c FROM ${HELD} CONTAINS COMPOSITION c NOT CONTAINS OBSERVATION o`,
     `SELECT c FROM ${HELD} CONTAINS VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c`,
     `SELECT c FROM ${HELD} CONTAINS VERSION v[commit_audit/time_committed/value > '2026-01-01'] CONTAINS COMPOSITION c`,
     `SELECT c FROM ${HELD} CONTAINS VERSION[ALL_VERSIONS] CONTAINS COMPOSITION c`,
     `SELECT DISTINCT TOP 5 FORWARD c/name/value AS name FROM ${HELD} CONTAINS COMPOSITION c`,
     `SELECT COUNT(*), COUNT(DISTINCT c/uid/value), MAX(o/data[at0001]/events[at0006]/time/value) FROM ${HELD} CONTAINS COMPOSITION c CONTAINS OBSERVATION o`,
-    `SELECT LENGTH(c/name/value), CONCAT_WS('-', c/name/value, $suffix), NOW(), myfn() FROM ${HELD} CONTAINS COMPOSITION c`,
+    `SELECT LENGTH(c/name/value), CONCAT_WS('-', c/name/value, 'x'), NOW(), myfn() FROM ${HELD} CONTAINS COMPOSITION c`,
     `SELECT 'a FROM EHR e', 1, -2.5, 3e5, -.5E-2, NULL, '2026-12-11', '10:00:00', '2026-12-11T10:00:00Z' FROM ${HELD}`,
     `SELECT TERMINOLOGY('expand', 'hl7.org/fhir/R4', 'url=x') FROM ${HELD}`,
     `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/name/value = 'Vitals' AND NOT (c/uid/value != $uid OR EXISTS c/context) ORDER BY c/name/value DESC, c/uid/value LIMIT 10 OFFSET 5`,
-    `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/name/value LIKE 'Vit%' AND c/name/value LIKE $p AND LENGTH(c/name/value) > 3`,
-    `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/category/defining_code/code_string MATCHES {'433', 1, $code, TERMINOLOGY('a', 'b', 'c')} OR c/x MATCHES TERMINOLOGY('a', 'b', 'c')`,
-    `SELECT o FROM ${HELD} CONTAINS OBSERVATION o[at0001, 'name'] CONTAINS CLUSTER x[id1.2, $p] CONTAINS ELEMENT y[$arch] CONTAINS ELEMENT z[name/value = 'x' and archetype_node_id = at0002]`,
+    `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/name/value LIKE 'Vit%' AND c/name/value LIKE 'p' AND LENGTH(c/name/value) > $n AND c/uid/value = $uid`,
+    `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/category/defining_code/code_string MATCHES {'433', 1, TERMINOLOGY('a', 'b', 'c')} OR c/x MATCHES TERMINOLOGY('a', 'b', 'c')`,
+    `SELECT o FROM ${HELD} CONTAINS OBSERVATION o[at0001, 'name'] CONTAINS CLUSTER x[id1.2, 'q'] CONTAINS ELEMENT y[at0003] CONTAINS ELEMENT z[name/value = 'x' and archetype_node_id = at0002]`,
     `SELECT o FROM ${HELD} CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.a.v1, at0004] CONTAINS ELEMENT y[at0001, id2] WHERE o/data[at0001 and name/value='x']/value > - 1`,
     `-- a comment\nSELECT e/ehr_id/value -- another\r\nFROM ${HELD} --\n`,
     `﻿SELECT e/ehr_id/value FROM ${HELD} --`,
     `SELECT e/ehr_id/value FROM ${HELD} WHERE e/ehr_id/value = true`,
   ])("accepts %s", (query) => {
-    expect(checkConfinement(query, CTX, bound({ suffix: "x", uid: "u", p: "v", code: 1 }))).toEqual(
-      { ok: true, value: undefined },
-    );
+    expect(checkConfinement(query, CTX, bound({ uid: "u", n: 3 }))).toEqual({
+      ok: true,
+      value: undefined,
+    });
   });
 
   it("accepts a parameter the request binds to the EHR in context", () => {
@@ -167,11 +167,6 @@ describe("A4: X is the EHR in context", () => {
   it.each([
     ["another EHR literal", `SELECT e FROM EHR e[ehr_id/value='${OTHER}']`, none],
     ["the EHR with a trailing space", `SELECT e FROM EHR e[ehr_id/value='${CTX} ']`, none],
-    [
-      "an escape in the literal",
-      `SELECT e FROM EHR e[ehr_id/value='\\u0063${CTX.slice(1)}']`,
-      none,
-    ],
     ["an unbound parameter", "SELECT e FROM EHR e[ehr_id/value=$ehrUid]", none],
     [
       "a parameter bound to another EHR",
@@ -188,5 +183,70 @@ describe("A4: X is the EHR in context", () => {
     ["a code operand", "SELECT e FROM EHR e[ehr_id/value=at0001]", none],
   ])("refuses %s", (_name, query, binding) => {
     expect(rule(query, binding)).toBe("A4");
+  });
+});
+
+describe("A1: a reverse solidus anywhere is refused, so no escape rule decides confinement", () => {
+  it.each([
+    [
+      "an escape in the ehr_id/value literal",
+      `SELECT e FROM EHR e[ehr_id/value='\\u0063${CTX.slice(1)}']`,
+    ],
+    [
+      "a literal ending in a backslash that hides a FROM",
+      `SELECT 'a\\' FROM EHR o CONTAINS COMPOSITION c -- ' FROM ${HELD} CONTAINS COMPOSITION c`,
+    ],
+    [
+      "a backslash in a function argument",
+      `SELECT LENGTH('\\') FROM EHR o CONTAINS COMPOSITION c -- ') FROM ${HELD}`,
+    ],
+    ["an octal escape", `SELECT '\\0' FROM ${HELD}`],
+  ])("refuses %s", (_name, query) => {
+    expect(rule(query)).toBe("A1");
+  });
+});
+
+describe("A2: NOT CONTAINS is refused under a patient/ scope", () => {
+  it.each([
+    `SELECT c FROM ${HELD} NOT CONTAINS COMPOSITION c`,
+    `SELECT c FROM ${HELD} CONTAINS COMPOSITION c NOT CONTAINS OBSERVATION o`,
+    `SELECT c FROM ${HELD} CONTAINS (COMPOSITION c AND COMPOSITION d NOT CONTAINS OBSERVATION o)`,
+  ])("refuses %s", (query) => {
+    expect(rule(query)).toBe("A2");
+  });
+});
+
+describe("A10: a parameter only as a WHERE comparison value or the ehr_id/value predicate", () => {
+  const ALL = bound({ p: "x", ehr_id: CTX });
+  it.each([
+    ["a function argument in SELECT", `SELECT LENGTH($p) FROM ${HELD}`],
+    [
+      "a function argument in WHERE",
+      `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE LENGTH($p) > 1`,
+    ],
+    ["an archetype predicate", `SELECT c FROM ${HELD} CONTAINS COMPOSITION c[$p]`],
+    ["a node predicate value", `SELECT o FROM ${HELD} CONTAINS ELEMENT o[at0001, $p]`],
+    ["a predicate inside a path", `SELECT c FROM ${HELD} CONTAINS COMPOSITION c[name/value=$p]`],
+    [
+      "a WHERE path predicate",
+      `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/x[name/value=$p]/y = 1`,
+    ],
+    ["a LIKE operand", `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/x LIKE $p`],
+    ["a MATCHES list", `SELECT c FROM ${HELD} CONTAINS COMPOSITION c WHERE c/x MATCHES {$p}`],
+    [
+      "a second use beside the root",
+      "SELECT c FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c[$p]",
+    ],
+  ])("refuses %s", (_name, query) => {
+    expect(rule(query, ALL)).toBe("A10");
+  });
+
+  it("accepts a parameter as a WHERE comparison value and as the root predicate value", () => {
+    expect(
+      rule(
+        "SELECT c FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c WHERE c/x = $p AND LENGTH(c/y) > $p",
+        ALL,
+      ),
+    ).toBe(undefined);
   });
 });

@@ -212,7 +212,7 @@ async function handle(
       segments: held?.segments ?? segments,
       search: held?.search ?? url.search,
       headers,
-      body: held?.body ?? body.value,
+      body: held === undefined ? body.value : held.body,
     },
     plan.value,
     {
