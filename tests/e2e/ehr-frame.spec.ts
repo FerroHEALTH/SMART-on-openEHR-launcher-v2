@@ -103,6 +103,23 @@ test.describe("the simulated EHR frame (SMART App Launch 2.2, EHR launch)", () =
     await expectNoAxeViolations(frame);
   });
 
+  test("says in plain words when the EHR has no demo display data and no practitioner is set (#195)", async ({
+    page,
+  }) => {
+    const frame = await launchIntoFrame(
+      page,
+      `?simulateEhrFrame=true&ehrIds=${STUB_EHR.discovered}`,
+    );
+    await expect(frame.getByRole("region", { name: "Patient", exact: true })).toContainText(
+      "No demo display data for this EHR, so the banner shows its ehr_id only.",
+    );
+    await expect(frame.getByRole("region", { name: "Launch context" })).toContainText(
+      "Any practitioner, chosen at sign-in",
+    );
+    await expect(frame.getByText(/fixture/i)).toHaveCount(0);
+    await expectNoAxeViolations(frame);
+  });
+
   test("marks a deceased patient with text and an icon, and reflows a long name at 320 px", async ({
     page,
   }) => {

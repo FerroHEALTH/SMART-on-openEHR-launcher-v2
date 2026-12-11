@@ -72,7 +72,7 @@
       "sex": "male",
       "language": "pl",
       "tags": ["deceased", "diacritics", "long-name"],
-      "note": "Died long ago: the CDR refuses writes to the EHR"
+      "note": "Deceased: the CDR refuses writes to this EHR"
     }
   ],
   "practitioners": [

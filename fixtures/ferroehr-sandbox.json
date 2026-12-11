@@ -195,7 +195,7 @@
       "deceasedDate": "2009-03-15",
       "sex": "female",
       "tags": ["deceased"],
-      "note": "Died long ago: the CDR refuses writes to the EHR"
+      "note": "Deceased: the CDR refuses writes to this EHR"
     },
     {
       "ehrId": "abf59e1d-1a7c-4f8b-baaf-9e578dac6777",

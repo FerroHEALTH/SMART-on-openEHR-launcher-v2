@@ -83,6 +83,12 @@ describe("the bundled fixture", () => {
     expect(fixture.patients[7]?.note).toContain("The CDR refuses writes");
   });
 
+  it("notes that the CDR refuses writes to the deceased patient-22", () => {
+    const fixture = launchFixtureSchema.parse(bundled);
+    const patient = fixture.patients.find((entry) => entry.id === "patient-22");
+    expect(patient?.note).toBe("Deceased: the CDR refuses writes to this EHR");
+  });
+
   it("gives the three deceased patients their death dates (FerroHEALTH/FerroEHR#7502)", () => {
     const fixture = launchFixtureSchema.parse(bundled);
     const deaths = fixture.patients
