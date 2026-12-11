@@ -236,19 +236,17 @@ describe("the token request itself (RFC 6749 §3.2, §5.2)", () => {
     await expectError(await h.postToken(sim(), {}), 400, "invalid_request", "grant_type");
   });
 
-  it.each([
-    ["password"],
-    ["implicit"],
-    ["client_credentials"],
-    ["urn:ietf:params:oauth:grant-type:jwt-bearer"],
-  ])("refuses grant_type %s with unsupported_grant_type", async (grantType) => {
-    await expectError(
-      await h.postToken(sim(), { grant_type: grantType }),
-      400,
-      "unsupported_grant_type",
-      grantType,
-    );
-  });
+  it.each([["password"], ["implicit"], ["urn:ietf:params:oauth:grant-type:jwt-bearer"]])(
+    "refuses grant_type %s with unsupported_grant_type",
+    async (grantType) => {
+      await expectError(
+        await h.postToken(sim(), { grant_type: grantType }),
+        400,
+        "unsupported_grant_type",
+        grantType,
+      );
+    },
+  );
 
   it("refuses a repeated parameter with invalid_request", async () => {
     const request = new Request(`${issuer}/auth/token`, {

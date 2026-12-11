@@ -61,7 +61,8 @@ export interface TokenResponseBody {
   readonly ehrId?: EhrId;
   readonly episodeId?: EpisodeId;
   readonly need_patient_banner?: boolean;
-  readonly smart_style_url: string;
+  /** Present in an interactive launch; a backend service has no user interface to style. */
+  readonly smart_style_url?: string;
 }
 
 function has(set: ScopeSet, scope: string): boolean {
