@@ -17,7 +17,7 @@ export function SampleAppPage({
   children,
 }: Readonly<{ title: string; children: ReactNode }>) {
   return (
-    <div className={cn(PAGE_WIDTH, "flex flex-col gap-6 py-8")}>
+    <div className={cn(PAGE_WIDTH, "flex flex-col gap-6 py-6")}>
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex flex-wrap items-center gap-3">

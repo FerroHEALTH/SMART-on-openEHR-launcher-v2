@@ -9,7 +9,7 @@ import { formatDate, relativeTime } from "@/lib/sample-app/explain";
 import { refreshMutationOptions } from "@/lib/sample-app/queries";
 import type { SampleSession } from "@/lib/sample-app/storage";
 import { browserEnvironment } from "./browser";
-import { DataPanel, ReadableOrJson, SandboxSecretNote } from "./data-panel";
+import { DetailPage, type PageSummary, ReadableOrJson, SandboxSecretNote } from "./detail-page";
 import { ExplainedFields, useNow } from "./explained-fields";
 import { TOKEN_RESPONSE_FIELDS } from "./field-meanings";
 import { JsonBlock } from "./json-block";
@@ -20,25 +20,43 @@ const GRANT_NAMES: Readonly<Record<SampleSession["grant"], string>> = {
   refresh_token: "the refresh_token grant",
 };
 
+/** Sums up the last token response in one line: the grant, its size and when it came. */
+export function tokenResponseSummary(session: SampleSession, now: number): PageSummary {
+  return {
+    tone: "plain",
+    text: `From ${GRANT_NAMES[session.grant]}, ${Object.keys(session.tokenResponse).length} members, received ${relativeTime(session.receivedAt, now)}.`,
+  };
+}
+
+/** Sums up the refresh token in one line. */
+export function refreshTokenSummary(session: SampleSession): PageSummary {
+  const token = session.refreshToken;
+  return token === undefined
+    ? { tone: "plain", text: "None: the token response carries no refresh_token." }
+    : {
+        tone: "plain",
+        text: `Sealed by the launcher, ${token.length} characters, opaque to the app.`,
+      };
+}
+
 /** The last token response the app received, each member explained (SMART App Launch 2.2). */
-export function TokenResponsePanel({ session }: Readonly<{ session: SampleSession }>) {
+export function TokenResponsePage({ session }: Readonly<{ session: SampleSession }>) {
   const now = useNow();
   const expiresIn = session.tokenResponse["expires_in"];
   const dates =
     typeof expiresIn === "number" ? { expires_in: session.receivedAt + expiresIn } : undefined;
   return (
-    <DataPanel
-      id="token-response"
+    <DetailPage
       title="Token response"
-      summary={{
-        tone: "plain",
-        text: `From ${GRANT_NAMES[session.grant]}, ${Object.keys(session.tokenResponse).length} members, received ${relativeTime(session.receivedAt, now)}.`,
-      }}
+      summary={tokenResponseSummary(session, now)}
       source={
         <>
-          The answer of <code className="break-all">POST {session.tokenEndpoint}</code> to{" "}
-          {GRANT_NAMES[session.grant]}, received {formatDate(session.receivedAt)} (SMART App Launch
-          2.2, "Obtain access token" and "Refresh access token").
+          The answer of{" "}
+          <code className="rounded-sm bg-muted px-1 py-0.5 break-all">
+            POST {session.tokenEndpoint}
+          </code>{" "}
+          to {GRANT_NAMES[session.grant]}, received {formatDate(session.receivedAt)} (SMART App
+          Launch 2.2, "Obtain access token" and "Refresh access token").
         </>
       }
     >
@@ -55,28 +73,20 @@ export function TokenResponsePanel({ session }: Readonly<{ session: SampleSessio
           expiry="expires_in"
         />
       </ReadableOrJson>
-    </DataPanel>
+    </DetailPage>
   );
 }
 
 /**
  * The refresh token: opaque to the app, kept and sent back to the token endpoint by "Refresh now"
- * in the launch summary (SMART App Launch 2.2, "Refresh access token").
+ * at the top of the app (SMART App Launch 2.2, "Refresh access token").
  */
-export function RefreshTokenPanel({ session }: Readonly<{ session: SampleSession }>) {
+export function RefreshTokenPage({ session }: Readonly<{ session: SampleSession }>) {
   const token = session.refreshToken;
   return (
-    <DataPanel
-      id="refresh-token"
+    <DetailPage
       title="Refresh token"
-      summary={
-        token === undefined
-          ? { tone: "plain", text: "None: the token response carries no refresh_token." }
-          : {
-              tone: "plain",
-              text: `Sealed by the launcher, ${token.length} characters, opaque to the app.`,
-            }
-      }
+      summary={refreshTokenSummary(session)}
       source={
         <>
           The refresh_token of the token response, granted for offline_access (SMART App Launch 2.2,
@@ -88,21 +98,21 @@ export function RefreshTokenPanel({ session }: Readonly<{ session: SampleSession
       {token === undefined ? (
         <p className="text-sm">
           The token response carries no refresh_token, so the app cannot refresh. The sample app
-          asks for offline_access; the granted scopes in the launch summary say what was granted.
+          asks for offline_access; the overview lists the scopes that were granted.
         </p>
       ) : (
         <>
           <SandboxSecretNote what="the refresh token" />
           <JsonBlock label="Refresh token (sealed)" value={token} />
           <p className="text-sm">
-            Refresh now, in the launch summary, runs the refresh grant:{" "}
-            <code>grant_type=refresh_token</code> with the refresh token and the client_id, and no
-            credential, because the sample app is a public client (RFC 6749 §6). Each answer brings
-            a new refresh token and spends this one.
+            Refresh now, at the top of the app, runs the refresh grant:{" "}
+            <code className="rounded-sm bg-muted px-1 py-0.5">grant_type=refresh_token</code> with
+            the refresh token and the client_id, and no credential, because the sample app is a
+            public client (RFC 6749 §6). Each answer brings a new refresh token and spends this one.
           </p>
         </>
       )}
-    </DataPanel>
+    </DetailPage>
   );
 }
 
@@ -135,7 +145,7 @@ export function RefreshButton({
     <Button
       type="button"
       variant="outline"
-      className="h-9"
+      className="h-8"
       disabled={refresh.isPending}
       onClick={() => refresh.mutate(session)}
     >

@@ -89,7 +89,7 @@ function ValueText({ text }: Readonly<{ text: string }>) {
   if (text.length <= LONG_VALUE) return <span className="min-w-0 break-all">{text}</span>;
   return (
     <span className="min-w-0 break-all">
-      {text.slice(0, 48)}…{" "}
+      {text.slice(0, 40)}…{" "}
       <span className="font-sans text-muted-foreground">
         ({text.length} characters; the JSON view shows it whole)
       </span>
@@ -122,37 +122,47 @@ export function ExplainedFields({
   const entries = Object.entries(values);
   if (entries.length === 0) return <p className="text-sm">The {label} has no members.</p>;
   return (
-    <dl aria-label={label} className="@container flex min-w-0 flex-col text-sm">
-      {entries.map(([name, value]) => {
-        const meaning = meaningOf(table, name);
-        const items = listItems(name, value);
-        const date =
-          dates[name] ?? (TIME_CLAIMS.has(name) && typeof value === "number" ? value : undefined);
-        return (
-          <div
-            key={name}
-            className="grid min-w-0 gap-x-6 gap-y-1 border-b py-2.5 last:border-b-0 @lg:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]"
-          >
-            <dt className="font-mono font-medium break-all @lg:row-span-2">{name}</dt>
-            <dd className="flex min-w-0 flex-col gap-1 font-mono @lg:col-start-2">
-              {items === undefined ? (
-                <ValueText text={displayValue(value)} />
-              ) : (
-                <Chips label={`${name}: ${items.length} values`} items={items} />
-              )}
-              {date === undefined ? null : (
-                <TimeNote seconds={date} now={now} expiry={name === expiry} />
-              )}
-            </dd>
-            <dd className="min-w-0 break-words text-muted-foreground @lg:col-start-2">
-              {meaning.meaning}
-              {meaning.source === "" ? null : (
-                <cite className="not-italic"> ({meaning.source})</cite>
-              )}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <div className="@container min-w-0">
+      <div
+        aria-hidden="true"
+        className="hidden border-b pb-2 text-xs font-medium text-muted-foreground @2xl:grid @2xl:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,1fr)] @2xl:gap-x-6"
+      >
+        <span>Field</span>
+        <span>Value</span>
+        <span>What it means</span>
+      </div>
+      <dl aria-label={label} className="flex min-w-0 flex-col text-sm">
+        {entries.map(([name, value]) => {
+          const meaning = meaningOf(table, name);
+          const items = listItems(name, value);
+          const date =
+            dates[name] ?? (TIME_CLAIMS.has(name) && typeof value === "number" ? value : undefined);
+          return (
+            <div
+              key={name}
+              className="grid min-w-0 gap-x-6 gap-y-1 border-b py-2.5 last:border-b-0 @2xl:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,1fr)]"
+            >
+              <dt className="font-mono font-medium break-all">{name}</dt>
+              <dd className="flex min-w-0 flex-col gap-1 font-mono">
+                {items === undefined ? (
+                  <ValueText text={displayValue(value)} />
+                ) : (
+                  <Chips label={`${name}: ${items.length} values`} items={items} />
+                )}
+                {date === undefined ? null : (
+                  <TimeNote seconds={date} now={now} expiry={name === expiry} />
+                )}
+              </dd>
+              <dd className="min-w-0 break-words text-muted-foreground">
+                {meaning.meaning}
+                {meaning.source === "" ? null : (
+                  <cite className="not-italic"> ({meaning.source})</cite>
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </div>
   );
 }

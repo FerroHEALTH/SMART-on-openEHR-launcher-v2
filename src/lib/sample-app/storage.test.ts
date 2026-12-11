@@ -6,10 +6,8 @@ import { BASE, memoryStore, ORIGIN } from "../../../tests/fixtures/sample-app";
 import {
   clearSession,
   type PendingLaunch,
-  readOpenSections,
   readSession,
   type SampleSession,
-  saveOpenSections,
   savePending,
   saveSession,
   takePending,
@@ -78,22 +76,5 @@ describe("the session", () => {
     const store = memoryStore();
     store.setItem("smart-on-openehr-sample-app:session", '{"iss":1}');
     expect(readSession(store)).toBeUndefined();
-  });
-});
-
-describe("the open detail sections", () => {
-  it("round-trip, so a reload opens the same sections", () => {
-    const store = memoryStore();
-    expect(readOpenSections(store)).toEqual([]);
-    saveOpenSections(store, ["access-token", "server"]);
-    expect(readOpenSections(store)).toEqual(["access-token", "server"]);
-  });
-
-  it("are all closed when the kept value is not a list of section ids", () => {
-    const store = memoryStore();
-    store.setItem("smart-on-openehr-sample-app:open-sections", '["<script>"]');
-    expect(readOpenSections(store)).toEqual([]);
-    store.setItem("smart-on-openehr-sample-app:open-sections", "{");
-    expect(readOpenSections(store)).toEqual([]);
   });
 });

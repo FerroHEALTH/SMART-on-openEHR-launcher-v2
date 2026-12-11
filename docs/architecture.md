@@ -2024,6 +2024,12 @@ that serves it: an `iss` or a discovered endpoint on another origin is
 refused, so a link cannot send a browser to another authorization server.
 No specification governs that rule: our own design.
 
+The index is laid out as a developer tool (#204): a strip with the launch
+status and the token actions, a side menu of links (a select below `lg`),
+and one page at a time, named by the `page` search param, so back, forward
+and a reload keep the page. No specification governs the layout: our own
+design, with Postman and Swagger UI as prior art for behaviour only.
+
 ## 4. The configuration model
 
 The server reads its configuration from the environment at start and

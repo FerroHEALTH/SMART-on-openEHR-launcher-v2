@@ -11,8 +11,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { parseStrictJson } from "@/lib/json/strict-parse";
 import { type HttpAnswer, resultSetOf } from "@/lib/sample-app/proxy-call";
-import { asJsonText, JsonBlock } from "./json-block";
+import { AqlBlock, asJsonText, JsonBlock } from "./json-block";
 
 /** Returns the one-line summary a live region announces for an answer. */
 export function answerSummary(what: string, answer: HttpAnswer): string {
@@ -92,24 +93,42 @@ function ResultTable({ answer, label }: Readonly<{ answer: HttpAnswer; label: st
   );
 }
 
-/** Shows what the proxy answered one call: the status with an icon, the challenge, the rows, the body. */
+/** Returns the AQL text a request sent as `q`, or `undefined` (ITS-REST 1.1.0, Query API). */
+function sentQuery(answer: HttpAnswer): string | undefined {
+  const body = answer.request.body;
+  if (body === undefined) return undefined;
+  const parsed = parseStrictJson(body);
+  if (!parsed.ok || typeof parsed.value !== "object" || parsed.value === null) return undefined;
+  if (!("q" in parsed.value)) return undefined;
+  return typeof parsed.value.q === "string" ? parsed.value.q : undefined;
+}
+
+/**
+ * Shows what the proxy answered one call: the status with an icon, the request, the AQL it
+ * sent, the challenge, the rows and the body.
+ */
 export function HttpAnswerView({ what, answer }: Readonly<{ what: string; answer: HttpAnswer }>) {
   const success = answer.status >= 200 && answer.status < 300;
+  const query = sentQuery(answer);
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-lg border p-3">
-      <p className="flex items-start gap-2 text-sm font-medium">
+    <div className="flex min-w-0 flex-col gap-4">
+      <p className="flex items-start gap-2 text-sm">
         {success ? (
-          <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0" />
+          <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
         ) : (
-          <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />
+          <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
         )}
         <span className="min-w-0 break-words">
-          {success ? "Answered" : "Refused"} with status {answer.status}:{" "}
-          <code className="break-all">
+          <span className="font-medium">
+            {success ? "Answered" : "Refused"} with status {answer.status}
+          </span>
+          :{" "}
+          <code className="rounded-sm bg-muted px-1 py-0.5 break-all">
             {answer.request.method} {answer.request.url}
           </code>
         </span>
       </p>
+      {query === undefined ? null : <AqlBlock label={`${what}: AQL sent`} query={query} />}
       <Challenge answer={answer} />
       <ResultTable answer={answer} label={what} />
       <JsonBlock

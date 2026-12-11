@@ -23,6 +23,13 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-syntax-key: var(--syntax-key);
+  --color-syntax-string: var(--syntax-string);
+  --color-syntax-number: var(--syntax-number);
+  --color-syntax-keyword: var(--syntax-keyword);
+  --color-syntax-comment: var(--syntax-comment);
+  --color-syntax-path: var(--syntax-path);
+  --color-syntax-parameter: var(--syntax-parameter);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -107,6 +114,15 @@
   --sidebar-accent-foreground: #0f172a;
   --sidebar-border: #e2e8f0;
   --sidebar-ring: #3f6070;
+  /* The syntax colours of the sample app's JSON, AQL and JWT views, copied by value from
+     FerroUI 0.6.11, crates/ferrohealth-ui/css/ferrohealth-ui.css (--syntax-*). */
+  --syntax-key: #1d4ed8;
+  --syntax-string: #065f46;
+  --syntax-number: #9a3412;
+  --syntax-keyword: #6d28d9;
+  --syntax-comment: #475569;
+  --syntax-path: #155e75;
+  --syntax-parameter: #a21caf;
 }
 
 /* FerroUI's dark block, applied when the system asks for dark. */
@@ -153,6 +169,13 @@
     --sidebar-accent-foreground: #f1f5f9;
     --sidebar-border: #1e293b;
     --sidebar-ring: #93b4c4;
+    --syntax-key: #93c5fd;
+    --syntax-string: #6ee7b7;
+    --syntax-number: #fdba74;
+    --syntax-keyword: #c4b5fd;
+    --syntax-comment: #94a3b8;
+    --syntax-path: #67e8f9;
+    --syntax-parameter: #f0abfc;
   }
 }
 
