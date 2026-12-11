@@ -16,6 +16,7 @@ import type { ResolvedIssuer } from "../discovery/handler";
 import type { Issuer } from "../discovery/issuer";
 import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
 import { signJwt } from "../jose/jwt";
+import { simulates } from "../launch/simulated";
 import { sealedScope } from "./authorization-code";
 import {
   type AuthenticatedClient,
@@ -23,7 +24,7 @@ import {
   authenticateClient,
   type PresentedClient,
 } from "./client-auth";
-import { basicClientError, oauthError, type TokenFailure } from "./errors";
+import { basicClientError, oauthError, simulatedInvalidClient, type TokenFailure } from "./errors";
 import { accessTokenAudience, type TokenResponseBody } from "./issue";
 import type { TokenParameters } from "./request";
 import type { TokenContext } from "./token";
@@ -58,7 +59,10 @@ export async function clientCredentials(
   }
   const client = await authenticateBackendClient(presented, options.client, assertionContext);
   if (!client.ok) return client;
-  // TODO(#20): simulate token-invalid-client here.
+  // NOTE: RFC 6749 §5.2, invalid_client; simulated once the real assertion has verified.
+  if (simulates(options, "token-invalid-client")) {
+    return err(simulatedInvalidClient(presented.method === "client_secret_basic"));
+  }
   const scope = grantBackendScope(parameters.scope, options.client);
   if (!scope.ok) return scope;
   const expiresIn = options.accessTokenLifetime ?? BACKEND_ACCESS_TOKEN_LIFETIME_SECONDS;

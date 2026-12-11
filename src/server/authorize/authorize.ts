@@ -22,6 +22,7 @@ import { ArtefactError } from "../jose/artefact-error";
 import { verifyJwt } from "../jose/jwt";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
 import { decodeOptionsCode } from "../launch/codec";
+import { simulatedDescription, simulates } from "../launch/simulated";
 import {
   checkAudience,
   checkNonce,
@@ -171,7 +172,6 @@ export function checkRequest(
       description: "scope must include launch when the launch parameter is sent",
     });
   }
-  // TODO(#20): simulate authorize-invalid-scope here.
   const registered =
     client.options.client.mode === "registered"
       ? parseScope(client.options.client.scope)
@@ -185,6 +185,17 @@ export function checkRequest(
   });
   if (!grant.ok) {
     return err({ error: scopeErrorCode(grant.error), description: grant.error.description });
+  }
+  // NOTE: RFC 6749 §4.1.2.1: invalid_scope goes to the redirect URI; simulated only once every
+  // real check has passed, so it is the one error the request meets.
+  if (simulates(client.options, "authorize-invalid-scope")) {
+    return err({
+      error: "invalid_scope",
+      description: simulatedDescription(
+        "authorize-invalid-scope",
+        "scope is invalid, unknown or malformed (RFC 6749 §4.1.2.1)",
+      ),
+    });
   }
   return ok({
     state: v.state,

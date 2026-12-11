@@ -12,9 +12,9 @@ import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-async function simCode(): Promise<string> {
+async function simCode(extra: Record<string, unknown> = {}): Promise<string> {
   const sealing = await e2eSealingKeys();
-  const options = parseLaunchOptions(directStandaloneInput());
+  const options = parseLaunchOptions({ ...directStandaloneInput(), ...extra });
   if (!options.ok) throw new Error(options.error.description);
   const code = await encodeOptionsCode(
     sealing,
@@ -38,6 +38,37 @@ async function query(issuer: string, extra: Record<string, string> = {}) {
     ...extra,
   }).toString();
 }
+
+test.describe("simulated authorize errors", () => {
+  test("shows authorize-invalid-client on a page and never redirects (RFC 6749 §4.1.2.1)", async ({
+    page,
+    baseURL,
+  }) => {
+    const issuer = `${baseURL}/sim/${await simCode({ simulatedError: "authorize-invalid-client" })}`;
+    const response = await page.goto(`${issuer}/auth/authorize?${await query(issuer)}`);
+    expect(response?.status()).toBe(400);
+    await expect(page.getByText(/simulated by the launch options/)).toBeVisible();
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test("redirects authorize-invalid-scope to the client as invalid_scope with state", async ({
+    request,
+    baseURL,
+  }) => {
+    const issuer = `${baseURL}/sim/${await simCode({ simulatedError: "authorize-invalid-scope" })}`;
+    const response = await request.get(`${issuer}/auth/authorize?${await query(issuer)}`, {
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(302);
+    const location = new URL(response.headers()["location"] ?? "");
+    expect(location.searchParams.get("error")).toBe("invalid_scope");
+    expect(location.searchParams.get("state")).toBe("e2e-state");
+    expect(location.searchParams.get("error_description")).toContain(
+      "simulated by the launch options",
+    );
+  });
+});
 
 test.describe("the authorize endpoint", () => {
   test("shows a page and never redirects without a client_id (RFC 6749 §4.1.2.1)", async ({

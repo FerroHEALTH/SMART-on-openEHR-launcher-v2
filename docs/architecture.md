@@ -1138,7 +1138,17 @@ it, and a test pins each one: at authorize (`invalid_client`,
 `invalid_scope`, a redirect URI mismatch), at the token endpoint
 (`invalid_client`, `invalid_grant` for an expired refresh token), and at the
 proxy (`invalid_token` for an invalid or expired token, for every client
-type).
+type). A simulated error is checked after every real check of its step has
+passed, so a real refusal always wins, and its `error_description` ends with
+"simulated by the launch options". The step errors (#20):
+
+| Option | Where | Answer |
+|---|---|---|
+| `authorize-invalid-client` | authorize | 400 launcher page, never a redirect (`rfc6749 §4.1.2.1`) |
+| `authorize-invalid-redirect-uri` | authorize | 400 launcher page, never a redirect (`rfc6749 §4.1.2.1`) |
+| `authorize-invalid-scope` | authorize | redirect with `error=invalid_scope` and `state` (`rfc6749 §4.1.2.1`) |
+| `token-invalid-client` | code exchange, `client_credentials` | `invalid_client`: 401 with a `Basic` challenge after HTTP Basic, else 400; the code stays unspent (`rfc6749 §5.2`) |
+| `token-expired-refresh-token` | refresh | 400 `invalid_grant`; the code exchange succeeds and the refresh token is neither spent nor its family revoked (`rfc6749 §5.2`, `§6`) |
 
 **Methods.** Every route states the methods it supports, and the launcher
 answers any other method before a handler or a page runs. A method RFC 9110

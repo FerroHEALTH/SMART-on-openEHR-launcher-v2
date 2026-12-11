@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { simulatedDescription } from "../launch/simulated";
+
 /** The `error` codes of the token endpoint (RFC 6749 §5.2). */
 export type TokenErrorCode =
   | "invalid_request"
@@ -36,4 +38,17 @@ export function oauthError(error: TokenErrorCode, description: string): TokenFai
 /** Returns an `invalid_client` failure answered with 401 and a `Basic` challenge. */
 export function basicClientError(description: string): TokenFailure {
   return { kind: "oauth", error: "invalid_client", description, basicChallenge: true };
+}
+
+/**
+ * Returns the `invalid_client` failure a launch that simulates `token-invalid-client` asks for,
+ * answered as a real one would be: 401 with a `Basic` challenge when the client sent HTTP Basic,
+ * otherwise 400 (RFC 6749 §5.2).
+ */
+export function simulatedInvalidClient(usedBasic: boolean): TokenFailure {
+  const description = simulatedDescription(
+    "token-invalid-client",
+    "client authentication failed (RFC 6749 §5.2)",
+  );
+  return usedBasic ? basicClientError(description) : oauthError("invalid_client", description);
 }

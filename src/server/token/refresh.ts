@@ -7,6 +7,7 @@ import { narrowForRefresh, parseScope, scopeErrorCode } from "../../lib/scopes";
 import { toNumericDate } from "../clock";
 import type { Issuer } from "../discovery/issuer";
 import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
+import { simulatedDescription, simulates } from "../launch/simulated";
 import { sealedScope } from "./authorization-code";
 import { authenticateClient, type PresentedClient } from "./client-auth";
 import { oauthError, type TokenFailure } from "./errors";
@@ -31,7 +32,6 @@ export async function refresh(
   if (parameters.refresh_token === undefined) {
     return err(oauthError("invalid_request", "refresh_token is required (RFC 6749 §6)"));
   }
-  // TODO(#20): simulate token-expired-refresh-token here.
   const decoded = await decodeRefreshToken(
     context.sealing,
     parameters.refresh_token,
@@ -44,6 +44,16 @@ export async function refresh(
   const { grant, exp } = decoded.value;
   if (grant.iss !== issuer) {
     return err(oauthError("invalid_grant", "refresh_token was issued under another issuer"));
+  }
+  // NOTE: RFC 6749 §5.2: an expired refresh token is invalid_grant; simulated where a real expiry
+  // is found, before the token is spent or its client authenticated.
+  if (simulates(grant.opt, "token-expired-refresh-token")) {
+    return err(
+      oauthError(
+        "invalid_grant",
+        simulatedDescription("token-expired-refresh-token", "refresh_token is expired"),
+      ),
+    );
   }
   const now = context.clock.now();
   if (context.spent.isSpent("family", grant.fam, now)) {
