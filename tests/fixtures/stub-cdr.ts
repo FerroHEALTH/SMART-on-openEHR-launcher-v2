@@ -32,6 +32,28 @@ export const STUB_EHR = {
   markup: "33333333-3333-4333-8333-333333333333",
   /** Held by the stub, not queryable, and in no fixture: reachable only by typing its id. */
   typedOnly: "44444444-4444-4444-8444-444444444444",
+  /** For the proxy: its EHR_STATUS echoes the request's credential, as a careless CDR might. */
+  echo: "55555555-5555-4555-8555-555555555555",
+  /** For the proxy: its EHR_STATUS answers only after {@link STUB_SLOW_MS}. */
+  slow: "66666666-6666-4666-8666-666666666666",
+  /** For the proxy: its EHR_STATUS redirects to another host. */
+  redirect: "77777777-7777-4777-8777-777777777777",
+} as const;
+
+/** How long the stub's slow answer waits, in milliseconds. */
+export const STUB_SLOW_MS = 2_000;
+
+/** The stub's compositions, by uid: two templates in the active EHR (synthetic content). */
+export const STUB_COMPOSITION = {
+  vitals: "8849182c-82ad-4088-a07f-48ead4180515::stub.example.test::1",
+  problems: "0c2e3a4b-5d6e-4f70-8a9b-0c1d2e3f4a5b::stub.example.test::1",
+} as const;
+
+/** The template of each stub composition, and of the third template the stub lists. */
+export const STUB_TEMPLATE = {
+  vitals: "Vital signs",
+  problems: "Problem list",
+  other: "openEHR-EHR-COMPOSITION.encounter.v1",
 } as const;
 
 /** The folder name with markup that {@link STUB_EHR.markup}'s directory holds. */
@@ -87,6 +109,21 @@ const EHRS: Readonly<Record<string, StubEhr>> = {
 export interface StubAnswer {
   readonly status: number;
   readonly body?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  /** Milliseconds a server waits before it answers. */
+  readonly delayMs?: number;
+}
+
+/** One request as the stub saw it, for the proxy tests. */
+export interface StubRequest {
+  readonly method: string;
+  /** The path below the base, still percent-encoded. */
+  readonly path: string;
+  /** The query string with its `?`, or empty. */
+  readonly search: string;
+  /** The header fields, names in lower case. */
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string;
 }
 
 /** A stub CDR: answers a request, and fails the next request below a path when armed. */
@@ -94,6 +131,10 @@ export interface StubCdr {
   answer(method: string, path: string, authorization: string | undefined): StubAnswer;
   /** Makes the next request whose path starts with `prefix` answer 500. */
   failNext(prefix: string): void;
+  /** Answers a request with the ITS-REST resources the proxy forwards to, recording it. */
+  handle(request: StubRequest): StubAnswer;
+  /** Every request {@link StubCdr.handle} received, oldest first. */
+  readonly received: StubRequest[];
 }
 
 const json = (status: number, body: unknown): StubAnswer => ({
@@ -101,10 +142,146 @@ const json = (status: number, body: unknown): StubAnswer => ({
   body: JSON.stringify(body),
 });
 
-/** Creates a stub CDR that accepts only the given `Authorization` header value. */
-export function createStubCdr(expectedAuthorization: string): StubCdr {
-  const armed: string[] = [];
+const TEMPLATES = Object.values(STUB_TEMPLATE).map((id) => ({
+  template_id: id,
+  concept: id,
+  archetype_id: "openEHR-EHR-COMPOSITION.encounter.v1",
+  created_timestamp: "2026-12-11T00:00:00Z",
+}));
+
+const STORED_QUERIES = [
+  {
+    name: "org.example::vitals",
+    type: "aql",
+    version: "1.0.0",
+    saved: "2026-12-11T00:00:00Z",
+    q: "SELECT e/ehr_id/value FROM EHR e",
+  },
+  {
+    name: "org.example::problems",
+    type: "aql",
+    version: "1.0.0",
+    saved: "2026-12-11T00:00:00Z",
+    q: "SELECT e/ehr_id/value FROM EHR e",
+  },
+];
+
+function compositionOf(uid: string) {
+  const key = Object.entries(STUB_COMPOSITION).find(
+    ([, full]) => full === uid || full.split("::")[0] === uid,
+  )?.[0];
+  if (key === undefined) return undefined;
+  const templateId = STUB_TEMPLATE[key as keyof typeof STUB_COMPOSITION];
   return {
+    _type: "COMPOSITION",
+    name: { _type: "DV_TEXT", value: templateId },
+    archetype_details: {
+      archetype_id: { value: "openEHR-EHR-COMPOSITION.encounter.v1" },
+      template_id: { value: templateId },
+      rm_version: "1.1.0",
+    },
+  };
+}
+
+/**
+ * Creates a stub CDR that accepts only the given `Authorization` header value.
+ *
+ * `locationBase` is the prefix its `Location` and `meta._href` carry: path-absolute by default, as
+ * FerroEHR writes it, or an absolute public URL.
+ */
+export function createStubCdr(
+  expectedAuthorization: string,
+  locationBase = "/rest/openehr/v1",
+): StubCdr {
+  const armed: string[] = [];
+  const received: StubRequest[] = [];
+  const notFound = () => json(404, { type: "about:blank", title: "Not Found", status: 404 });
+  const self: StubCdr = {
+    received,
+    handle(request) {
+      received.push(request);
+      if (request.headers["authorization"] !== expectedAuthorization) {
+        return json(401, { type: "about:blank", title: "Unauthorized", status: 401 });
+      }
+      const path = decodeURIComponent(request.path);
+      const { method } = request;
+      const ehr = /^\/ehr\/([^/]+)/.exec(path)?.[1];
+      if (ehr === STUB_EHR.echo && path.endsWith("/ehr_status")) {
+        const credential = request.headers["authorization"] ?? "";
+        return {
+          status: 200,
+          body: JSON.stringify({ _type: "EHR_STATUS", echoed: credential }),
+          headers: { "Content-Type": "application/json", ETag: `W/"${credential}"` },
+        };
+      }
+      if (ehr === STUB_EHR.slow) return { ...json(200, {}), delayMs: STUB_SLOW_MS };
+      if (ehr === STUB_EHR.redirect) {
+        return { status: 302, headers: { Location: "https://elsewhere.example.test/ehr" } };
+      }
+      if (method === "GET" && /^\/ehr\/[^/]+$/.test(path)) {
+        const answer = self.answer(method, request.path, request.headers["authorization"]);
+        return {
+          ...answer,
+          headers: {
+            "Content-Type": "application/json",
+            "Set-Cookie": "cdr-session=stub; HttpOnly",
+            "WWW-Authenticate": 'Basic realm="stub"',
+            ETag: `W/"${ehr ?? ""}"`,
+          },
+        };
+      }
+      const composition = /^\/ehr\/[^/]+\/(?:composition|versioned_composition)\/([^/]+)/.exec(
+        path,
+      )?.[1];
+      if (path === `/ehr/${STUB_EHR.active}/composition` && method === "POST") {
+        const uid = "9e0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d::stub.example.test::1";
+        return {
+          status: 201,
+          headers: { Location: `${locationBase}/ehr/${STUB_EHR.active}/composition/${uid}` },
+        };
+      }
+      if (composition !== undefined && ehr === STUB_EHR.active) {
+        const body = compositionOf(composition);
+        if (body === undefined) return notFound();
+        if (method === "DELETE") return { status: 204 };
+        return { ...json(200, body), headers: { "Content-Type": "application/json" } };
+      }
+      if (path === "/definition/template/adl1.4" || path === "/definition/template/adl2") {
+        return method === "POST" ? { status: 201 } : json(200, TEMPLATES);
+      }
+      const template = /^\/definition\/template\/adl(?:1\.4|2)\/([^/]+)/.exec(path)?.[1];
+      if (template !== undefined) {
+        return TEMPLATES.some((t) => t.template_id === template)
+          ? json(200, { template_id: template })
+          : notFound();
+      }
+      const definition = /^\/definition\/query\/([^/]+)(\/[^/]+)?$/.exec(path);
+      if (definition !== null) {
+        const name = definition[1] ?? "";
+        const matching = STORED_QUERIES.filter((q) => q.name.startsWith(name));
+        if (method === "PUT") return { status: 200 };
+        if (matching.length === 0) return notFound();
+        return json(200, definition[2] === undefined ? matching : matching[0]);
+      }
+      if (path.startsWith("/query/")) {
+        if (method === "POST" && path === "/query/aql") {
+          return self.answer(method, request.path, request.headers["authorization"]);
+        }
+        return {
+          ...json(200, {
+            meta: { _href: `${locationBase}${request.path}${request.search}`, _type: "RESULTSET" },
+            q: "SELECT e/ehr_id/value FROM EHR e",
+            columns: [{ name: "#0" }],
+            rows: [[STUB_EHR.active]],
+          }),
+          headers: { "Content-Type": "application/json" },
+        };
+      }
+      if (method === "OPTIONS" && path === "/") {
+        return json(200, { solution: "stub", restapi_specs_version: "1.1.0" });
+      }
+      return self.answer(method, request.path, request.headers["authorization"]);
+    },
     failNext(prefix) {
       armed.push(prefix);
     },
@@ -149,6 +326,7 @@ export function createStubCdr(expectedAuthorization: string): StubCdr {
       }
     },
   };
+  return self;
 }
 
 /** Wraps a {@link StubCdr} as a `fetch` below the given base URL, for the unit tests. */

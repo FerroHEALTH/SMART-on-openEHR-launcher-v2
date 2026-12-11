@@ -31,20 +31,24 @@ async function formHasAccessToken(request: Request): Promise<Result<boolean, Use
   return ok(new URLSearchParams(new TextDecoder().decode(body)).has("access_token"));
 }
 
+/** Why a request carries no usable bearer token (RFC 6750 §3.1). */
+export type BearerFailure =
+  | { readonly kind: "no-token"; readonly description: string }
+  | { readonly kind: "invalid_request"; readonly description: string };
+
 /**
- * Reads the bearer token of a UserInfo request from its `Authorization` header (RFC 6750 §2.1;
- * OpenID Connect Core 1.0 §5.3.1).
+ * Reads a bearer token from an `Authorization` header value, given whether the request also
+ * carries an `access_token` in its query or form body.
  *
  * No credential, or a scheme other than `Bearer`, is `no-token`, answered without an error code
- * (RFC 6750 §3.1). A malformed `Bearer` header, or an `access_token` in the query or a form body,
- * is `invalid_request`: the launcher supports only the header, which RFC 6750 §2.2 and §2.3 allow.
+ * (RFC 6750 §3.1). A malformed `Bearer` header, or an `access_token` parameter, is
+ * `invalid_request`: the launcher supports only the header, which RFC 6750 §2.2 and §2.3 allow.
  */
-export async function readBearerToken(request: Request): Promise<Result<string, UserInfoFailure>> {
-  const header = request.headers.get("authorization");
-  const inQuery = new URL(request.url).searchParams.has("access_token");
-  const inBody = await formHasAccessToken(request);
-  if (!inBody.ok) return inBody;
-  if (inQuery || inBody.value) {
+export function bearerFromHeader(
+  header: string | null,
+  inParameter: boolean,
+): Result<string, BearerFailure> {
+  if (inParameter) {
     // NOTE: RFC 6750 §3.1, invalid_request: "includes an unsupported parameter ... uses more than
     // one method for including an access token".
     return err({
@@ -74,4 +78,15 @@ export async function readBearerToken(request: Request): Promise<Result<string, 
     });
   }
   return ok(token);
+}
+
+/**
+ * Reads the bearer token of a UserInfo request from its `Authorization` header (RFC 6750 §2.1;
+ * OpenID Connect Core 1.0 §5.3.1), as {@link bearerFromHeader} does.
+ */
+export async function readBearerToken(request: Request): Promise<Result<string, UserInfoFailure>> {
+  const inQuery = new URL(request.url).searchParams.has("access_token");
+  const inBody = await formHasAccessToken(request);
+  if (!inBody.ok) return inBody;
+  return bearerFromHeader(request.headers.get("authorization"), inQuery || inBody.value);
 }

@@ -1,0 +1,225 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { base64url } from "jose";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ehrLaunchInput } from "../../../tests/fixtures/launch-options";
+import {
+  createProxyHarness,
+  PROXY_BASE,
+  PROXY_ORIGIN,
+  PROXY_T0,
+  type ProxyHarness,
+} from "../../../tests/fixtures/proxy-harness";
+import { STUB_EHR } from "../../../tests/fixtures/stub-cdr";
+import { fixedClock } from "../clock";
+import { seal } from "../jose/seal";
+import { generateSigningKey } from "../keys/signing-key";
+
+let harness: ProxyHarness;
+
+beforeAll(async () => {
+  harness = await createProxyHarness();
+});
+
+afterAll(() => harness.close());
+
+const EHR = `/ehr/${STUB_EHR.active}`;
+
+async function expectChallenge(
+  response: Response,
+  status: number,
+  error: string | undefined,
+  description?: string,
+) {
+  expect(response.status).toBe(status);
+  const challenge = response.headers.get("www-authenticate") ?? "";
+  expect(challenge.startsWith(`Bearer realm="${PROXY_BASE}"`)).toBe(true);
+  const body: Record<string, string> = await response.json();
+  if (error === undefined) {
+    expect(challenge).toBe(`Bearer realm="${PROXY_BASE}"`);
+    expect(body).toEqual({});
+  } else {
+    expect(challenge).toContain(`error="${error}"`);
+    expect(body["error"]).toBe(error);
+  }
+  if (description !== undefined) expect(body["error_description"]).toContain(description);
+  expect(response.headers.get("access-control-allow-origin")).toBe("*");
+}
+
+function forwarded(): number {
+  return harness.stub.received.length;
+}
+
+describe("the proxy reads the bearer token from the Authorization header only (RFC 6750 §2.1)", () => {
+  it("answers no token with 401 and a bare Bearer challenge (RFC 6750 §3.1)", async () => {
+    const before = forwarded();
+    await expectChallenge(await harness.call("GET", EHR, { token: null }), 401, undefined);
+    expect(forwarded()).toBe(before);
+  });
+
+  it("answers another scheme with 401 and no error code (RFC 6750 §3.1)", async () => {
+    const response = await harness.call("GET", EHR, {
+      token: null,
+      headers: { Authorization: "Basic dXNlcjpwYXNz" },
+    });
+    await expectChallenge(response, 401, undefined);
+  });
+
+  it("refuses a Bearer header that is not one b64token with 400 invalid_request", async () => {
+    const response = await harness.call("GET", EHR, {
+      token: null,
+      headers: { Authorization: "Bearer a b" },
+    });
+    await expectChallenge(response, 400, "invalid_request", "b64token");
+  });
+
+  it("refuses access_token in the query with 400 invalid_request (RFC 6750 §3.1)", async () => {
+    const token = await harness.token({ scope: "user/composition-*.r" });
+    const response = await harness.call("GET", `${EHR}?access_token=${token}`, { token: null });
+    await expectChallenge(response, 400, "invalid_request", "access_token");
+  });
+
+  it("refuses access_token in a form body with 400 invalid_request (RFC 6750 §2.2)", async () => {
+    const response = await harness.call("POST", `${EHR}/composition`, {
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "access_token=abc",
+    });
+    await expectChallenge(response, 400, "invalid_request", "more than one way");
+  });
+});
+
+describe("the proxy validates the access token (RFC 9068 §4)", () => {
+  it("forwards a valid token whose aud is the base", async () => {
+    const response = await harness.call("GET", EHR);
+    expect(response.status).toBe(200);
+  });
+
+  it("accepts an aud array that contains the base (RFC 9068 §4, decision T7)", async () => {
+    const token = await harness.token({ aud: [PROXY_BASE, `${PROXY_ORIGIN}/auth/userinfo`] });
+    expect((await harness.call("GET", EHR, { token })).status).toBe(200);
+  });
+
+  it.each([
+    ["an aud string that names another resource", { aud: `${PROXY_ORIGIN}/auth/userinfo` }],
+    ["an aud array without the base", { aud: [`${PROXY_ORIGIN}/auth/userinfo`] }],
+  ])("refuses %s with 401 invalid_token", async (_, claims) => {
+    const token = await harness.token(claims);
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token", "aud");
+  });
+
+  it("refuses a token of another issuer with 401 invalid_token", async () => {
+    const token = await harness.token({ iss: "https://other.example.test" });
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token", "iss");
+  });
+
+  it("refuses an id_token, whose typ is JWT (RFC 9068 §4, RFC 8725 §3.11)", async () => {
+    const token = await harness.token({}, harness.signing, "JWT");
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token", "typ");
+  });
+
+  it("refuses a token signed by another key", async () => {
+    const other = { current: await generateSigningKey() };
+    const token = await harness.token({}, other);
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token");
+  });
+
+  it("refuses a token with an altered payload", async () => {
+    const [header, , signature] = (await harness.token()).split(".");
+    const payload = base64url.encode(
+      JSON.stringify({ iss: PROXY_ORIGIN, aud: PROXY_BASE, scope: "system/composition-*.cruds" }),
+    );
+    const token = `${header}.${payload}.${signature}`;
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token");
+  });
+
+  it("refuses an alg none token (RFC 9068 §4)", async () => {
+    const header = base64url.encode(JSON.stringify({ alg: "none", typ: "at+jwt" }));
+    const payload = base64url.encode(JSON.stringify({ iss: PROXY_ORIGIN, aud: PROXY_BASE }));
+    const token = `${header}.${payload}.`;
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token");
+  });
+
+  it("accepts a token one second before exp and refuses it at exp (RFC 7519 §4.1.4)", async () => {
+    const token = await harness.token();
+    const before = await harness.call(
+      "GET",
+      EHR,
+      { token },
+      { clock: fixedClock(PROXY_T0 + 3599) },
+    );
+    expect(before.status).toBe(200);
+    const at = await harness.call("GET", EHR, { token }, { clock: fixedClock(PROXY_T0 + 3600) });
+    await expectChallenge(at, 401, "invalid_token", "expired");
+  });
+
+  it("refuses a token before its nbf (RFC 7519 §4.1.5)", async () => {
+    const token = await harness.token({ nbf: PROXY_T0 + 60 });
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token", "nbf");
+  });
+
+  it("refuses a scope claim that does not parse", async () => {
+    const token = await harness.token({ scope: "user/composition-*.rc" });
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token", "scope");
+  });
+
+  it("refuses a token without client_id", async () => {
+    const token = await harness.token({ client_id: undefined });
+    await expectChallenge(
+      await harness.call("GET", EHR, { token }),
+      401,
+      "invalid_token",
+      "client_id",
+    );
+  });
+
+  it("treats a token with no scope claim as holding no resource scope", async () => {
+    const token = await harness.token({ scope: undefined });
+    const response = await harness.call("GET", EHR, { token });
+    expect(response.status).toBe(403);
+  });
+});
+
+describe("the proxy under a /sim/{code} issuer", () => {
+  async function simCode() {
+    return seal(
+      harness.sealing,
+      { typ: "sim+jwe", claims: { opt: ehrLaunchInput() }, lifetimeSeconds: 86_400 },
+      fixedClock(PROXY_T0),
+    );
+  }
+
+  it("forwards a token whose iss is the /sim/{code} issuer", async () => {
+    const code = await simCode();
+    const issuer = `${PROXY_ORIGIN}/sim/${code}`;
+    const token = await harness.token({ iss: issuer, aud: `${issuer}/openehr/rest/v1` });
+    const response = await harness.call("GET", EHR, {
+      token,
+      prefix: `/sim/${code}/openehr/rest/v1`,
+      issuerPath: { kind: "sim", code },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a token of the plain issuer under a /sim/{code} issuer", async () => {
+    const code = await simCode();
+    const response = await harness.call("GET", EHR, {
+      prefix: `/sim/${code}/openehr/rest/v1`,
+      issuerPath: { kind: "sim", code },
+    });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain(
+      `realm="${PROXY_ORIGIN}/sim/${code}/openehr/rest/v1"`,
+    );
+  });
+
+  it("answers 404 for a /sim/{code} that does not open, and forwards nothing", async () => {
+    const before = forwarded();
+    const response = await harness.call("GET", EHR, {
+      prefix: "/sim/not-a-code/openehr/rest/v1",
+      issuerPath: { kind: "sim", code: "not-a-code" },
+    });
+    expect(response.status).toBe(404);
+    expect(forwarded()).toBe(before);
+  });
+});

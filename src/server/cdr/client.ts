@@ -3,6 +3,7 @@
 
 import type { CdrProblem, CdrProblemKind } from "../../lib/pickers/types";
 import type { CdrConfig, CdrPasswordVariable } from "./config";
+import { CdrTransportError } from "./transport";
 
 /**
  * A failed read from the configured CDR.
@@ -90,7 +91,10 @@ function describeRequest(method: string, path: string): string {
 }
 
 function isTimeout(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "TimeoutError";
+  return (
+    (error instanceof DOMException && error.name === "TimeoutError") ||
+    (error instanceof CdrTransportError && error.kind === "request-timeout")
+  );
 }
 
 /** Creates a {@link CdrClient} for the configured CDR. */
@@ -114,6 +118,13 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
         ...(body === undefined ? {} : { body }),
       });
     } catch (cause) {
+      if (cause instanceof CdrTransportError && cause.kind === "connect-timeout") {
+        throw new CdrError(
+          "timeout",
+          `The configured CDR did not accept a connection for ${request} within ${cause.limitMs / 1000} s. Check that the CDR is running and that CDR_BASE_URL names it.`,
+          { cause },
+        );
+      }
       if (isTimeout(cause)) {
         throw new CdrError(
           "timeout",

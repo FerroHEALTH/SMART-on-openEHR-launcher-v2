@@ -51,7 +51,6 @@ export type Feature = keyof typeof FEATURES;
  *
  * The discovery tests fail when a feature listed here advertises an endpoint no route serves.
  */
-// TODO(#22): add "openehr-proxy" with the proxy.
 export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
   "launch-code",
   "authorize",
@@ -66,6 +65,7 @@ export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
   "private-key-jwt",
   "client-credentials",
   "introspection",
+  "openehr-proxy",
 ]);
 
 /** Every feature, for a test that builds the complete documents. */

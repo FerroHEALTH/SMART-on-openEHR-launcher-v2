@@ -11,6 +11,11 @@ export interface ServerRouteCase {
   readonly declared: readonly ("GET" | "POST" | "PUT" | "DELETE")[];
   /** Whether a script on another origin may read the route's answers. */
   readonly crossOrigin: "same-origin" | "any-origin";
+  /**
+   * The methods the resource at `path` supports, when they differ by path below one route: the
+   * proxy answers each ITS-REST resource with its own `Allow` (RFC 9110 §10.2.1).
+   */
+  readonly resourceMethods?: readonly ("GET" | "POST" | "PUT" | "DELETE")[];
 }
 
 const SIM = "/sim/not-a-launch-options-code";
@@ -118,6 +123,20 @@ export const SERVER_ROUTES: readonly ServerRouteCase[] = [
     declared: ["GET", "POST"],
     crossOrigin: "any-origin",
   },
+  {
+    routeId: "/openehr/rest/v1/$",
+    path: "/openehr/rest/v1/ehr",
+    declared: ["GET", "POST", "PUT", "DELETE"],
+    crossOrigin: "any-origin",
+    resourceMethods: ["GET", "POST"],
+  },
+  {
+    routeId: "/sim/$code/openehr/rest/v1/$",
+    path: `${SIM}/openehr/rest/v1/ehr`,
+    declared: ["GET", "POST", "PUT", "DELETE"],
+    crossOrigin: "any-origin",
+    resourceMethods: ["GET", "POST"],
+  },
 ];
 
 /** The methods the tests send that some route may not allow; Node's client refuses TRACE and CONNECT. */
@@ -125,7 +144,7 @@ export const PROBED_METHODS = ["GET", "HEAD", "POST", "PUT", "DELETE"] as const;
 
 /** The `Allow` value a route should send (RFC 9110 §10.2.1). */
 export function expectedAllow(route: ServerRouteCase): string {
-  const declared = new Set<string>(route.declared);
+  const declared = new Set<string>(route.resourceMethods ?? route.declared);
   return ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"]
     .filter(
       (method) =>

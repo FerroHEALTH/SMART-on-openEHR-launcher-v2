@@ -191,7 +191,7 @@ carries the grounds.
 | HL7 SMART App Launch | 2.2.0 (STU 2.2, on FHIR R4 4.0.1) | The newest published edition on 2026-12-10. SMART on openEHR defers to it for the authorization code flow, PKCE, client authentication, backend services, introspection and the conformance document (`soe master08`, opening: it "aligns with FHIR's SMART App Launch Framework"). |
 | openEHR ITS-REST API | Release 1.1.0 (2026-07-19) | The first ITS-REST release that ships SMART on openEHR; its EHR, Query and Definition APIs are STABLE. SMART on openEHR pins no release, and its `master08` link to the REST APIs points at the moving `development` text, so Release 1.1.0 is the nearest fixed text (#8, owner decision 2026-12-10). A CDR that reports 1.0.2 or 1.0.3 is accepted for the proxied endpoints (section 3.12). |
 | openEHR AQL | QUERY Release 1.1.0 (2021-05-14, AQL STABLE) | The release the ITS-REST 1.1.0 Query API links through `QUERY/latest`. The proxy parses patient AQL with its grammar (section 3.10). |
-| IETF RFCs | 6749, 6750, 7009, 7515, 7516, 7517, 7518, 7519, 7521, 7523, 7636, 7638, 7662, 8414, 8725, 9068, 9110, 9700, 10070 | None is obsoleted. RFC 9700 updates 6749 and 6750, RFC 8725 updates 7519, and RFC 10070 updates 7521 and 7523, so each is read with its update. |
+| IETF RFCs | 6749, 6750, 7009, 7515, 7516, 7517, 7518, 7519, 7521, 7523, 7636, 7638, 7662, 8414, 8725, 9068, 9110, 9457, 9700, 10070 | None is obsoleted. RFC 9700 updates 6749 and 6750, RFC 8725 updates 7519, and RFC 10070 updates 7521 and 7523, so each is read with its update. |
 | OpenID Connect Core 1.0 | errata set 2 (2023-12-15) | The `openid` and `profile` scopes, the `id_token`, `prompt` and the UserInfo endpoint. |
 | OpenID Connect Discovery 1.0 | errata set 2 (2023-12-15) | The `openid-configuration` document and the rule that `issuer` equals the discovery prefix (`oidc discovery §4.3`). |
 | WCAG | 2.2 | Every page; the axe scan in the end-to-end tests. |
@@ -1307,6 +1307,45 @@ Notes on the table:
   scopes-and-launch-context` names "`200 OK` ... where results have been
   omitted" as a valid answer.
 
+**What the proxy does around the table** (settled by #22; no
+specification governs these: our own design unless a section is cited):
+
+- **Patient AQL waits for the check below.** Until A1 to A7 land (#23), a
+  query only a `patient/aql-` scope covers is refused with 403
+  `insufficient_scope` and `scope="user/aql-*.s"` (or `user/aql-<name>.s`),
+  and nothing is forwarded. Under P6 a patient signed in as the user runs no
+  AQL through a `user/` scope either.
+- **Paths.** The remainder below the proxy base is split into segments as
+  sent; an empty segment, a character outside RFC 3986 `pchar`, a bad
+  percent-encoding, a control character or a dot segment (also behind an
+  encoded `/` or `\`) is 404 and never forwarded. The CDR URL is built from
+  the configured base and those segments only.
+- **Headers.** The proxy forwards an allowlist of request headers (`Accept`,
+  `Content-Type`, `If-Match`, `Prefer` and the `openehr-` headers) with the
+  CDR credential as `Authorization`, and relays an allowlist of response
+  headers, so `Cookie`, `Set-Cookie`, `Proxy-*`, the CDR's
+  `WWW-Authenticate` and hop-by-hop headers cross in neither direction.
+- **Credential echo.** Every form of the CDR credential (the header value,
+  its token, the decoded `user:password`) is replaced in relayed headers and
+  bodies, across chunk boundaries.
+- **Redirects and URLs.** The proxy follows no redirect. `Location` and
+  `meta._href` under `CDR_BASE_URL` or `CDR_PUBLIC_BASE_URL` are rewritten
+  to the proxy base; another `Location` is dropped, and a 3xx with one is
+  502.
+- **The CDR's own refusals.** A CDR 401 or 403 means the launcher's
+  credential failed, so the app gets 502, never a 401 it would read as its
+  own (RFC 9110 §15.6.3).
+- **Limits.** Past `CDR_CONNECT_TIMEOUT_MS` or `CDR_REQUEST_TIMEOUT_MS` the
+  answer is 504 naming the variable (RFC 9110 §15.6.5); an unreachable CDR
+  is 502. A request body over `CDR_MAX_RESPONSE_BYTES` is 413 (RFC 9110
+  §15.5.14); a declared or buffered answer over it is 502, and a streamed
+  one is cut off. The gateway errors are `application/problem+json` (RFC
+  9457 §3). Answers stream, except a filtered list (P7) and a JSON query
+  result, which are buffered to rewrite.
+- **Methods.** A CORS preflight and `OPTIONS` on any path but `/` are
+  answered by the proxy with that resource's methods; another method the
+  resource lacks is 405 with `Allow`, an unknown method 501.
+
 **Patient AQL (P2).** Nothing in the stack holds a `patient/` query to one
 EHR. The Query API makes `ehr_id` a client SHOULD that a backend "MAY" use
 "to perform routing, optimizations or similar" (`its-rest
@@ -1907,9 +1946,9 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
   same Trivy gate as CI, and only then tags it `X.Y.Z` (never `latest`) and
   publishes the draft release with the SBOMs, the provenance bundle and the
   scan report (`docs/release.md`).
-- **The seeded CDR of the local stack** waits for the proxy (#22) and the
-  compose test stack of #30: the launcher reads no `CDR_*` variable yet. The
-  box file already sets them as section 4 names them.
+- **The seeded CDR of the local stack** waits for the compose test stack
+  of #30. The launcher reads the `CDR_*` variables of section 4, except
+  `CDR_CA_FILE` and `CDR_ITS_REST_VERSION`, which are not implemented yet.
 
 ## 6. What the launcher refuses
 
@@ -1948,7 +1987,11 @@ asserted negative test.
 | `prompt=none` with no session, a foreign hint, missing consent or a needed picker | `login_required`, `consent_required`, `interaction_required` | `oidc core §3.1.2.1`, `§3.1.2.6` | 3.4 |
 | a proxy call with no token, a bad token, a scope that does not cover it, another EHR under `patient/` | 401, 403 | `rfc6750 §3`; `sal app-launch` | 3.9, 3.10 |
 | EHR creation, EHR_STATUS, directory and contribution writes, lookup by subject, Demographic and Admin APIs | 403 | no family names them | 3.10 |
-| a path outside ITS-REST 1.1.0 | 404, never forwarded | the proxy is not an open proxy | 3.10 |
+| a path outside ITS-REST 1.1.0, an empty or dot segment, a bad percent-encoding | 404, never forwarded | the proxy is not an open proxy | 3.10 |
+| `access_token` in the query or a form body at the proxy | 400 `invalid_request` | `rfc6750 §2.2`, `§3.1` | 3.10 |
+| a CDR that refuses the launcher's credential, redirects, is unreachable or answers too much | 502 | `rfc9110 §15.6.3` | 3.10 |
+| a CDR past the connect or request timeout | 504 | `rfc9110 §15.6.5` | 3.10 |
+| a proxy request body over `CDR_MAX_RESPONSE_BYTES` | 413 | `rfc9110 §15.5.14` | 3.10 |
 | patient AQL that does not provably read the EHR in context, a raw `+` in a checked `q`, duplicate `q` keys | 403, 400 | `aql master03`; `its-rest docs/query/Request.md`; our own design | 3.10 |
 | a remote CDR address that breaks an SSRF rule, a CDR that fails the contract | refused with the rule named | OWASP; ASVS 5.0; our own design | 3.12 |
 | a remote CDR credential in a launch code | refused | `rfc9700 §4.3`; ASVS 5.0 14.2.1 | 3.12 |

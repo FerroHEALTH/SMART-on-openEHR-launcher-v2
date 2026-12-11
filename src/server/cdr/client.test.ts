@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it, vi } from "vitest";
-import { type CdrClient, CdrError, createCdrClient, type Fetch } from "./client";
-import { type CdrConfig, CdrCredential } from "./config";
+import {
+  type CdrClient,
+  type CdrClientConfig,
+  CdrError,
+  createCdrClient,
+  type Fetch,
+} from "./client";
+import { CdrCredential } from "./config";
 
 const PASSWORD = "s3cret-cdr-password";
 const HEADER = `Basic ${Buffer.from(`launcher:${PASSWORD}`).toString("base64")}`;
 const BASE = "https://cdr.example.org/rest/openehr/v1";
-const config: CdrConfig = {
+const config: CdrClientConfig = {
   baseUrl: BASE,
   credential: new CdrCredential(HEADER, "CDR_PASSWORD_FILE"),
   requestTimeoutMs: 50,

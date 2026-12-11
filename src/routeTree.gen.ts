@@ -20,6 +20,7 @@ import { Route as AuthStepsRouteImport } from './routes/auth/steps'
 import { Route as AuthTokenRouteImport } from './routes/auth/token'
 import { Route as AuthUserinfoRouteImport } from './routes/auth/userinfo'
 import { Route as SmartStyleV1DotjsonRouteImport } from './routes/smart-style/v1[.]json'
+import { Route as OpenehrRestV1SplatRouteImport } from './routes/openehr/rest/v1/$'
 import { Route as SimCodeDotwellKnownJwksDotjsonRouteImport } from './routes/sim/$code/[.]well-known/jwks[.]json'
 import { Route as SimCodeDotwellKnownOpenidConfigurationRouteImport } from './routes/sim/$code/[.]well-known/openid-configuration'
 import { Route as SimCodeDotwellKnownSmartConfigurationRouteImport } from './routes/sim/$code/[.]well-known/smart-configuration'
@@ -28,6 +29,7 @@ import { Route as SimCodeAuthIntrospectRouteImport } from './routes/sim/$code/au
 import { Route as SimCodeAuthStepsRouteImport } from './routes/sim/$code/auth/steps'
 import { Route as SimCodeAuthTokenRouteImport } from './routes/sim/$code/auth/token'
 import { Route as SimCodeAuthUserinfoRouteImport } from './routes/sim/$code/auth/userinfo'
+import { Route as SimCodeOpenehrRestV1SplatRouteImport } from './routes/sim/$code/openehr/rest/v1/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -86,6 +88,11 @@ const SmartStyleV1DotjsonRoute = SmartStyleV1DotjsonRouteImport.update({
   path: '/smart-style/v1.json',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OpenehrRestV1SplatRoute = OpenehrRestV1SplatRouteImport.update({
+  id: '/openehr/rest/v1/$',
+  path: '/openehr/rest/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SimCodeDotwellKnownJwksDotjsonRoute =
   SimCodeDotwellKnownJwksDotjsonRouteImport.update({
     id: '/sim/$code/.well-known/jwks.json',
@@ -129,6 +136,12 @@ const SimCodeAuthUserinfoRoute = SimCodeAuthUserinfoRouteImport.update({
   path: '/sim/$code/auth/userinfo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SimCodeOpenehrRestV1SplatRoute =
+  SimCodeOpenehrRestV1SplatRouteImport.update({
+    id: '/sim/$code/openehr/rest/v1/$',
+    path: '/sim/$code/openehr/rest/v1/$',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -142,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
   '/smart-style/v1.json': typeof SmartStyleV1DotjsonRoute
+  '/openehr/rest/v1/$': typeof OpenehrRestV1SplatRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
@@ -150,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
   '/sim/$code/auth/token': typeof SimCodeAuthTokenRoute
   '/sim/$code/auth/userinfo': typeof SimCodeAuthUserinfoRoute
+  '/sim/$code/openehr/rest/v1/$': typeof SimCodeOpenehrRestV1SplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -163,6 +178,7 @@ export interface FileRoutesByTo {
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
   '/smart-style/v1.json': typeof SmartStyleV1DotjsonRoute
+  '/openehr/rest/v1/$': typeof OpenehrRestV1SplatRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
@@ -171,6 +187,7 @@ export interface FileRoutesByTo {
   '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
   '/sim/$code/auth/token': typeof SimCodeAuthTokenRoute
   '/sim/$code/auth/userinfo': typeof SimCodeAuthUserinfoRoute
+  '/sim/$code/openehr/rest/v1/$': typeof SimCodeOpenehrRestV1SplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -185,6 +202,7 @@ export interface FileRoutesById {
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
   '/smart-style/v1.json': typeof SmartStyleV1DotjsonRoute
+  '/openehr/rest/v1/$': typeof OpenehrRestV1SplatRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
@@ -193,6 +211,7 @@ export interface FileRoutesById {
   '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
   '/sim/$code/auth/token': typeof SimCodeAuthTokenRoute
   '/sim/$code/auth/userinfo': typeof SimCodeAuthUserinfoRoute
+  '/sim/$code/openehr/rest/v1/$': typeof SimCodeOpenehrRestV1SplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -208,6 +227,7 @@ export interface FileRouteTypes {
     | '/auth/token'
     | '/auth/userinfo'
     | '/smart-style/v1.json'
+    | '/openehr/rest/v1/$'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
@@ -216,6 +236,7 @@ export interface FileRouteTypes {
     | '/sim/$code/auth/steps'
     | '/sim/$code/auth/token'
     | '/sim/$code/auth/userinfo'
+    | '/sim/$code/openehr/rest/v1/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -229,6 +250,7 @@ export interface FileRouteTypes {
     | '/auth/token'
     | '/auth/userinfo'
     | '/smart-style/v1.json'
+    | '/openehr/rest/v1/$'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
@@ -237,6 +259,7 @@ export interface FileRouteTypes {
     | '/sim/$code/auth/steps'
     | '/sim/$code/auth/token'
     | '/sim/$code/auth/userinfo'
+    | '/sim/$code/openehr/rest/v1/$'
   id:
     | '__root__'
     | '/'
@@ -250,6 +273,7 @@ export interface FileRouteTypes {
     | '/auth/token'
     | '/auth/userinfo'
     | '/smart-style/v1.json'
+    | '/openehr/rest/v1/$'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
@@ -258,6 +282,7 @@ export interface FileRouteTypes {
     | '/sim/$code/auth/steps'
     | '/sim/$code/auth/token'
     | '/sim/$code/auth/userinfo'
+    | '/sim/$code/openehr/rest/v1/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -272,6 +297,7 @@ export interface RootRouteChildren {
   AuthTokenRoute: typeof AuthTokenRoute
   AuthUserinfoRoute: typeof AuthUserinfoRoute
   SmartStyleV1DotjsonRoute: typeof SmartStyleV1DotjsonRoute
+  OpenehrRestV1SplatRoute: typeof OpenehrRestV1SplatRoute
   SimCodeDotwellKnownJwksDotjsonRoute: typeof SimCodeDotwellKnownJwksDotjsonRoute
   SimCodeDotwellKnownOpenidConfigurationRoute: typeof SimCodeDotwellKnownOpenidConfigurationRoute
   SimCodeDotwellKnownSmartConfigurationRoute: typeof SimCodeDotwellKnownSmartConfigurationRoute
@@ -280,6 +306,7 @@ export interface RootRouteChildren {
   SimCodeAuthStepsRoute: typeof SimCodeAuthStepsRoute
   SimCodeAuthTokenRoute: typeof SimCodeAuthTokenRoute
   SimCodeAuthUserinfoRoute: typeof SimCodeAuthUserinfoRoute
+  SimCodeOpenehrRestV1SplatRoute: typeof SimCodeOpenehrRestV1SplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -361,6 +388,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SmartStyleV1DotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/openehr/rest/v1/$': {
+      id: '/openehr/rest/v1/$'
+      path: '/openehr/rest/v1/$'
+      fullPath: '/openehr/rest/v1/$'
+      preLoaderRoute: typeof OpenehrRestV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sim/$code/.well-known/jwks.json': {
       id: '/sim/$code/.well-known/jwks.json'
       path: '/sim/$code/.well-known/jwks.json'
@@ -417,6 +451,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SimCodeAuthUserinfoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sim/$code/openehr/rest/v1/$': {
+      id: '/sim/$code/openehr/rest/v1/$'
+      path: '/sim/$code/openehr/rest/v1/$'
+      fullPath: '/sim/$code/openehr/rest/v1/$'
+      preLoaderRoute: typeof SimCodeOpenehrRestV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -432,6 +473,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthTokenRoute: AuthTokenRoute,
   AuthUserinfoRoute: AuthUserinfoRoute,
   SmartStyleV1DotjsonRoute: SmartStyleV1DotjsonRoute,
+  OpenehrRestV1SplatRoute: OpenehrRestV1SplatRoute,
   SimCodeDotwellKnownJwksDotjsonRoute: SimCodeDotwellKnownJwksDotjsonRoute,
   SimCodeDotwellKnownOpenidConfigurationRoute:
     SimCodeDotwellKnownOpenidConfigurationRoute,
@@ -442,6 +484,7 @@ const rootRouteChildren: RootRouteChildren = {
   SimCodeAuthStepsRoute: SimCodeAuthStepsRoute,
   SimCodeAuthTokenRoute: SimCodeAuthTokenRoute,
   SimCodeAuthUserinfoRoute: SimCodeAuthUserinfoRoute,
+  SimCodeOpenehrRestV1SplatRoute: SimCodeOpenehrRestV1SplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
