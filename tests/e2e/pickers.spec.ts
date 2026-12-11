@@ -15,7 +15,8 @@ import {
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const PAGE = "/launch-context";
 const TITLE = "Pick the EHR, practitioner and episode · SMART on openEHR launcher";
-const STUB_CDR = `http://127.0.0.1:${Number(process.env["LAUNCHER_E2E_PORT"] ?? "3100") + 1}`;
+// playwright.config.ts picks the stub CDR port and stores it here for every worker.
+const STUB_CDR = `http://127.0.0.1:${process.env["LAUNCHER_E2E_STUB_CDR_PORT"] ?? ""}`;
 
 // The stub CDR is shared, and two journeys arm a one-time failure on it, so this file runs its
 // journeys in order in one worker.
