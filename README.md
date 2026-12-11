@@ -44,7 +44,7 @@
 [![openEHR AQL, QUERY 1.1.0](https://img.shields.io/badge/AQL-QUERY%201.1.0-0E7C86)](docs/VERSIONS.md#specifications)
 
 **Stack**<br>
-[![Node.js 26.14.0](https://img.shields.io/badge/Node.js-26.14.0-5FA04E?logo=nodedotjs&logoColor=white)](.node-version)
+[![Node.js 26.15.0](https://img.shields.io/badge/Node.js-26.15.0-5FA04E?logo=nodedotjs&logoColor=white)](.node-version)
 [![pnpm 12.28.0](https://img.shields.io/badge/pnpm-12.28.0-F69220?logo=pnpm&logoColor=white)](package.json)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
 [![TanStack Start 1.170](https://img.shields.io/badge/TanStack%20Start-1.170-FF4154?logo=reactquery&logoColor=white)](https://tanstack.com/start/latest)
