@@ -41,6 +41,7 @@ describe("matchEndpoint (ITS-REST 1.1.0 paths)", () => {
         permission: "r",
         preflightUid: "v1::s::2",
         carriesComposition: false,
+        versionOf: "v1",
       },
     });
   });

@@ -1241,11 +1241,11 @@ section 7). `ctx` is `patient` (only when `{ehr_id}` is the token's `ehrId`),
 | EHR | `GET /ehr/{ehr_id}` | any resource scope of `ctx` for this EHR (P1) | |
 | EHR_STATUS | `GET /ehr/{ehr_id}/ehr_status`, `/ehr_status/{version_uid}`, `/versioned_ehr_status`, `/revision_history`, `/version`, `/version/{version_uid}` | any resource scope of `ctx` for this EHR (P1) | |
 | EHR_STATUS | `PUT /ehr/{ehr_id}/ehr_status` | refused | |
-| Composition | `POST /ehr/{ehr_id}/composition` | `ctx/composition-<T>.c` | `openehr-template-id` header, or `archetype_details.template_id.value` of a canonical JSON body |
+| Composition | `POST /ehr/{ehr_id}/composition` | `ctx/composition-<T>.c` | `archetype_details.template_id.value` of a canonical JSON body, or `openehr-template-id` with a simplified JSON body; also a `templateId` or `template_id` query parameter |
 | Composition | `GET /ehr/{ehr_id}/composition/{uid_based_id}` | `ctx/composition-<T>.r` | pre-flight read |
 | Composition | `PUT /ehr/{ehr_id}/composition/{uid_based_id}` | `ctx/composition-<T>.u` for the stored and the new `T` | pre-flight read and body |
 | Composition | `DELETE /ehr/{ehr_id}/composition/{uid_based_id}` | `ctx/composition-<T>.d` | pre-flight read |
-| Composition | `GET …/versioned_composition/{versioned_object_uid}` and its `/revision_history`, `/version`, `/version/{version_uid}` | `ctx/composition-<T>.r` | pre-flight read |
+| Composition | `GET …/versioned_composition/{versioned_object_uid}` and its `/revision_history`, `/version`, `/version/{version_uid}` | `ctx/composition-<T>.r`; with `version_at_time`, `ctx/composition-*.r` | pre-flight read; a `{version_uid}` of another versioned object is 404 |
 | Directory | `GET /ehr/{ehr_id}/directory`, `/directory/{version_uid}` | `ctx/composition-*.r` | |
 | Directory | `POST`, `PUT`, `DELETE /ehr/{ehr_id}/directory` | refused | |
 | Contribution | `POST /ehr/{ehr_id}/contribution` | refused | |
@@ -1288,10 +1288,26 @@ Notes on the table:
   of the composition in canonical JSON with the launcher's credential. The
   pre-flight uses the request's own `{ehr_id}`, so the CDR's 404 for a
   composition outside that EHR applies to it too. A token whose pattern is
-  `*` needs no pre-flight. On create, the `openehr-template-id` header "MUST
-  be used" for a simplified format without `archetype_details.template_id`
-  (`its-rest docs/overview/Requests_and_responses.md`); a canonical XML body
-  is covered only by a `*` pattern, because the proxy parses no XML.
+  `*` needs no pre-flight. On create and update, the `openehr-template-id`
+  header "MUST be used" for a simplified format without
+  `archetype_details.template_id` (`its-rest
+  docs/overview/Requests_and_responses.md`), so the proxy trusts the header
+  only for the simplified JSON media types (`its-rest
+  docs/overview/Resources.md`, "Simplified Formats") and reads a canonical
+  JSON body itself. A canonical XML body, a body of another or no media
+  type, a canonical JSON body without a template id, an
+  `openehr-template-id` and a deprecated `openehr-template_id` that differ,
+  or a deprecated header alone that differs from the body is covered only
+  by a `*` pattern. A `templateId` or `template_id` query parameter, which
+  EHRbase and FerroEHR read, is checked like the template id of the body.
+  Our own design.
+- **Versions.** `GET …/versioned_composition/{vuid}/version/{version_uid}`
+  is 404, and never forwarded, unless `{version_uid}` is a version of
+  `{vuid}` (its part before `::`), because the pre-flight reads that version
+  alone (`its-rest operations/versioned_composition_version_get_by_id.yaml`).
+  A composition read with `version_at_time` needs `composition-*.r`: the
+  pre-flight reads the latest version, whose template need not be the one
+  extant at that time. Our own design.
 - **Letters with no endpoint.** `d` on `aql-`, `u` and `d` on `template-`,
   and `s` on `composition-` grant nothing in ITS-REST 1.1.0. Execution is
   `s` ("Search or execute (e.g., for AQL queries)", `soe master08`).
@@ -1315,29 +1331,51 @@ specification governs these: our own design unless a section is cited):
   `insufficient_scope` and `scope="user/aql-*.s"` (or `user/aql-<name>.s`),
   and nothing is forwarded. Under P6 a patient signed in as the user runs no
   AQL through a `user/` scope either.
-- **Paths.** The remainder below the proxy base is split into segments as
-  sent; an empty segment, a character outside RFC 3986 `pchar`, a bad
-  percent-encoding, a control character or a dot segment (also behind an
-  encoded `/` or `\`) is 404 and never forwarded. The CDR URL is built from
-  the configured base and those segments only.
+- **Paths.** The remainder below the proxy base is split into segments,
+  each decoded once; an empty segment, a character outside RFC 3986
+  `pchar`, a bad percent-encoding, a decoded control character, `/`, `\` or
+  `;` (a path parameter to Tomcat and Spring, as in `..;`) and a dot segment
+  are 404 and never forwarded. The CDR URL is the configured base and the
+  decoded segments in one canonical encoding (RFC 3986 §2.1, §2.3), never
+  the bytes as sent, so the CDR reads the path the proxy checked.
+- **The token first.** The proxy checks the bearer token before it reads a
+  request body, so an unauthenticated request costs no buffering; an
+  `access_token` in a form body is therefore refused only next to a valid
+  header (400 `invalid_request`), and a form body without a header is 401
+  like any request without a token. An access token whose refresh family is
+  revoked (a code or refresh token presented again) is 401
+  `invalid_token`, as at introspection (RFC 6749 §4.1.2, section 1.2). The
+  app's abort signal ends every CDR exchange of the request.
 - **Headers.** The proxy forwards an allowlist of request headers (`Accept`,
   `Content-Type`, `If-Match`, `Prefer` and the `openehr-` headers) with the
   CDR credential as `Authorization`, and relays an allowlist of response
   headers, so `Cookie`, `Set-Cookie`, `Proxy-*`, the CDR's
   `WWW-Authenticate` and hop-by-hop headers cross in neither direction.
 - **Credential echo.** Every form of the CDR credential (the header value,
-  its token, the decoded `user:password`) is replaced in relayed headers and
-  bodies, across chunk boundaries.
+  its token, the decoded `user:password` and the password alone, each also
+  JSON-escaped and URL-encoded) is replaced in relayed headers and bodies,
+  across chunk boundaries.
+- **What the app gets back.** A relayed answer carries
+  `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and
+  `Content-Security-Policy: sandbox`, so a CDR body never runs as a page of
+  the launcher's origin. Every `CDR_BASE_URL` and `CDR_PUBLIC_BASE_URL` in a
+  relayed header or body becomes the proxy base. A CDR 5xx keeps its status,
+  and its body is replaced by RFC 9457 problem JSON naming the status, since
+  it may name the CDR's host or internals. A list read (P7) answered with a
+  status other than 200 below 400 is 502, because only a 200 list is
+  filtered. A CDR answer whose body breaks off before the proxy has buffered
+  it is 502.
 - **Redirects and URLs.** The proxy follows no redirect. `Location` and
   `meta._href` under `CDR_BASE_URL` or `CDR_PUBLIC_BASE_URL` are rewritten
-  to the proxy base; another `Location` is dropped, and a 3xx with one is
+  to the proxy base; another `Location`, or one with a dot segment (also
+  percent-encoded, RFC 3986 §5.2.4), is dropped, and a 3xx with one is
   502.
 - **The CDR's own refusals.** A CDR 401 or 403 means the launcher's
   credential failed, so the app gets 502, never a 401 it would read as its
   own (RFC 9110 §15.6.3).
 - **Limits.** Past `CDR_CONNECT_TIMEOUT_MS` or `CDR_REQUEST_TIMEOUT_MS` the
   answer is 504 naming the variable (RFC 9110 §15.6.5); an unreachable CDR
-  is 502. A request body over `CDR_MAX_RESPONSE_BYTES` is 413 (RFC 9110
+  is 502. A request body over `CDR_MAX_REQUEST_BYTES` is 413 (RFC 9110
   §15.5.14); a declared or buffered answer over it is 502, and a streamed
   one is cut off. The gateway errors are `application/problem+json` (RFC
   9457 §3). Answers stream, except a filtered list (P7) and a JSON query
@@ -1835,13 +1873,14 @@ comes from a file only. No specification governs the names: our own design.
 | `CDR_USERNAME` | with `basic` | `ferroehr-launcher` | not secret |
 | `CDR_PASSWORD` | with `basic`, this or its `_FILE` | | the CDR password; `pnpm configure` writes it into `.env` |
 | `CDR_PASSWORD_FILE` | with `basic`, this or the value | `/run/secrets/cdr-password` | a file that holds the CDR password |
-| `CDR_CA_FILE` | no | | a PEM bundle for a configured CDR on a private CA; never applies to remote CDRs |
+| `CDR_CA_FILE` | no | | planned: a PEM bundle for a configured CDR on a private CA; never applies to remote CDRs; until it is read, a set value stops the server |
 | `CDR_CONNECT_TIMEOUT_MS` | no, default `2000` | `2000` | |
 | `CDR_REQUEST_TIMEOUT_MS` | no, default `30000` | `30000` | past it the proxy answers 504 |
-| `CDR_MAX_RESPONSE_BYTES` | no, default `16777216` | | the most the proxy buffers to rewrite a body |
+| `CDR_MAX_RESPONSE_BYTES` | no, default `16777216` | | the most the proxy buffers of a CDR answer to rewrite it |
+| `CDR_MAX_REQUEST_BYTES` | no, default `4194304` | | the most the proxy reads of a request body; past it, 413 |
 | `CDR_ADL2_TEMPLATES` | no, default `true` | `true` | `false` leaves out `/definition/template/adl2` (EHRbase) |
 | `CDR_STORED_QUERIES` | no, default `true` | `true` | `false` leaves out stored queries |
-| `CDR_ITS_REST_VERSION` | no | detected | overrides the `restapi_specs_version` read from `OPTIONS /` |
+| `CDR_ITS_REST_VERSION` | no | detected | planned: overrides the `restapi_specs_version` read from `OPTIONS /`; until it is read, a set value stops the server |
 | `REMOTE_CDR_MODE` | no, default `off` | `off` | `off`, `open` or `session` (section 3.12) |
 | `REMOTE_CDR_SEAL_KEY` | with `session`, this or its `_FILE` | | the secret-grade key of R3, 32 bytes base64url |
 | `REMOTE_CDR_SEAL_KEY_FILE` | with `session`, this or the value | `/run/secrets/remote-cdr-key` | a file that holds that key |
@@ -1948,7 +1987,8 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
   scan report (`docs/release.md`).
 - **The seeded CDR of the local stack** waits for the compose test stack
   of #30. The launcher reads the `CDR_*` variables of section 4, except
-  `CDR_CA_FILE` and `CDR_ITS_REST_VERSION`, which are not implemented yet.
+  `CDR_CA_FILE` and `CDR_ITS_REST_VERSION`, which are not implemented yet
+  and stop the server when set.
 
 ## 6. What the launcher refuses
 
@@ -1985,13 +2025,15 @@ asserted negative test.
 | a grant type other than `authorization_code` and `refresh_token` | `unsupported_grant_type` | `rfc6749 §5.2` | 3.5 |
 | the RFC 7523 §2.1 JWT bearer grant | `unsupported_grant_type` | `sal client-confidential-asymmetric` uses §2.2 only | 3.5 |
 | `prompt=none` with no session, a foreign hint, missing consent or a needed picker | `login_required`, `consent_required`, `interaction_required` | `oidc core §3.1.2.1`, `§3.1.2.6` | 3.4 |
-| a proxy call with no token, a bad token, a scope that does not cover it, another EHR under `patient/` | 401, 403 | `rfc6750 §3`; `sal app-launch` | 3.9, 3.10 |
+| a proxy call with no token, a bad token, a token of a revoked grant, a scope that does not cover it, another EHR under `patient/` | 401, 403 | `rfc6750 §3`; `rfc6749 §4.1.2`; `sal app-launch` | 3.9, 3.10 |
+| a composition write whose template the proxy cannot read (canonical XML, differing template headers) under a template pattern; a read at `version_at_time` under one | 403 naming `composition-*` | `its-rest docs/overview/Requests_and_responses.md`; our own design | 3.10 |
 | EHR creation, EHR_STATUS, directory and contribution writes, lookup by subject, Demographic and Admin APIs | 403 | no family names them | 3.10 |
-| a path outside ITS-REST 1.1.0, an empty or dot segment, a bad percent-encoding | 404, never forwarded | the proxy is not an open proxy | 3.10 |
+| a path outside ITS-REST 1.1.0, an empty or dot segment, a bad percent-encoding, a segment that decodes to `/`, `\`, `;` or a control character, a version of another versioned composition | 404, never forwarded | the proxy is not an open proxy | 3.10 |
 | `access_token` in the query or a form body at the proxy | 400 `invalid_request` | `rfc6750 §2.2`, `§3.1` | 3.10 |
-| a CDR that refuses the launcher's credential, redirects, is unreachable or answers too much | 502 | `rfc9110 §15.6.3` | 3.10 |
+| a CDR that refuses the launcher's credential, redirects, is unreachable, answers too much, breaks off a buffered answer, or answers a list read with a status other than 200 | 502 | `rfc9110 §15.6.3` | 3.10 |
 | a CDR past the connect or request timeout | 504 | `rfc9110 §15.6.5` | 3.10 |
-| a proxy request body over `CDR_MAX_RESPONSE_BYTES` | 413 | `rfc9110 §15.5.14` | 3.10 |
+| a proxy request body over `CDR_MAX_REQUEST_BYTES` | 413 | `rfc9110 §15.5.14` | 3.10 |
+| `CDR_CA_FILE` or `CDR_ITS_REST_VERSION` set before they are implemented | the server does not start | fail loud | 4 |
 | patient AQL that does not provably read the EHR in context, a raw `+` in a checked `q`, duplicate `q` keys | 403, 400 | `aql master03`; `its-rest docs/query/Request.md`; our own design | 3.10 |
 | a remote CDR address that breaks an SSRF rule, a CDR that fails the contract | refused with the rule named | OWASP; ASVS 5.0; our own design | 3.12 |
 | a remote CDR credential in a launch code | refused | `rfc9700 §4.3`; ASVS 5.0 14.2.1 | 3.12 |

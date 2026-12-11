@@ -29,6 +29,8 @@ export type ProxyEndpoint =
       readonly preflightUid: string;
       /** Whether the request body is a new composition whose template must be covered too. */
       readonly carriesComposition: boolean;
+      /** The versioned object uid the path names, which `preflightUid` must be a version of. */
+      readonly versionOf?: string;
     }
   | { readonly kind: "template-list" }
   | { readonly kind: "template"; readonly templateId: string }
@@ -77,6 +79,7 @@ const composition =
     permission,
     preflightUid: param(p, uid),
     carriesComposition,
+    ...(p["vuid"] !== undefined && uid !== "vuid" ? { versionOf: p["vuid"] } : {}),
   });
 const template: Build = (p) => ({ kind: "template", templateId: param(p, "template_id") });
 const run: Build = (p) => ({ kind: "stored-query-run", name: param(p, "name") });

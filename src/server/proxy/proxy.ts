@@ -9,6 +9,7 @@ import { type DiscoveryContext, type IssuerPath, resolveIssuer } from "../discov
 import { openehrRestBase, plainIssuer } from "../discovery/issuer";
 import { answerOptions } from "../http/method-policy";
 import type { SigningKeys } from "../keys/key-ring";
+import type { SpentIdStore } from "../spent-ids";
 import { bearerFromHeader } from "../userinfo/bearer";
 import { type AccessFacts, type AccessSubject, checkAccess } from "./access";
 import {
@@ -19,9 +20,10 @@ import {
   type ProxyEndpoint,
 } from "./endpoints";
 import type { ProxyFailure } from "./errors";
-import { forward, preflightJson } from "./forward";
-import { type ProxyPath, splitProxyPath } from "./path";
+import { type ForwardContext, forward, preflightJson } from "./forward";
+import { splitProxyPath } from "./path";
 import { PROXY_CROSS_ORIGIN, toProxyResponse } from "./response";
+import { mediaType, sentTemplates, templateIdOf } from "./templates";
 import { type ProxyToken, verifyProxyToken } from "./token";
 
 /** What a proxy request needs from the server. */
@@ -29,6 +31,8 @@ export interface ProxyContext extends DiscoveryContext {
   readonly signing: SigningKeys;
   readonly cdr: CdrConfig;
   readonly people: Pick<PeopleDirectory, "isPatient" | "subject">;
+  /** The spent ids the token endpoint writes, for the revoked refresh families. */
+  readonly spent: SpentIdStore;
   /** Opens the CDR connection in tests; the agent's socket otherwise. */
   readonly createConnection?: CreateConnection | undefined;
 }
@@ -43,7 +47,7 @@ async function readBody(
   if (request.method !== "POST" && request.method !== "PUT") return ok(undefined);
   const tooLarge: ProxyFailure = {
     kind: "too-large",
-    description: `the request body exceeds ${maxBytes} octets, the most the proxy buffers`,
+    description: `the request body exceeds ${maxBytes} octets (CDR_MAX_REQUEST_BYTES), the most the proxy reads`,
   };
   if (Number(request.headers.get("content-length") ?? "0") > maxBytes) return err(tooLarge);
   if (request.body === null) return ok(new Uint8Array(0));
@@ -57,10 +61,6 @@ async function readBody(
   return ok(new Uint8Array(Buffer.concat(chunks)));
 }
 
-function mediaType(headers: Headers): string {
-  return (headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-}
-
 function hasFormToken(headers: Headers, body: Uint8Array | undefined): boolean {
   if (body === undefined || mediaType(headers) !== "application/x-www-form-urlencoded") {
     return false;
@@ -68,55 +68,25 @@ function hasFormToken(headers: Headers, body: Uint8Array | undefined): boolean {
   return new URLSearchParams(new TextDecoder().decode(body)).has("access_token");
 }
 
-/**
- * Reads the template ids a composition write names: the `openehr-template-id` header and the
- * `archetype_details.template_id.value` of a canonical JSON body (ITS-REST 1.1.0, "HTTP headers",
- * `openehr-template-id`), or `unknown` when neither names one.
- */
-export function sentTemplates(
-  headers: Headers,
-  body: Uint8Array | undefined,
-): string[] | "unknown" {
-  const ids = new Set<string>();
-  const header = headers.get("openehr-template-id") ?? headers.get("openehr-template_id");
-  if (header !== null && header.trim() !== "") ids.add(header.trim());
-  if (body !== undefined && /^application\/(?:[\w.+-]+\+)?json$/.test(mediaType(headers))) {
-    try {
-      const value: unknown = JSON.parse(new TextDecoder().decode(body));
-      const id = templateIdOf(value);
-      if (id !== undefined) ids.add(id);
-    } catch {
-      // NOTE: no specification governs this: our own design; a body that does not parse names no
-      // template, so only a composition-* scope covers it and the CDR answers the body itself.
-    }
-  }
-  return ids.size === 0 ? "unknown" : [...ids];
-}
-
-function templateIdOf(value: unknown): string | undefined {
-  let node: unknown = value;
-  for (const key of ["archetype_details", "template_id", "value"]) {
-    if (typeof node !== "object" || node === null || !(key in node)) return undefined;
-    node = Reflect.get(node, key);
-  }
-  return typeof node === "string" ? node : undefined;
-}
-
 function factsFor(
   endpoint: ProxyEndpoint,
-  path: ProxyPath,
   request: Request,
+  url: URL,
   body: Uint8Array | undefined,
-  context: ProxyContext,
+  context: ForwardContext,
 ): AccessFacts {
   return {
+    query: url.searchParams,
     async storedTemplate() {
       if (endpoint.kind !== "composition") {
         return err({ kind: "not-found", description: "the request names no composition" });
       }
-      const ehrRaw = path.raw[1] ?? "";
-      const uidRaw = path.raw[path.decoded.lastIndexOf(endpoint.preflightUid)] ?? "";
-      const read = await preflightJson(context, ["ehr", ehrRaw, "composition", uidRaw]);
+      const read = await preflightJson(context, [
+        "ehr",
+        endpoint.ehrId,
+        "composition",
+        endpoint.preflightUid,
+      ]);
       if (!read.ok) {
         return read.error.kind === "not-found"
           ? err({
@@ -133,10 +103,10 @@ function factsFor(
           })
         : ok(id);
     },
-    sentTemplates: () => sentTemplates(request.headers, body),
+    sentTemplates: () => sentTemplates(request.headers, url.searchParams, body),
     async storedQueryExists() {
-      const name = endpoint.kind === "stored-query-store" ? endpoint.name : "";
-      const list = await preflightJson(context, ["definition", "query", path.raw[2] ?? ""]);
+      if (endpoint.kind !== "stored-query-store") return ok(false);
+      const list = await preflightJson(context, ["definition", "query", endpoint.name]);
       if (!list.ok) return list.error.kind === "not-found" ? ok(false) : list;
       return ok(
         Array.isArray(list.value) &&
@@ -145,7 +115,7 @@ function factsFor(
               typeof entry === "object" &&
               entry !== null &&
               "name" in entry &&
-              Reflect.get(entry, "name") === name,
+              Reflect.get(entry, "name") === endpoint.name,
           ),
       );
     },
@@ -168,7 +138,7 @@ async function handle(
   issuerPath: IssuerPath,
   context: ProxyContext,
   match: Extract<EndpointMatch, { kind: "endpoint" }>,
-  path: ProxyPath,
+  segments: readonly string[],
   url: URL,
 ): Promise<Result<Response, { failure: ProxyFailure; realm: string }>> {
   const plainRealm = openehrRestBase(plainIssuer(context.origin));
@@ -181,25 +151,47 @@ async function handle(
   }
   const realm = openehrRestBase(issuer.value);
   const fail = (failure: ProxyFailure) => err({ failure, realm });
-  const body = await readBody(request, context.cdr.maxResponseBytes);
-  if (!body.ok) return fail(body.error);
+  // NOTE: no specification governs this: our own design; the token is checked before a body is
+  // read, so an unauthenticated request costs no buffering (docs/architecture.md section 3.10).
   const bearer = bearerFromHeader(
     request.headers.get("authorization"),
-    url.searchParams.has("access_token") || hasFormToken(request.headers, body.value),
+    url.searchParams.has("access_token"),
   );
   if (!bearer.ok) return fail(bearer.error);
-  const token = await verifyProxyToken(bearer.value, issuer.value, context.signing, context.clock);
+  const token = await verifyProxyToken(
+    bearer.value,
+    issuer.value,
+    context.signing,
+    context.clock,
+    context.spent,
+  );
   if (!token.ok) return fail(token.error);
+  const body = await readBody(request, context.cdr.maxRequestBytes);
+  if (!body.ok) return fail(body.error);
+  if (hasFormToken(request.headers, body.value)) {
+    // NOTE: RFC 6750 §3.1, invalid_request: a request that "uses more than one method for
+    // including an access token".
+    return fail({
+      kind: "invalid_request",
+      description:
+        "the access token is sent in more than one way: send it in the Authorization header only (RFC 6750 §2)",
+    });
+  }
+  const forwarding: ForwardContext = {
+    cdr: context.cdr,
+    createConnection: context.createConnection,
+    signal: request.signal,
+  };
   const plan = await checkAccess(
     match.endpoint,
     subjectOf(token.value, context),
-    factsFor(match.endpoint, path, request, body.value, context),
+    factsFor(match.endpoint, request, url, body.value, forwarding),
   );
   if (!plan.ok) return fail(plan.error);
   const relayed = await forward(
     {
       method: request.method,
-      segments: path.raw,
+      segments,
       search: url.search,
       headers: request.headers,
       body: body.value,
@@ -212,7 +204,7 @@ async function handle(
       ],
       proxyBase: realm,
     },
-    context,
+    forwarding,
   );
   if (!relayed.ok) {
     if (relayed.error.kind === "bad-gateway" || relayed.error.kind === "gateway-timeout") {
@@ -232,7 +224,8 @@ export type ProxyRoute =
   | {
       readonly kind: "route";
       readonly match: Extract<EndpointMatch, { kind: "endpoint" }>;
-      readonly path: ProxyPath;
+      /** The decoded path segments below the proxy base. */
+      readonly segments: readonly string[];
       readonly url: URL;
     };
 
@@ -265,7 +258,7 @@ export function routeProxyRequest(
       description: `not an openEHR ITS-REST path: ${path.error}`,
     });
   }
-  const segments = path.value.decoded;
+  const segments = path.value;
   if (
     method === "OPTIONS" &&
     (segments.length > 0 || request.headers.has("access-control-request-method"))
@@ -290,7 +283,7 @@ export function routeProxyRequest(
   if (match.kind === "method") {
     return answer({ kind: "method", allowed: match.allowed });
   }
-  return { kind: "route", match, path: path.value, url };
+  return { kind: "route", match, segments, url };
 }
 
 /**
@@ -307,7 +300,14 @@ export async function serveProxy(
 ): Promise<Response> {
   const route = routeProxyRequest(request, issuerPath, context.cdr);
   if (route.kind === "answer") return route.response;
-  const outcome = await handle(request, issuerPath, context, route.match, route.path, route.url);
+  const outcome = await handle(
+    request,
+    issuerPath,
+    context,
+    route.match,
+    route.segments,
+    route.url,
+  );
   return outcome.ok
     ? outcome.value
     : toProxyResponse(outcome.error.failure, outcome.error.realm, request.method.toUpperCase());

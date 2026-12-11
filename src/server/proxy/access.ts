@@ -25,12 +25,19 @@ export interface AccessSubject {
   readonly patientUser: { readonly ownsEhr: (ehrId: string) => boolean } | undefined;
 }
 
+/** The template ids a composition write names, or why the proxy cannot read them. */
+export type SentTemplates =
+  | { readonly kind: "known"; readonly ids: readonly string[] }
+  | { readonly kind: "unknown"; readonly reason: string };
+
 /** What the check may read from the request and, with the launcher's credential, the CDR. */
 export interface AccessFacts {
+  /** The query parameters of the request. */
+  readonly query: URLSearchParams;
   /** The template id of the stored composition the request names (a pre-flight read). */
   storedTemplate(): Promise<Result<string, ProxyFailure>>;
-  /** The template ids the request body or `openehr-template-id` names, or `unknown`. */
-  sentTemplates(): readonly string[] | "unknown";
+  /** The template ids the request names in its headers, query and body. */
+  sentTemplates(): SentTemplates;
   /** Whether a stored query of the exact name exists (a pre-flight list). */
   storedQueryExists(): Promise<Result<boolean, ProxyFailure>>;
 }
@@ -147,6 +154,19 @@ async function checkComposition(
   facts: AccessFacts,
 ): Promise<Result<AccessPlan, ProxyFailure>> {
   const { token } = subject;
+  if (
+    endpoint.kind === "composition" &&
+    endpoint.versionOf !== undefined &&
+    (!endpoint.preflightUid.includes("::") ||
+      endpoint.preflightUid.split("::")[0] !== endpoint.versionOf)
+  ) {
+    // NOTE: ITS-REST 1.1.0 `versioned_composition_version_get_by_id.yaml`: the version belongs to
+    // the versioned object, and the pre-flight reads the version alone, so another's is refused.
+    return err({
+      kind: "not-found",
+      description: `version ${endpoint.preflightUid} is not a version of versioned composition ${endpoint.versionOf}`,
+    });
+  }
   const contexts = ehrContexts(subject, endpoint.ehrId);
   const letter = endpoint.kind === "composition-create" ? "c" : endpoint.permission;
   const what = `${endpoint.kind === "composition-create" ? "creating" : "this call on"} a composition`;
@@ -154,6 +174,17 @@ async function checkComposition(
   const anyTemplate = (c: ScopeContext) => scopeText(c, "composition", "*", letter);
   if (!anyOf(token, contexts, "composition", letter)) {
     return refuse(subject, contexts, anyTemplate, what, endpoint.ehrId);
+  }
+  if (endpoint.kind === "composition" && facts.query.has("version_at_time")) {
+    // NOTE: no specification governs this: our own design; the pre-flight reads the latest version,
+    // whose template need not be the one extant at version_at_time, so only a * pattern covers it.
+    return refuse(
+      subject,
+      contexts,
+      anyTemplate,
+      `${what} at version_at_time (the proxy reads only the latest version's template)`,
+      endpoint.ehrId,
+    );
   }
   const templates: string[] = [];
   if (endpoint.kind === "composition") {
@@ -165,15 +196,15 @@ async function checkComposition(
   }
   if (endpoint.kind === "composition-create" || endpoint.carriesComposition) {
     const sent = facts.sentTemplates();
-    if (sent === "unknown") {
+    if (sent.kind === "unknown") {
       return refuse(
         subject,
         contexts,
         anyTemplate,
-        `${what} whose template id the proxy cannot read (send openehr-template-id or a canonical JSON body with archetype_details.template_id)`,
+        `${what} whose template id the proxy cannot read: ${sent.reason}`,
       );
     }
-    templates.push(...sent);
+    templates.push(...sent.ids);
   }
   for (const id of templates) {
     if (!covers(token, contexts, "composition", letter, { kind: "id", id })) {

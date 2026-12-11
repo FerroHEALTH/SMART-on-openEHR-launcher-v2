@@ -10,9 +10,10 @@ import { getPeople } from "../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../discovery/features";
 import type { IssuerPath } from "../discovery/handler";
 import { getKeyRing } from "../keys/runtime";
+import { spent } from "../token/runtime";
 import { routeProxyRequest, serveProxy } from "./proxy";
 
-/** Answers a proxy request with the process's origin, keys, clock, CDR and demo users. */
+/** Answers a proxy request with the process's origin, keys, clock, CDR, demo users and spent ids. */
 export async function serveProxyNow(request: Request, path: IssuerPath): Promise<Response> {
   const { sealing, signing } = await getKeyRing();
   return serveProxy(request, path, {
@@ -23,6 +24,7 @@ export async function serveProxyNow(request: Request, path: IssuerPath): Promise
     features: IMPLEMENTED_FEATURES,
     cdr: await getCdrConfig(),
     people: await getPeople(),
+    spent,
   });
 }
 

@@ -9,6 +9,7 @@ import { type Issuer, openehrRestBase } from "../discovery/issuer";
 import { ArtefactError } from "../jose/artefact-error";
 import { verifyJwt } from "../jose/jwt";
 import type { SigningKeys } from "../keys/key-ring";
+import type { SpentIdStore } from "../spent-ids";
 import type { ProxyFailure } from "./errors";
 
 /** What a verified access token grants at the proxy. */
@@ -27,6 +28,7 @@ const claimsSchema = z.object({
   aud: z.union([z.string(), z.array(z.string())]),
   scope: z.string().optional(),
   ehrId: z.string().min(1).optional(),
+  fam: z.string().min(1).optional(),
 });
 
 function invalidToken(description: string): ProxyFailure {
@@ -38,14 +40,15 @@ function invalidToken(description: string): ProxyFailure {
  *
  * The token must be one this launcher signed (RS256, a published `kid`), with `typ` `at+jwt`,
  * `iss` the issuer of the request URL, an `aud` that contains the issuer's `org.openehr.rest`
- * base, and the clock inside its `nbf` and `exp`. Every refusal is `invalid_token` naming the
- * cause (RFC 6750 §3.1).
+ * base, the clock inside its `nbf` and `exp`, and a refresh family `fam` that is not revoked.
+ * Every refusal is `invalid_token` naming the cause (RFC 6750 §3.1).
  */
 export async function verifyProxyToken(
   token: string,
   issuer: Issuer,
   signing: SigningKeys,
   clock: Clock,
+  spent: SpentIdStore,
 ): Promise<Result<ProxyToken, ProxyFailure>> {
   let payload: unknown;
   try {
@@ -65,6 +68,16 @@ export async function verifyProxyToken(
   // token also names the UserInfo endpoint (decision T7).
   if (!(typeof aud === "string" ? aud === base : aud.includes(base))) {
     return err(invalidToken(`the access token aud does not contain ${base}`));
+  }
+  const { fam } = claims.data;
+  if (fam !== undefined && spent.isSpent("family", fam, clock.now())) {
+    // NOTE: RFC 6749 §4.1.2: the server "SHOULD revoke (when possible)" the tokens of a used
+    // code, as introspection does (decision 2026-12-11 on #19).
+    return err(
+      invalidToken(
+        "the access token belongs to a revoked grant: a used code or refresh token was presented again",
+      ),
+    );
   }
   // NOTE: RFC 9068 §2.2.3: a token without a scope claim grants no resource scope.
   const scopes =

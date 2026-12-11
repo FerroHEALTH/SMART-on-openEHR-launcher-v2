@@ -44,6 +44,15 @@ export function createStubCdrServer(
       });
       const send = () => {
         if (response.destroyed) return;
+        if (answer.breakAfter !== undefined) {
+          response.writeHead(answer.status, {
+            "Content-Type": "application/json",
+            "Content-Length": String(answer.breakAfter.length + 1024),
+            ...answer.headers,
+          });
+          response.write(answer.breakAfter, () => response.socket?.destroy());
+          return;
+        }
         response.writeHead(answer.status, {
           ...(answer.body === undefined ? {} : { "Content-Type": "application/json" }),
           ...answer.headers,

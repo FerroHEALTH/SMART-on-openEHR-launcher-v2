@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { STATUS_CODES } from "node:http";
 import type { Readable } from "node:stream";
 import { err, ok, type Result } from "../../lib/result";
 import type { CdrConfig } from "../cdr/config";
@@ -12,19 +13,24 @@ import {
 } from "../cdr/transport";
 import type { AccessPlan } from "./access";
 import type { ProxyFailure } from "./errors";
-import { corsHeaders } from "./response";
+import { encodeSegment } from "./path";
+import { corsHeaders, problemResponse } from "./response";
 import {
-  redactText,
+  type Replacement,
+  relayReplacements,
   relayTransform,
+  replaceText,
   rewriteCdrUrl,
   rewriteResultHref,
   type UrlRewrite,
 } from "./rewrite";
 
-/** What the forwarding layer needs: the CDR and, for tests, the socket factory. */
+/** What the forwarding layer needs: the CDR, the app's abort signal and the test socket factory. */
 export interface ForwardContext {
   readonly cdr: CdrConfig;
   readonly createConnection?: CreateConnection | undefined;
+  /** Aborts every CDR exchange of the request once the app goes away. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 // NOTE: ITS-REST 1.1.0 `docs/overview/Requests_and_responses.md`, "HTTP headers", with the
@@ -61,7 +67,7 @@ const RESPONSE_HEADERS: readonly string[] = [
 /** One request the proxy forwards, after every check passed. */
 export interface Forwarded {
   readonly method: string;
-  /** The path segments below the base, as the app sent them. */
+  /** The decoded path segments below the base, as the checks read them. */
   readonly segments: readonly string[];
   /** The query string, with its `?`, unchanged (P3). */
   readonly search: string;
@@ -69,12 +75,15 @@ export interface Forwarded {
   readonly body: Uint8Array | undefined;
 }
 
-/** Returns the CDR URL of a path below the configured base: the base, then the segments. */
+/**
+ * Returns the CDR URL of a path below the configured base: the base, then the decoded segments in
+ * their canonical encoding, so the CDR reads the path the proxy checked.
+ */
 export function cdrUrl(cdr: CdrConfig, segments: readonly string[], search = ""): URL {
-  return new URL(`${cdr.baseUrl}/${segments.join("/")}${search}`);
+  return new URL(`${cdr.baseUrl}/${segments.map(encodeSegment).join("/")}${search}`);
 }
 
-function failureOf(error: unknown): ProxyFailure {
+function failureOf(error: unknown, signal: AbortSignal | undefined): ProxyFailure {
   if (error instanceof CdrTransportError) {
     switch (error.kind) {
       case "connect-timeout":
@@ -95,7 +104,15 @@ function failureOf(error: unknown): ProxyFailure {
       }
     }
   }
-  throw error;
+  if (signal?.aborted === true) {
+    return {
+      kind: "bad-gateway",
+      description: "the app closed the request before the CDR answered",
+    };
+  }
+  // NOTE: no specification governs this: our own design; any other error comes from the socket or
+  // the body stream of the CDR's answer, so it is a broken gateway (RFC 9110 §15.6.3).
+  return { kind: "bad-gateway", description: "the configured CDR broke off its answer" };
 }
 
 async function exchange(
@@ -110,15 +127,22 @@ async function exchange(
   if (cdr.credential !== null) sent["authorization"] = cdr.credential.header();
   if (body !== undefined) sent["content-length"] = String(body.byteLength);
   try {
-    return ok(await sendToCdr({ method, url, headers: sent, body }, cdr, context.createConnection));
+    return ok(
+      await sendToCdr(
+        { method, url, headers: sent, body, signal: context.signal },
+        cdr,
+        context.createConnection,
+      ),
+    );
   } catch (error) {
-    return err(failureOf(error));
+    return err(failureOf(error, context.signal));
   }
 }
 
 async function readCapped(
   reply: CdrReply,
   maxBytes: number,
+  signal: AbortSignal | undefined,
 ): Promise<Result<Buffer, ProxyFailure>> {
   const chunks: Buffer[] = [];
   let total = 0;
@@ -136,7 +160,7 @@ async function readCapped(
       chunks.push(bytes);
     }
   } catch (error) {
-    return err(failureOf(error));
+    return err(failureOf(error, signal));
   }
   return ok(Buffer.concat(chunks));
 }
@@ -175,7 +199,7 @@ export async function preflightJson(
       description: `the configured CDR answered a pre-flight read with ${status}, where ITS-REST defines 200`,
     });
   }
-  const body = await readCapped(reply.value, context.cdr.maxResponseBytes);
+  const body = await readCapped(reply.value, context.cdr.maxResponseBytes, context.signal);
   if (!body.ok) return body;
   try {
     return ok(JSON.parse(body.value.toString("utf8")));
@@ -232,13 +256,54 @@ function filterList(
   );
 }
 
+// NOTE: RFC 9110 §8.3 and WHATWG Fetch, "X-Content-Type-Options": a relayed body is the CDR's,
+// so a browser neither sniffs, caches nor runs it as a page of the launcher's origin.
+const RELAY_HEADERS: Readonly<Record<string, string>> = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "sandbox",
+};
+
+async function relayBuffered(
+  reply: CdrReply,
+  plan: AccessPlan,
+  url: URL,
+  rewrite: UrlRewrite,
+  replacements: {
+    readonly secrets: readonly Replacement[];
+    readonly bases: readonly Replacement[];
+  },
+  context: ForwardContext,
+): Promise<Result<string, ProxyFailure>> {
+  const buffered = await readCapped(reply, context.cdr.maxResponseBytes, context.signal);
+  if (!buffered.ok) return buffered;
+  let value: unknown;
+  try {
+    value = JSON.parse(replaceText(buffered.value.toString("utf8"), replacements.secrets));
+  } catch {
+    return err({
+      kind: "bad-gateway",
+      description: "the configured CDR answered JSON that does not parse",
+    });
+  }
+  if (plan.listFilter !== undefined) {
+    const filtered = filterList(value, plan.listFilter);
+    if (!filtered.ok) return filtered;
+    value = filtered.value;
+  } else {
+    rewriteResultHref(value, url, rewrite);
+  }
+  return ok(replaceText(JSON.stringify(value), replacements.bases));
+}
+
 /**
  * Forwards one checked request to the configured CDR and relays its answer.
  *
  * The app's `Authorization` is replaced by the launcher's credential and only the ITS-REST request
  * headers go along; only the ITS-REST response headers come back, `Location` and `meta._href`
  * rewritten to the proxy base. A body streams through unless a list is filtered or a result set
- * rewritten, and every echo of the credential is removed on the way.
+ * rewritten; every echo of the credential is removed and every CDR base becomes the proxy base on
+ * the way, and a CDR 5xx body is replaced by problem JSON.
  */
 export async function forward(
   request: Forwarded,
@@ -261,11 +326,36 @@ export async function forward(
     body.resume();
     return err(credentialRefused(status));
   }
+  if (status >= 500) {
+    body.resume();
+    // NOTE: RFC 9457 §3: the CDR's own 5xx body may name its host, stack or credential, so the
+    // app gets the status with a problem object of the proxy's own instead.
+    return ok(
+      problemResponse(
+        status,
+        STATUS_CODES[status] ?? "Server Error",
+        `the configured CDR answered ${status}; the proxy does not relay its body`,
+      ),
+    );
+  }
+  if (plan.listFilter !== undefined && status !== 200 && status < 400) {
+    body.resume();
+    // NOTE: P7: a list is relayed only after it is filtered, which the proxy does for 200 alone.
+    return err({
+      kind: "bad-gateway",
+      description: `the configured CDR answered a list read with ${status}, where ITS-REST defines 200`,
+    });
+  }
   const secrets = cdr.credential?.echoForms() ?? [];
-  const out = new Headers(corsHeaders());
+  const split = {
+    secrets: relayReplacements(secrets, { ...rewrite, cdrBases: [] }),
+    bases: relayReplacements([], rewrite),
+  };
+  const all = [...split.secrets, ...split.bases];
+  const out = new Headers({ ...corsHeaders(), ...RELAY_HEADERS });
   for (const name of RESPONSE_HEADERS) {
     const value = reply.value.headers[name];
-    if (typeof value === "string") out.set(name, redactText(value, secrets));
+    if (typeof value === "string") out.set(name, replaceText(value, all));
   }
   const location = reply.value.headers.location;
   if (typeof location === "string") {
@@ -295,30 +385,10 @@ export async function forward(
   const isJson = /^application\/(?:[\w.+-]+\+)?json\b/i.test(out.get("content-type") ?? "");
   const isQuery = request.segments[0] === "query";
   if (status === 200 && (plan.listFilter !== undefined || (isQuery && isJson))) {
-    const buffered = await readCapped(reply.value, cdr.maxResponseBytes);
-    if (!buffered.ok) return buffered;
-    let text = redactText(buffered.value.toString("utf8"), secrets);
-    if (isJson || plan.listFilter !== undefined) {
-      let value: unknown;
-      try {
-        value = JSON.parse(text);
-      } catch {
-        return err({
-          kind: "bad-gateway",
-          description: "the configured CDR answered JSON that does not parse",
-        });
-      }
-      if (plan.listFilter !== undefined) {
-        const filtered = filterList(value, plan.listFilter);
-        if (!filtered.ok) return filtered;
-        value = filtered.value;
-      } else {
-        rewriteResultHref(value, url, rewrite);
-      }
-      text = JSON.stringify(value);
-    }
-    return ok(new Response(text, { status, headers: out }));
+    const text = await relayBuffered(reply.value, plan, url, rewrite, split, context);
+    if (!text.ok) return text;
+    return ok(new Response(text.value, { status, headers: out }));
   }
-  const stream = toWebStream(body).pipeThrough(relayTransform(secrets, cdr.maxResponseBytes));
+  const stream = toWebStream(body).pipeThrough(relayTransform(all, cdr.maxResponseBytes));
   return ok(new Response(stream, { status, headers: out }));
 }

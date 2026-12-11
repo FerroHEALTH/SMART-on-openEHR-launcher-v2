@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { redactText, relayTransform, rewriteCdrUrl, rewriteResultHref } from "./rewrite";
+import {
+  redactText,
+  relayReplacements,
+  relayTransform,
+  rewriteCdrUrl,
+  rewriteResultHref,
+  type UrlRewrite,
+} from "./rewrite";
 
 const CDR = "http://cdr.example.test:8080/rest/openehr/v1";
 const PUBLIC = "https://sandbox.example.org/ferroehr/rest/openehr/v1";
@@ -25,6 +32,10 @@ describe("rewriteCdrUrl", () => {
     ["another host", "https://elsewhere.example.test/rest/openehr/v1/ehr/e1"],
     ["a prefix that does not end at a segment", `${CDR}x/ehr`],
     ["a path outside the base", "/admin"],
+    ["a dot segment after the base (RFC 3986 §5.2.4)", `${CDR}/../admin`],
+    ["a dot segment after the public base", `${PUBLIC}/ehr/../../x`],
+    ["a percent-encoded dot segment", `${CDR}/%2e%2E/admin`],
+    ["a single dot segment", `${CDR}/./ehr`],
   ])("leaves out %s", (_, value) => {
     expect(rewriteCdrUrl(value, REQUEST, REWRITE)).toBeUndefined();
   });
@@ -52,14 +63,21 @@ describe("rewriteResultHref", () => {
   );
 });
 
-async function relay(chunks: string[], secrets: string[], max = 1024): Promise<string> {
+async function relay(
+  chunks: string[],
+  secrets: string[],
+  max = 1024,
+  rewrite: UrlRewrite = { cdrBases: [], proxyBase: PROXY },
+): Promise<string> {
   const source = new ReadableStream<Uint8Array>({
     start(controller) {
       for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
       controller.close();
     },
   });
-  return new Response(source.pipeThrough(relayTransform(secrets, max))).text();
+  return new Response(
+    source.pipeThrough(relayTransform(relayReplacements(secrets, rewrite), max)),
+  ).text();
 }
 
 describe("relayTransform", () => {
@@ -69,6 +87,13 @@ describe("relayTransform", () => {
 
   it("passes a body with no secret unchanged", async () => {
     expect(await relay(["one ", "two"], ["secret"])).toBe("one two");
+  });
+
+  it("rewrites a CDR base split across chunks to the proxy base", async () => {
+    const half = CDR.length / 2;
+    expect(
+      await relay([`see ${CDR.slice(0, half)}`, `${CDR.slice(half)}/ehr/e1`], [], 1024, REWRITE),
+    ).toBe(`see ${PROXY}/ehr/e1`);
   });
 
   it("errors past the byte limit", async () => {

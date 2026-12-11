@@ -11,6 +11,7 @@ import type { SealingKeys, SigningKeys } from "../../src/server/keys/key-ring";
 import { importSealingKey } from "../../src/server/keys/sealing-key";
 import { generateSigningKey } from "../../src/server/keys/signing-key";
 import { type ProxyContext, serveProxy } from "../../src/server/proxy/proxy";
+import { SpentIdStore } from "../../src/server/spent-ids";
 import { testOrigin } from "./origin";
 import { testPeople } from "./people";
 import {
@@ -91,6 +92,7 @@ export async function createProxyHarness(locationBase?: string): Promise<ProxyHa
     clock: fixedClock(PROXY_T0),
     features: new Set<never>(),
     people: testPeople,
+    spent: new SpentIdStore(),
     cdr: {
       baseUrl: cdrBase,
       credential: new CdrCredential(CDR_AUTHORIZATION, "CDR_PASSWORD_FILE"),
@@ -98,6 +100,7 @@ export async function createProxyHarness(locationBase?: string): Promise<ProxyHa
       connectTimeoutMs: 1000,
       publicBaseUrl: null,
       maxResponseBytes: 65_536,
+      maxRequestBytes: 65_536,
       adl2Templates: true,
       storedQueries: true,
       ...cdr,

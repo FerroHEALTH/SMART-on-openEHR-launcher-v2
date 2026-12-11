@@ -184,11 +184,21 @@ describe("the proxy is not an open proxy", () => {
     ["a path outside ITS-REST", "/fhir/Patient"],
     ["a CDR control path", "/__control/fail-next"],
     ["a backslash", "/ehr/a%5C..%5Cadmin"],
+    ["an encoded slash inside a segment", "/ehr/E%2Fcomposition%2FUID"],
+    ["a path parameter after a resource", "/query/aql;x::y"],
+    ["a dot segment with a path parameter", "/query/..;/..;"],
+    ["a dot segment with a path parameter below definition", "/definition/query/..;/..;"],
   ])("answers %s with 404 and forwards nothing", async (_, path) => {
     const before = harness.stub.received.length;
     const response = await harness.call("GET", path);
     expect(response.status).toBe(404);
     expect(harness.stub.received.length).toBe(before);
+  });
+
+  it("forwards the canonical encoding of the decoded segments, never the bytes as sent", async () => {
+    const token = await harness.token({ scope: "user/template-*.r" });
+    await harness.call("GET", "/definition/template/adl1.4/Vital%20sign%73", { token });
+    expect(harness.stub.received.at(-1)?.path).toBe("/definition/template/adl1.4/Vital%20signs");
   });
 
   it("answers a path that only starts like the base with 404", async () => {
@@ -288,13 +298,13 @@ describe("timeouts and limits (RFC 9110 §15.6.3, §15.6.5)", () => {
     await expect(response.text()).rejects.toThrow();
   });
 
-  it("answers 413 for a request body over the limit (RFC 9110 §15.5.14)", async () => {
+  it("answers 413 for a request body over CDR_MAX_REQUEST_BYTES (RFC 9110 §15.5.14)", async () => {
     const response = await harness.call(
       "POST",
       `${EHR}/composition`,
       { body: "x".repeat(64) },
       {},
-      { maxResponseBytes: 16 },
+      { maxRequestBytes: 16 },
     );
     expect(response.status).toBe(413);
   });

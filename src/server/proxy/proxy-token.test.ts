@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { base64url } from "jose";
+import { base64url, exportSPKI, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AUTH_ORIGIN, REDIRECT_URI, T0, VERIFIER } from "../../../tests/fixtures/authorize";
+import { createIntrospectHarness } from "../../../tests/fixtures/introspect";
 import { ehrLaunchInput } from "../../../tests/fixtures/launch-options";
+import { testOrigin } from "../../../tests/fixtures/origin";
 import {
   createProxyHarness,
   PROXY_BASE,
@@ -15,6 +18,7 @@ import { STUB_EHR } from "../../../tests/fixtures/stub-cdr";
 import { fixedClock } from "../clock";
 import { seal } from "../jose/seal";
 import { generateSigningKey } from "../keys/signing-key";
+import { serveProxy } from "./proxy";
 
 let harness: ProxyHarness;
 
@@ -153,6 +157,24 @@ describe("the proxy validates the access token (RFC 9068 §4)", () => {
     await expectChallenge(at, 401, "invalid_token", "expired");
   });
 
+  it("refuses an HS256 token keyed with the RSA public key (RFC 8725 §3.1)", async () => {
+    const pem = await exportSPKI(harness.signing.current.publicKey);
+    const token = await new SignJWT({
+      iss: PROXY_ORIGIN,
+      sub: "practitioner-01",
+      aud: PROXY_BASE,
+      client_id: "my-app",
+      scope: "system/composition-*.cruds",
+    })
+      .setProtectedHeader({ alg: "HS256", typ: "at+jwt", kid: harness.signing.current.kid })
+      .setIssuedAt(PROXY_T0)
+      .setExpirationTime(PROXY_T0 + 3600)
+      .sign(new TextEncoder().encode(pem));
+    const before = forwarded();
+    await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token");
+    expect(forwarded()).toBe(before);
+  });
+
   it("refuses a token before its nbf (RFC 7519 §4.1.5)", async () => {
     const token = await harness.token({ nbf: PROXY_T0 + 60 });
     await expectChallenge(await harness.call("GET", EHR, { token }), 401, "invalid_token", "nbf");
@@ -220,6 +242,49 @@ describe("the proxy under a /sim/{code} issuer", () => {
       issuerPath: { kind: "sim", code: "not-a-code" },
     });
     expect(response.status).toBe(404);
+    expect(forwarded()).toBe(before);
+  });
+});
+
+describe("the proxy refuses the access tokens of a revoked grant (RFC 6749 §4.1.2)", () => {
+  it("answers 401 invalid_token once the code that issued the token is replayed", async () => {
+    const x = await createIntrospectHarness();
+    const { code, body } = await x.grant("public");
+    const issuer = x.issuers.public;
+    const context = harness.context({
+      origin: testOrigin(AUTH_ORIGIN),
+      sealing: x.h.sealing,
+      signing: x.h.signing,
+      clock: fixedClock(T0),
+      spent: x.h.spent,
+    });
+    const call = () =>
+      serveProxy(
+        new Request(`${issuer.iss}/openehr/rest/v1/`, {
+          method: "OPTIONS",
+          headers: { Authorization: `Bearer ${body.access_token}` },
+        }),
+        issuer.path,
+        context,
+      );
+    expect((await call()).status).toBe(200);
+    const replay = await x.h.postToken(issuer.path, {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: VERIFIER,
+      client_id: "my-app",
+    });
+    expect(replay.status).toBe(400);
+    const before = forwarded();
+    const response = await call();
+    expect(response.status).toBe(401);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge.startsWith(`Bearer realm="${issuer.iss}/openehr/rest/v1"`)).toBe(true);
+    expect(challenge).toContain('error="invalid_token"');
+    const answer: Record<string, string> = await response.json();
+    expect(answer["error"]).toBe("invalid_token");
+    expect(answer["error_description"]).toContain("revoked grant");
     expect(forwarded()).toBe(before);
   });
 });

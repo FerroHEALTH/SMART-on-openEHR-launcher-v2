@@ -39,16 +39,21 @@ export class CdrCredential {
 
   /**
    * Returns every form of the secret a CDR could echo: the header value, its credential part and,
-   * for Basic, the decoded `user:password`; the proxy removes each from what it relays.
+   * for Basic, the decoded `user:password` and the password alone, each also JSON-escaped and
+   * URL-encoded; the proxy removes each from what it relays.
    */
   echoForms(): readonly string[] {
     const space = this.#header.indexOf(" ");
     const token = space < 0 ? this.#header : this.#header.slice(space + 1);
     const forms = [this.#header, token];
     if (this.#header.toLowerCase().startsWith("basic ")) {
-      forms.push(Buffer.from(token, "base64").toString("utf8"));
+      const pair = Buffer.from(token, "base64").toString("utf8");
+      const password = pair.slice(pair.indexOf(":") + 1);
+      for (const plain of [pair, password]) {
+        forms.push(plain, JSON.stringify(plain).slice(1, -1), encodeURIComponent(plain));
+      }
     }
-    return forms.filter((form) => form.length > 0);
+    return [...new Set(forms.filter((form) => form.length > 0))];
   }
 
   toString(): string {
@@ -76,8 +81,10 @@ export interface CdrConfig {
   readonly connectTimeoutMs: number;
   /** A further prefix the CDR writes in `Location` and `meta._href`, or `null`. */
   readonly publicBaseUrl: string | null;
-  /** The most octets the proxy buffers of one body. */
+  /** The most octets the proxy buffers of one CDR answer. */
   readonly maxResponseBytes: number;
+  /** The most octets the proxy reads of one request body. */
+  readonly maxRequestBytes: number;
   /** Whether the CDR serves the ADL 2 template endpoints. */
   readonly adl2Templates: boolean;
   /** Whether the CDR serves stored queries. */
@@ -107,9 +114,16 @@ export const cdrEnvironmentSchema = z.object({
   CDR_MAX_RESPONSE_BYTES: optional(
     z.string().regex(/^[1-9][0-9]{0,9}$/, "must be a whole number of octets"),
   ),
+  CDR_MAX_REQUEST_BYTES: optional(
+    z.string().regex(/^[1-9][0-9]{0,9}$/, "must be a whole number of octets"),
+  ),
   CDR_ADL2_TEMPLATES: optional(z.enum(["true", "false"], { error: "must be true or false" })),
   CDR_STORED_QUERIES: optional(z.enum(["true", "false"], { error: "must be true or false" })),
 });
+
+// NOTE: no specification governs this: our own design; section 4 plans both variables, which the
+// server does not read yet, so a set one stops the start instead of being ignored (fail loud).
+const NOT_IMPLEMENTED = ["CDR_CA_FILE", "CDR_ITS_REST_VERSION"] as const;
 
 function refuse(problems: readonly string[], cause?: unknown): never {
   throw new ConfigError("invalid-cdr", `CDR configuration refused: ${problems.join("; ")}`, {
@@ -211,6 +225,12 @@ export async function loadCdrConfig(
       ? ok(null)
       : parseBaseUrl(vars.CDR_PUBLIC_BASE_URL, "CDR_PUBLIC_BASE_URL");
   if (!publicBaseUrl.ok) problems.push(publicBaseUrl.error);
+  for (const name of NOT_IMPLEMENTED) {
+    const value = env[name];
+    if (value !== undefined && value !== "") {
+      problems.push(`${name} is not implemented yet, so the server cannot honour it: unset it`);
+    }
+  }
   const source: SecretSource = password.ok ? password.value : { kind: "unset" };
   if (password.ok) problems.push(...credentialProblems(vars.CDR_AUTH, vars.CDR_USERNAME, source));
   if (!baseUrl.ok || !publicBaseUrl.ok || problems.length > 0) refuse(problems);
@@ -221,6 +241,7 @@ export async function loadCdrConfig(
     connectTimeoutMs: Number(vars.CDR_CONNECT_TIMEOUT_MS ?? "2000"),
     publicBaseUrl: publicBaseUrl.value,
     maxResponseBytes: Number(vars.CDR_MAX_RESPONSE_BYTES ?? "16777216"),
+    maxRequestBytes: Number(vars.CDR_MAX_REQUEST_BYTES ?? "4194304"),
     adl2Templates: (vars.CDR_ADL2_TEMPLATES ?? "true") === "true",
     storedQueries: (vars.CDR_STORED_QUERIES ?? "true") === "true",
   };

@@ -65,7 +65,10 @@ function json(
   });
 }
 
-function problem(status: number, title: string, detail: string): Response {
+/**
+ * Builds an RFC 9457 problem details answer of the proxy, with the CORS headers and no cache.
+ */
+export function problemResponse(status: number, title: string, detail: string): Response {
   // NOTE: RFC 9457 §3: a problem details object with type, title, status and detail; the
   // detail names the cause and never the CDR credential.
   return json(
@@ -121,11 +124,11 @@ export function toProxyResponse(failure: ProxyFailure, realm: string, method: st
     case "method":
       return refuseMethod(method, { declared: failure.allowed, crossOrigin: PROXY_CROSS_ORIGIN });
     case "too-large":
-      return problem(413, "Content Too Large", failure.description);
+      return problemResponse(413, "Content Too Large", failure.description);
     case "bad-gateway":
-      return problem(502, "Bad Gateway", failure.description);
+      return problemResponse(502, "Bad Gateway", failure.description);
     case "gateway-timeout":
-      return problem(504, "Gateway Timeout", failure.description);
+      return problemResponse(504, "Gateway Timeout", failure.description);
     default: {
       const unreachable: never = failure;
       return unreachable;

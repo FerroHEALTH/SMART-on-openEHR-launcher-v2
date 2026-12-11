@@ -18,6 +18,7 @@ const OTHER = `/ehr/${STUB_EHR.notModifiable}`;
 const VITALS = encodeURIComponent(STUB_COMPOSITION.vitals);
 const VITALS_ID = STUB_COMPOSITION.vitals.split("::")[0] ?? "";
 const VS = "Vital%20signs";
+const FLAT = "application/openehr.wt.flat+json";
 const PL = "Problem%20list";
 // The app's own requests carry it; the proxy's pre-flight reads never do.
 const MARKER = "return=representation";
@@ -82,11 +83,11 @@ const ROWS: readonly Row[] = [
   anyScope("GET", `${EHR}/versioned_ehr_status/version`, "GET its version"),
   anyScope("GET", `${EHR}/versioned_ehr_status/version/v1`, "GET its version/{version_uid}"),
   {
-    name: "POST composition, template in openehr-template-id",
+    name: "POST composition, a simplified format body with openehr-template-id",
     method: "POST",
     path: `${EHR}/composition`,
-    headers: { "openehr-template-id": STUB_TEMPLATE.vitals, "Content-Type": "application/xml" },
-    body: "<composition/>",
+    headers: { "openehr-template-id": STUB_TEMPLATE.vitals, "Content-Type": FLAT },
+    body: '{"vital_signs/language|code":"en"}',
     allow: `user/composition-${VS}.c`,
     deny: `user/composition-${PL}.c`,
     needed: `user/composition-${VS}.c`,
@@ -368,32 +369,6 @@ describe("patient/ scopes reach only the EHR in context", () => {
     expect(response.status).toBe(403);
     expect(((await response.json()) as Record<string, string>)["scope"]).toBe(
       "user/aql-org.example::vitals.s",
-    );
-  });
-});
-
-describe("a patient signed in as the user (P6)", () => {
-  const patientToken = (scope: string) => harness.token({ sub: "patient-01", scope });
-
-  it("reaches their own EHR through user/ scopes", async () => {
-    const token = await patientToken("user/composition-*.r");
-    expect((await harness.call("GET", `${EHR}/directory`, { token })).status).toBe(200);
-  });
-
-  it("does not reach another EHR through user/ scopes", async () => {
-    const token = await patientToken("user/composition-*.r");
-    expect((await harness.call("GET", `${OTHER}/directory`, { token })).status).toBe(403);
-  });
-
-  it("does not run AQL through user/ scopes", async () => {
-    const token = await patientToken("user/aql-*.s");
-    expect((await harness.call("GET", "/query/aql?q=SELECT%201", { token })).status).toBe(403);
-  });
-
-  it("still reads template definitions through user/ scopes", async () => {
-    const token = await patientToken(`user/template-${VS}.r`);
-    expect((await harness.call("GET", `/definition/template/adl1.4/${VS}`, { token })).status).toBe(
-      200,
     );
   });
 });

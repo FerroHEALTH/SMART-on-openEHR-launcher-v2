@@ -3,36 +3,36 @@
 
 import { err, ok, type Result } from "../../lib/result";
 
-/** The path below the proxy base: the segments as sent, to forward, and decoded, to check. */
-export interface ProxyPath {
-  readonly raw: readonly string[];
-  readonly decoded: readonly string[];
-}
-
 // NOTE: RFC 3986 §3.3: a segment is pchar = unreserved / pct-encoded / sub-delims / ":" / "@".
 const PCHARS = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
-const CONTROL = /[\u0000-\u001f\u007f]/;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+// NOTE: no specification governs this: our own design; `/` and `\` inside a segment and `;`
+// (a path parameter to Tomcat and Spring, as in `..;`) could make the CDR see another path than the
+// one checked, so a segment that decodes to one is refused (docs/architecture.md section 3.10).
+const SEPARATORS = /[/\\;]/;
+// NOTE: RFC 3986 §2.3 and §3.3: unreserved characters and the sub-delims other than `;`, `:` and
+// `@` stay as they are; every other octet is percent-encoded in upper case (§2.1).
+const KEEP = /[A-Za-z0-9\-._~!$&'()*+,=:@]/;
 
 /**
- * Splits the path below the proxy base into segments, refusing every form that could leave the
- * configured CDR base on the CDR or on the way there.
+ * Splits the path below the proxy base into decoded segments, refusing every form that could leave
+ * the configured CDR base or reach another resource than the one checked.
  *
  * The remainder is empty or `/` for the API root. Otherwise every segment is non-empty, holds only
- * RFC 3986 `pchar`, decodes as UTF-8 without control characters, and neither it nor any part of it
- * between decoded `/` or `\` is `.` or `..` (RFC 3986 §5.2.4), so an encoded `%2e%2e` or `..%2F`
- * never reaches the CDR. The refusal says which segment broke which rule.
+ * RFC 3986 `pchar`, is decoded once as UTF-8, and its value holds no control character, no `/`,
+ * `\` or `;`, and is not `.` or `..` (RFC 3986 §5.2.4). The refusal says which segment broke which
+ * rule.
  */
-export function splitProxyPath(remainder: string): Result<ProxyPath, string> {
+export function splitProxyPath(remainder: string): Result<readonly string[], string> {
   if (remainder === "" || remainder === "/") {
-    return ok({ raw: [], decoded: [] });
+    return ok([]);
   }
   if (!remainder.startsWith("/")) {
     return err("the path does not continue below the proxy base");
   }
-  const raw = remainder.slice(1).split("/");
   const decoded: string[] = [];
-  for (const [index, segment] of raw.entries()) {
+  for (const [index, segment] of remainder.slice(1).split("/").entries()) {
     const at = `path segment ${index + 1}`;
     if (segment === "") {
       return err(`${at} is empty: the path holds // or ends in /`);
@@ -49,10 +49,29 @@ export function splitProxyPath(remainder: string): Result<ProxyPath, string> {
     if (CONTROL.test(value)) {
       return err(`${at} decodes to a control character`);
     }
-    if (value.split(/[/\\]/).some((part) => part === "." || part === "..")) {
-      return err(`${at} decodes to a dot segment, which could leave the CDR base`);
+    if (SEPARATORS.test(value)) {
+      return err(`${at} decodes to /, \\ or ;, which the CDR could read as another path`);
+    }
+    if (value === "." || value === "..") {
+      return err(`${at} is a dot segment, which could leave the CDR base`);
     }
     decoded.push(value);
   }
-  return ok({ raw, decoded });
+  return ok(decoded);
+}
+
+/**
+ * Encodes one decoded segment in the canonical form the proxy forwards: every octet outside
+ * RFC 3986 unreserved, the sub-delims but `;`, `:` and `@` is percent-encoded in upper case.
+ */
+export function encodeSegment(value: string): string {
+  let out = "";
+  for (const char of value) {
+    out += KEEP.test(char)
+      ? char
+      : [...new TextEncoder().encode(char)]
+          .map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, "0")}`)
+          .join("");
+  }
+  return out;
 }
