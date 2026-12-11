@@ -11,18 +11,31 @@ import {
   Outlet,
   Scripts,
   useHydrated,
+  useMatches,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { PAGE_WIDTH } from "@/components/layout/page-width";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
+import { cn } from "@/lib/utils";
 import { buildInfoQueryOptions } from "@/server/build-info/queries";
 import { pageMethodMiddleware } from "@/server/http/page-methods";
 import appCss from "@/styles/app.css?url";
 
 export interface RouterContext {
   queryClient: QueryClient;
+}
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    /**
+     * `false` on a page that stands in for an EHR's or an app's own screen (the simulated EHR
+     * frame, the sample app), which shows its own sandbox line in place of the site footer.
+     */
+    siteFooter?: false;
+  }
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -56,12 +69,15 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   // The server renders "false" and React sets "true" once it owns the page, so the e2e journeys
   // act only on a page whose handlers are attached (tests/e2e-support/hydration.ts, #178).
   const hydrated = useHydrated();
+  const showsSiteFooter = useMatches({
+    select: (matches) => matches.every((match) => match.staticData.siteFooter !== false),
+  });
   return (
     <html lang="en" data-hydrated={hydrated ? "true" : "false"}>
       <head>
         <HeadContent />
       </head>
-      <body>
+      <body className="flex min-h-svh flex-col">
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-foreground focus:ring-3 focus:ring-ring"
@@ -73,9 +89,9 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
             The launcher needs JavaScript: its forms and pickers do not work without it.
           </p>
         </noscript>
-        {children}
+        <div className="flex flex-1 flex-col">{children}</div>
         {/* In the shell, so the not-found and error pages carry the footer as well. */}
-        <SiteFooter />
+        {showsSiteFooter ? <SiteFooter /> : null}
         <Toaster position="top-center" />
         <Scripts />
       </body>
@@ -86,7 +102,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
 /** Lays out a page outside the route tree (not found, error) with one heading and a way home. */
 function StatusPage({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
-    <main id="main" className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-16">
+    <main id="main" className={cn(PAGE_WIDTH, "flex flex-col gap-4 py-16")}>
       <h1 className="font-heading text-2xl font-semibold">{title}</h1>
       {children}
     </main>

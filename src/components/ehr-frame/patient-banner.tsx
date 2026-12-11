@@ -31,16 +31,16 @@ export function PatientBanner({ banner }: Readonly<{ banner: Banner }>) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <UserRoundIcon aria-hidden="true" className="size-5 shrink-0" />
-        <h2 id="patient-banner-heading" className="text-lg font-semibold">
+        <h2 id="patient-banner-heading" className="text-lg font-semibold text-primary">
           {display === null ? "Patient" : formatPersonName(display.name)}
         </h2>
         {display !== null && display.deceasedDate !== null ? (
-          <Badge variant="destructive">
+          <Badge className="bg-warning-ground text-warning">
             <CrossIcon aria-hidden="true" />
             Deceased
           </Badge>
         ) : null}
-        <Badge variant="secondary">
+        <Badge className="bg-warning-ground text-warning">
           <FlaskConicalIcon aria-hidden="true" />
           Synthetic display data
         </Badge>

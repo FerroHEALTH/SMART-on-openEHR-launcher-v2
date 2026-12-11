@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import type { BuildInfo } from "@/lib/build-info";
 import { pageTitle } from "@/lib/page-title";
 import { ConsentStep } from "./consent-step";
 import { EhrStep } from "./ehr-step";
@@ -119,17 +118,12 @@ function RequestDetails({ view }: Readonly<{ view: StepView }>) {
  * The page works without script: each form is a native `POST` or `GET`, so the server answers
  * with the next page, the same page filtered, or the redirect to the app.
  */
-export function StepPage({
-  view,
-  stylesheet,
-  buildInfo,
-}: Readonly<{ view: StepView; stylesheet: string; buildInfo: BuildInfo }>) {
+export function StepPage({ view, stylesheet }: Readonly<{ view: StepView; stylesheet: string }>) {
   const total = view.done.length + view.remaining.length;
   return (
     <FlowDocument
       title={stepTitle(view.step)}
       stylesheet={stylesheet}
-      buildInfo={buildInfo}
       width={view.step === "ehr-picker" ? "wide" : "narrow"}
     >
       <Card>
@@ -138,7 +132,7 @@ export function StepPage({
             <p className="text-sm text-muted-foreground">
               Step {view.done.length + 1} of {total}
             </p>
-            <Badge variant="secondary">
+            <Badge className="bg-warning-ground text-warning">
               <FlaskConicalIcon aria-hidden="true" />
               Simulated
             </Badge>

@@ -89,7 +89,8 @@ describe("GET {iss}/auth/steps", () => {
     expect(html).toContain("signed with sandbox keys");
     expect(html).toContain("Step 1 of 3");
     expect(html).toContain("Simulated");
-    expect(html).toContain("<footer");
+    // A simulated step stands in for an EHR's screen, so it carries no launcher footer (#184).
+    expect(html).not.toContain("<footer");
     expect(html).toContain("<title>Sign in (simulated)");
     expect(html).not.toContain("<script");
   });

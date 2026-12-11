@@ -57,16 +57,17 @@ async function expectNoAxeViolations(page: Page) {
   expect(results.violations).toEqual([]);
 }
 
-/** Checks what every page of the flow says about itself: a simulation, synthetic data, the footer. */
+/**
+ * Checks what every page of the flow says about itself: a simulation and synthetic data, and no
+ * launcher footer, since the page stands in for an EHR's own screen (#184).
+ */
 async function expectSandboxFrame(page: Page, step: string) {
   await expect(page.getByText(step, { exact: true })).toBeVisible();
   await expect(page.getByText("Simulated", { exact: true })).toBeVisible();
   await expect(
     page.getByText("SMART on openEHR launcher sandbox. No real data, no real accounts."),
   ).toBeVisible();
-  const footer = page.getByRole("contentinfo");
-  await expect(footer).toContainText("signed with sandbox keys");
-  await expect(footer.getByRole("link", { name: "openEHR community forum" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
 }
 
 async function expectNoPageScroll(page: Page) {

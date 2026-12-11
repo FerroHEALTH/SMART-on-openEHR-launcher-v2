@@ -92,10 +92,10 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
     await openCdrSection(page, search.toString());
     await checkWithBasicLogin(page);
     await expect(page.getByRole("region", { name: "Launch" }).getByRole("status")).toContainText(
-      "Ready.",
+      "Enter your app’s launch URL to use Launch, or launch the sample app.",
     );
     const opened = context.waitForEvent("page");
-    await page.getByRole("button", { name: "Launch", exact: true }).click();
+    await page.getByRole("button", { name: "Launch the sample app" }).click();
     const app = await opened;
 
     await expect(app).toHaveTitle(/^Sign in \(simulated\)/);

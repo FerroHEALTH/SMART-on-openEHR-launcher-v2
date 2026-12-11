@@ -18,6 +18,8 @@ import { pageTitle } from "@/lib/page-title";
 import { clearSession, readSession, type SampleSession } from "@/lib/sample-app/storage";
 
 export const Route = createFileRoute("/sample-app/")({
+  // The sample app stands in for a developer's own app: its own sandbox line, no footer (#184).
+  staticData: { siteFooter: false },
   head: () => ({ meta: [{ title: pageTitle("Sample app") }] }),
   component: SampleAppHome,
 });

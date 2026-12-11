@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useStore } from "@tanstack/react-form";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -10,32 +11,53 @@ import { Textarea } from "@/components/ui/textarea";
 import { FieldErrors, FieldHelp, type FieldTextProps, useFieldWiring } from "./field-parts";
 import { useFieldContext } from "./form-context";
 
-/** Renders a text input with its label, help text and error. */
+/**
+ * Renders a text input with its label, help text and error. `action` joins a button to the input
+ * as one control and `aside` sits beside the pair, wrapping under it on a narrow screen; the help
+ * text and the error stay under the row.
+ */
 export function TextField({
   label,
   description,
+  action,
+  aside,
   ...input
-}: FieldTextProps &
-  Pick<
+}: FieldTextProps & {
+  readonly action?: ReactNode;
+  readonly aside?: ReactNode;
+} & Pick<
     ComponentProps<"input">,
     "type" | "inputMode" | "autoComplete" | "spellCheck" | "placeholder"
   >) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const wiring = useFieldWiring(description !== undefined);
+  const control = (
+    <Input
+      id={wiring.id}
+      name={field.name}
+      value={value}
+      onChange={(event) => field.handleChange(event.target.value)}
+      onBlur={field.handleBlur}
+      className="h-9"
+      {...wiring.aria}
+      {...input}
+    />
+  );
   return (
     <Field data-invalid={wiring.invalid || undefined}>
       <FieldLabel htmlFor={wiring.id}>{label}</FieldLabel>
-      <Input
-        id={wiring.id}
-        name={field.name}
-        value={value}
-        onChange={(event) => field.handleChange(event.target.value)}
-        onBlur={field.handleBlur}
-        className="h-9"
-        {...wiring.aria}
-        {...input}
-      />
+      {action === undefined && aside === undefined ? (
+        control
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <ButtonGroup className="w-auto min-w-0 flex-[1_1_16rem]">
+            {control}
+            {action}
+          </ButtonGroup>
+          {aside}
+        </div>
+      )}
       <FieldHelp id={wiring.descriptionId}>{description}</FieldHelp>
       <FieldErrors id={wiring.errorId} messages={wiring.messages} />
     </Field>

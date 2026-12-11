@@ -5,7 +5,7 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -27,6 +27,15 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-ground: var(--destructive-ground);
+  --color-success: var(--success);
+  --color-success-ground: var(--success-ground);
+  --color-warning: var(--warning);
+  --color-warning-ground: var(--warning-ground);
+  --color-info: var(--info);
+  --color-info-ground: var(--info-ground);
+  --color-border-strong: var(--border-strong);
+  --color-primary-hover: var(--primary-hover);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -50,75 +59,101 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* The FerroHEALTH palette, copied by value from FerroUI 0.6.11
+   (FerroHEALTH/FerroUI, crates/ferrohealth-ui/css/ferrohealth-ui.css, the role layer):
+   the slate neutrals, the library's default slate-blue accent and the status families.
+   The launcher cannot depend on that crate, so a change there is copied here by hand;
+   tests/unit/theme-contrast.test.ts holds every pair the pages use to WCAG 2.2 AA. */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  /* Darker than the shadcn default, so muted text keeps 4.5:1 on --muted (WCAG 1.4.3). */
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  /* Darker than the shadcn default, so destructive text keeps 4.5:1 on its tinted fill. */
-  --destructive: oklch(0.505 0.213 27.518);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  color-scheme: light;
+  --background: #f8fafc; /* surface */
+  --foreground: #0f172a; /* ink */
+  --card: #ffffff; /* surface-raised */
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #3f6070; /* accent */
+  --primary-hover: #2f4a57; /* accent-hover */
+  --primary-foreground: #ffffff; /* accent-ink */
+  --secondary: #f1f5f9; /* surface-sunken */
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9; /* surface-sunken */
+  --muted-foreground: #526073; /* muted */
+  --accent: rgb(63 96 112 / 0.1); /* accent-tint */
+  --accent-foreground: #0f172a;
+  --destructive: #b91c1c; /* bad */
+  --destructive-ground: #fef2f2;
+  --success: #047857; /* ok */
+  --success-ground: #ecfdf5;
+  --warning: #b45309; /* warn */
+  --warning-ground: #fffbeb;
+  --info: #1d4ed8;
+  --info-ground: #eff6ff;
+  --border: #e2e8f0; /* edge */
+  --border-strong: #cbd5e1; /* edge-strong */
+  --input: #64748b; /* edge-control: a control's edge keeps 3:1 (WCAG 1.4.11) */
+  --ring: #3f6070; /* focus */
+  --chart-1: #3f6070;
+  --chart-2: #047857;
+  --chart-3: #b45309;
+  --chart-4: #1d4ed8;
+  --chart-5: #526073;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #f1f5f9;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #3f6070;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(63 96 112 / 0.1);
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #3f6070;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+/* FerroUI's dark block, applied when the system asks for dark. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #0b1020;
+    --foreground: #f1f5f9;
+    --card: #0f172a;
+    --card-foreground: #f1f5f9;
+    --popover: #0f172a;
+    --popover-foreground: #f1f5f9;
+    --primary: #93b4c4;
+    --primary-hover: #b8cfda;
+    --primary-foreground: #0f172a;
+    --secondary: #1e293b;
+    --secondary-foreground: #f1f5f9;
+    --muted: #1e293b;
+    --muted-foreground: #94a3b8;
+    --accent: rgb(147 180 196 / 0.12);
+    --accent-foreground: #f1f5f9;
+    --destructive: #fca5a5;
+    --destructive-ground: rgb(239 68 68 / 0.12);
+    --success: #6ee7b7;
+    --success-ground: rgb(16 185 129 / 0.12);
+    --warning: #fcd34d;
+    --warning-ground: rgb(245 158 11 / 0.12);
+    --info: #93c5fd;
+    --info-ground: rgb(59 130 246 / 0.14);
+    --border: #1e293b;
+    --border-strong: #334155;
+    --input: #748297;
+    --ring: #93b4c4;
+    --chart-1: #93b4c4;
+    --chart-2: #6ee7b7;
+    --chart-3: #fcd34d;
+    --chart-4: #93c5fd;
+    --chart-5: #94a3b8;
+    --sidebar: #1e293b;
+    --sidebar-foreground: #f1f5f9;
+    --sidebar-primary: #93b4c4;
+    --sidebar-primary-foreground: #0f172a;
+    --sidebar-accent: rgb(147 180 196 / 0.12);
+    --sidebar-accent-foreground: #f1f5f9;
+    --sidebar-border: #1e293b;
+    --sidebar-ring: #93b4c4;
+  }
 }
 
 @layer base {

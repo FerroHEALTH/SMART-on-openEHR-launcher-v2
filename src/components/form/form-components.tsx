@@ -13,24 +13,59 @@ import { errorMessages } from "./field-errors";
 import { useFormContext } from "./form-context";
 
 /**
- * Renders the submit button: it shows a spinner and refuses a second submit while one runs, and
+ * Renders a submit button: it shows a spinner and refuses a second submit while one runs, and
  * stays enabled while the form is invalid, so a press reveals the reason. It stays disabled until
  * the page is hydrated, so a press or an Enter never sends the form natively, with every field
  * (a client secret too) in the page URL.
+ *
+ * `meta` submits the form with that meta from a plain button, for a second way to submit.
+ * `unavailable` marks the button `aria-disabled` and calls `onUnavailable` in place of a submit:
+ * it stays in the tab order, and `describedBy` names the text that says why (WCAG 2.2 SC 4.1.2).
  */
 export function SubmitButton({
   children,
   className,
-}: Readonly<{ children: ReactNode; className?: string }>) {
+  variant = "default",
+  meta,
+  unavailable = false,
+  onUnavailable,
+  describedBy,
+}: Readonly<{
+  children: ReactNode;
+  className?: string;
+  variant?: "default" | "outline";
+  meta?: unknown;
+  unavailable?: boolean;
+  onUnavailable?: () => void;
+  describedBy?: string;
+}>) {
   const form = useFormContext();
   const submitting = useStore(form.store, (state) => state.isSubmitting);
   const hydrated = useHydrated();
+  const plain = meta !== undefined;
   return (
     <Button
-      type="submit"
+      type={plain ? "button" : "submit"}
+      variant={variant}
       disabled={submitting || !hydrated}
-      // Not dimmed before hydration, so hydrating the page changes nothing a user sees.
-      className={cn(className, !hydrated && "disabled:opacity-100")}
+      aria-disabled={unavailable || undefined}
+      aria-describedby={describedBy}
+      className={cn(
+        "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+        className,
+        // Not dimmed before hydration, so hydrating the page changes nothing a user sees.
+        !hydrated && "disabled:opacity-100",
+      )}
+      onClick={(event) => {
+        if (unavailable) {
+          // An implicit submission (Enter in a field) clicks this button too; cancelling the
+          // click cancels that submission (HTML Living Standard §4.10.21.2).
+          event.preventDefault();
+          onUnavailable?.();
+          return;
+        }
+        if (plain) void form.handleSubmit(meta);
+      }}
     >
       {submitting ? <Spinner aria-hidden="true" data-icon="inline-start" /> : null}
       {children}

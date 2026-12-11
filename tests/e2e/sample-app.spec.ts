@@ -48,10 +48,10 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await page.goto("/");
     // The empty form launches the sample app with the first fixture EHR (#28).
     await expect(page.getByRole("region", { name: "Launch" }).getByRole("status")).toContainText(
-      "Ready. Practitioner EHR launch, open client.",
+      "Practitioner EHR launch, open client.",
     );
     const opened = context.waitForEvent("page");
-    await page.getByRole("button", { name: "Launch", exact: true }).click();
+    await page.getByRole("button", { name: "Launch the sample app" }).click();
     const app = await opened;
 
     await signInAndAllow(app);
@@ -93,7 +93,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
 
   test("a standalone launch through the EHR choice ends in an AQL result", async ({ page }) => {
     await page.goto("/?launchType=standalone");
-    await page.getByRole("link", { name: "Open the sample app" }).click();
+    await page.getByRole("link", { name: "Launch the sample app" }).click();
     await signInAndAllow(page);
     await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
     await page.getByRole("radio", { name: /^Select Lotte Brandsma/ }).check();
@@ -138,7 +138,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
   }) => {
     await page.goto("/?simulatedError=authorize-invalid-scope");
     const opened = context.waitForEvent("page");
-    await page.getByRole("button", { name: "Launch", exact: true }).click();
+    await page.getByRole("button", { name: "Launch the sample app" }).click();
     const app = await opened;
     await expect(app).toHaveURL(/\/sample-app\/callback$/);
     const alert = app.getByRole("alert");
@@ -155,7 +155,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     // A patient signed in as the user runs no AQL through a user/ scope (proxy rule P6).
     await page.goto("/?userType=patient&skipLogin=true&skipConsent=true");
     const opened = context.waitForEvent("page");
-    await page.getByRole("button", { name: "Launch", exact: true }).click();
+    await page.getByRole("button", { name: "Launch the sample app" }).click();
     const app = await opened;
     await expect(app).toHaveURL(/\/sample-app\/?$/);
     await waitForHydration(app);
@@ -179,7 +179,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
       "/?userType=patient&skipLogin=true&skipConsent=true&simulatedError=request-expired-token",
     );
     const opened = context.waitForEvent("page");
-    await page.getByRole("button", { name: "Launch", exact: true }).click();
+    await page.getByRole("button", { name: "Launch the sample app" }).click();
     const app = await opened;
     await expect(app).toHaveURL(/\/sample-app\/?$/);
     await expect(app.getByRole("region", { name: "Access token claims" })).toContainText(

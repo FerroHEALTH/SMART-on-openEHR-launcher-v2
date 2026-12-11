@@ -4,12 +4,14 @@
 import type { ReactNode } from "react";
 import { Separator } from "@/components/ui/separator";
 import { type BuildInfo, commitUrl, REPOSITORY_URL, releaseUrl, shortSha } from "@/lib/build-info";
+import { cn } from "@/lib/utils";
+import { PAGE_WIDTH } from "./page-width";
 
 const FORUM_URL = "https://discourse.openehr.org";
 const DOCS_URL = "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/";
 
 const linkClass =
-  "rounded-sm font-medium text-foreground underline underline-offset-4 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "rounded-sm font-medium text-primary underline underline-offset-4 outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 function FooterLink({ href, children }: Readonly<{ href: string; children: ReactNode }>) {
   return (
@@ -20,22 +22,23 @@ function FooterLink({ href, children }: Readonly<{ href: string; children: React
 }
 
 // The links below name the build in hidden text around the visible value, so each link makes
-// sense out of context (WCAG 2.4.4) and its visible text is part of its name (WCAG 2.5.3).
+// sense out of context (WCAG 2.4.4) and its visible text is part of its name (WCAG 2.5.3). The
+// spaces sit outside the hidden spans: a browser drops white space at the edge of an absolutely
+// positioned box, so a space inside one never reaches the name or a copied text.
 
 function VersionValue({ info }: Readonly<{ info: BuildInfo }>) {
   const { version, revision } = info;
   if (version.kind === "release") {
     return (
       <FooterLink href={releaseUrl(version.version)}>
-        <span className="sr-only">Release notes of version </span>
-        {version.version}
+        <span className="sr-only">Release notes of version</span> {version.version}
       </FooterLink>
     );
   }
   if (revision.kind === "known") {
     return (
       <FooterLink href={commitUrl(revision.sha)}>
-        dev<span className="sr-only"> build of commit {revision.sha}</span>
+        dev <span className="sr-only">build of commit {revision.sha}</span>
       </FooterLink>
     );
   }
@@ -49,24 +52,27 @@ function CommitValue({ info }: Readonly<{ info: BuildInfo }>) {
   }
   return (
     <FooterLink href={commitUrl(revision.sha)}>
-      <span className="sr-only">Commit </span>
-      {shortSha(revision.sha)}
-      <span className="sr-only"> on GitHub, full SHA {revision.sha}</span>
-      <span aria-hidden="true">…</span>
+      <span className="sr-only">Commit</span> {shortSha(revision.sha)}
+      <span aria-hidden="true">…</span>{" "}
+      <span className="sr-only">on GitHub, full SHA {revision.sha}</span>
     </FooterLink>
   );
 }
 
 /**
- * Says where to report a problem and which build is running, for a given build.
+ * Says where to report a problem and which build is running, for a given build, across `width`
+ * (the classes that set the width of the page above it).
  *
  * The pages of the authorize flow render it to static HTML with the build read on the server;
  * the app's pages render {@link SiteFooter}. No specification governs the layout: our own design,
  * after launch.smarthealthit.org.
  */
-export function SiteFooterContent({ info }: Readonly<{ info: BuildInfo }>) {
+export function SiteFooterContent({
+  info,
+  width = PAGE_WIDTH,
+}: Readonly<{ info: BuildInfo; width?: string }>) {
   return (
-    <footer className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 pt-2 pb-10 text-sm text-muted-foreground">
+    <footer className={cn(width, "flex flex-col gap-3 pt-2 pb-10 text-sm text-muted-foreground")}>
       <Separator className="mb-3" />
       <p>
         Please report any issues you encounter to the{" "}

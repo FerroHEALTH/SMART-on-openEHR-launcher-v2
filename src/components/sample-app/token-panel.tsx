@@ -50,7 +50,7 @@ function Validity({
   } else if (check.data.kind === "valid") {
     content = (
       <>
-        <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0" />
+        <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0 text-success" />
         Valid: the signature matches the issuer's key set
         {check.data.expiresAt === undefined
           ? "."
@@ -93,7 +93,7 @@ export function TokenPanel({
   const id = `token-${title.toLowerCase().replaceAll(/[^a-z]+/g, "-")}`;
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <h2 id={id} className="text-lg font-semibold">
+      <h2 id={id} className="text-lg font-semibold text-primary">
         {title}
       </h2>
       {decoded.ok ? (

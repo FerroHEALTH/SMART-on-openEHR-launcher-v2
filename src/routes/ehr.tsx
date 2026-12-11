@@ -15,6 +15,8 @@ const optionalText = z.string().min(1).max(8192).optional().catch(undefined);
 
 export const Route = createFileRoute("/ehr")({
   server: { middleware: [ehrFrameCspMiddleware] },
+  // A simulated EHR screen: its own sandbox line, no launcher footer (#184).
+  staticData: { siteFooter: false },
   validateSearch: z.object({ app: optionalText }),
   loaderDeps: ({ search }) => ({ app: search.app }),
   loader: async ({ context, deps }) => {

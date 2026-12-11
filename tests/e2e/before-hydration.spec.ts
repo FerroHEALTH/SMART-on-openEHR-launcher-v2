@@ -28,17 +28,30 @@ test.describe("a launcher page before it is hydrated (#178)", () => {
     page,
   }) => {
     const release = await holdScripts(page);
-    await page.goto("/?launchType=ehr", { waitUntil: "commit" });
+    // With a launch URL, so the only reason Launch waits is the hydration (#183).
+    await page.goto(
+      `/?launchType=ehr&launchUrl=${encodeURIComponent("https://app.example.test/launch")}`,
+      {
+        waitUntil: "commit",
+      },
+    );
     const browse = page.getByRole("button", { name: "Browse EHRs" });
     const launch = page.getByRole("button", { name: "Launch", exact: true });
+    const sampleApp = page.getByRole("button", { name: "Launch the sample app" });
+    const status = page.getByRole("region", { name: "Launch" }).getByRole("status");
     await expect(browse).toBeDisabled();
     await expect(launch).toBeDisabled();
+    await expect(sampleApp).toBeDisabled();
+    await expect(status).toContainText("The launcher is loading");
+    await expect(status).not.toContainText("Ready");
     await expect(page.locator("html")).toHaveAttribute(HYDRATED_ATTRIBUTE, "false");
 
     release();
     await waitForHydration(page);
     await expect(browse).toBeEnabled();
     await expect(launch).toBeEnabled();
+    await expect(sampleApp).toBeEnabled();
+    await expect(status).toContainText("Ready.");
     await browse.click();
     await expect(page.getByRole("dialog")).toBeVisible();
   });

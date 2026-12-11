@@ -72,7 +72,7 @@ function EpisodeSelect({
     <Field>
       <FieldLabel htmlFor={id}>Episode</FieldLabel>
       <Select value={toItem(value)} onValueChange={(item) => onChange(fromItem(item))}>
-        <SelectTrigger id={id} className="w-full sm:w-96" aria-describedby={`${id}-description`}>
+        <SelectTrigger id={id} className="h-9 w-full" aria-describedby={`${id}-description`}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -190,7 +190,7 @@ export function EpisodePicker({ ehrId, value, onChange }: EpisodePickerProps) {
     );
   }
   return (
-    <Suspense fallback={<Skeleton className="h-8 w-full sm:w-96" />}>
+    <Suspense fallback={<Skeleton className="h-9 w-full" />}>
       <EpisodePickerBody ehrId={ehrId} value={value} onChange={onChange} />
     </Suspense>
   );

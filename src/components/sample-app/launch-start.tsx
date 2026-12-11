@@ -53,7 +53,7 @@ export function IssuerForm() {
   });
   return (
     <section aria-labelledby="standalone-heading" className="flex flex-col gap-4">
-      <h2 id="standalone-heading" className="text-lg font-semibold">
+      <h2 id="standalone-heading" className="text-lg font-semibold text-primary">
         Start a standalone launch
       </h2>
       <p className="text-sm text-muted-foreground">
@@ -124,7 +124,7 @@ export function LaunchStarter({ iss, launch }: Readonly<{ iss: string; launch?: 
 
   return (
     <section aria-labelledby="start-heading" className="flex flex-col gap-4">
-      <h2 id="start-heading" className="text-lg font-semibold">
+      <h2 id="start-heading" className="text-lg font-semibold text-primary">
         {launch === undefined ? "Standalone launch" : "EHR launch"}
       </h2>
       <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">

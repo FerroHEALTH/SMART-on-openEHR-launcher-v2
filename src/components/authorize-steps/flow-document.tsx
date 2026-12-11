@@ -11,7 +11,8 @@ export type FlowWidth = "narrow" | "wide";
 
 /**
  * Lays out a page of the authorize flow as a whole document: a skip link, the page's card in a
- * centred `main`, the line that says this is a sandbox, and the site footer.
+ * centred `main` and the line that says this is a sandbox. With `buildInfo`, the launcher's own
+ * site footer follows; a simulated step stands in for an EHR's screen and passes none (#184).
  *
  * These pages are rendered to static HTML on the server and run no script, so nothing here may
  * depend on a hook that needs the browser or the Query cache.
@@ -25,10 +26,11 @@ export function FlowDocument({
 }: Readonly<{
   title: string;
   stylesheet: string;
-  buildInfo: BuildInfo;
+  buildInfo?: BuildInfo | undefined;
   width?: FlowWidth;
   children: ReactNode;
 }>) {
+  const pageWidth = cn("mx-auto w-full px-4", width === "wide" ? "max-w-3xl" : "max-w-md");
   return (
     <html lang="en">
       <head>
@@ -38,26 +40,21 @@ export function FlowDocument({
         <title>{title}</title>
         {stylesheet === "" ? null : <link rel="stylesheet" href={stylesheet} />}
       </head>
-      <body className="bg-muted/40">
+      <body className="flex min-h-svh flex-col bg-muted/40">
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-foreground focus:ring-3 focus:ring-ring"
         >
           Skip to main content
         </a>
-        <main
-          id="main"
-          className={cn(
-            "mx-auto flex w-full flex-col gap-4 px-4 pt-10 pb-6",
-            width === "wide" ? "max-w-3xl" : "max-w-md",
-          )}
-        >
+        <main id="main" className={cn(pageWidth, "flex flex-1 flex-col gap-4 pt-10 pb-6")}>
           {children}
           <p className="text-center text-sm text-muted-foreground">
-            SMART on openEHR launcher sandbox. No real data, no real accounts.
+            SMART on openEHR launcher sandbox. No real data, no real accounts. Tokens are signed
+            with sandbox keys.
           </p>
         </main>
-        <SiteFooterContent info={buildInfo} />
+        {buildInfo === undefined ? null : <SiteFooterContent info={buildInfo} width={pageWidth} />}
       </body>
     </html>
   );

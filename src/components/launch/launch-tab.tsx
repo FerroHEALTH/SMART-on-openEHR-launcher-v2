@@ -12,6 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
 import { splitList } from "@/lib/launch/form-request";
 import type { RemoteCdrChoice } from "@/lib/launch/options";
+import { cn } from "@/lib/utils";
 import { remoteCdrQueries } from "@/server/remote-cdr/queries";
 import { CdrSection } from "./cdr-section";
 import {
@@ -35,8 +36,9 @@ const KIND_HELP = new Map(
 );
 
 /**
- * The launch tab: how the launch runs on the left, who and what on the right. Everything a
- * launch type does not use is hidden.
+ * The launch tab: how the launch runs, who and what it opens, and the options, in three columns
+ * from `xl` and two from `md` (no specification governs this: our own design, #185). Everything
+ * a launch type does not use is hidden.
  */
 export const LaunchTab = withForm({
   ...launchFormOptions,
@@ -83,8 +85,8 @@ export const LaunchTab = withForm({
           : "Pick exactly one practitioner to skip sign-in.";
 
     return (
-      <div className="grid gap-6 lg:grid-cols-2 lg:gap-x-10">
-        <FieldGroup className="gap-6 lg:col-start-1">
+      <div className="grid gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-10 xl:grid-cols-3 xl:grid-rows-1 xl:gap-x-12">
+        <FieldGroup className="max-w-2xl gap-6 md:col-start-1 md:row-start-1">
           <form.AppField name="launchType">
             {(field) => (
               <field.SelectField<LaunchKind>
@@ -103,10 +105,19 @@ export const LaunchTab = withForm({
               />
             )}
           </form.AppField>
+          <form.AppField name="simulatedError">
+            {(field) => (
+              <field.SelectField
+                label="Simulated error"
+                description={simulatedErrorHelp(simulatedError)}
+                groups={simulatedErrorChoices(backend)}
+              />
+            )}
+          </form.AppField>
         </FieldGroup>
         {backend ? null : (
           <PickerCdrProvider value={pickerCdr}>
-            <FieldGroup className="gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <FieldGroup className="max-w-2xl gap-6 md:col-start-2 md:row-span-2 md:row-start-1 xl:row-span-1">
               <form.AppField name="ehrIds">
                 {() => (
                   <EhrPickerField
@@ -132,16 +143,12 @@ export const LaunchTab = withForm({
             </FieldGroup>
           </PickerCdrProvider>
         )}
-        <FieldGroup className="gap-6 lg:col-start-1">
-          <form.AppField name="simulatedError">
-            {(field) => (
-              <field.SelectField
-                label="Simulated error"
-                description={simulatedErrorHelp(simulatedError)}
-                groups={simulatedErrorChoices(backend)}
-              />
-            )}
-          </form.AppField>
+        <FieldGroup
+          className={cn(
+            "max-w-2xl gap-6 md:col-start-1 md:row-start-2 xl:row-start-1",
+            backend ? "xl:col-start-2" : "xl:col-start-3",
+          )}
+        >
           {backend ? null : (
             <FieldSet>
               <FieldLegend variant="label">Options</FieldLegend>

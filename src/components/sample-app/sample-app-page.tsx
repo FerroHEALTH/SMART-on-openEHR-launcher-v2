@@ -15,12 +15,12 @@ export function SampleAppPage({
   children,
 }: Readonly<{ title: string; children: ReactNode }>) {
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
-            <Badge variant="secondary">
+            <Badge className="bg-warning-ground text-warning">
               <FlaskConicalIcon aria-hidden="true" />
               Sample app: synthetic data
             </Badge>
@@ -28,7 +28,7 @@ export function SampleAppPage({
           <nav aria-label="Sample app" className="flex gap-4 text-sm">
             <Link
               to="/"
-              className="inline-flex min-h-6 items-center underline-offset-4 hover:underline"
+              className="inline-flex min-h-6 items-center font-medium text-primary underline-offset-4 hover:text-primary-hover hover:underline"
             >
               Back to the launcher
             </Link>
