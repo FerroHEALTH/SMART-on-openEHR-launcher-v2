@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { mkdirSync, writeFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 import { e2eLauncherEnv } from "./tests/e2e-support/launcher-env";
 import { e2ePort } from "./tests/e2e-support/ports";
 import { e2eRunDirs } from "./tests/e2e-support/run-dirs";
+import { STUB_HOST, testTlsIdentity } from "./tests/fixtures/https-stub";
 import {
   basicAuthorization,
+  REMOTE_CDR_PASSWORD,
+  REMOTE_CDR_USERNAME,
   STUB_CDR_PASSWORD,
   STUB_CDR_USERNAME,
 } from "./tests/fixtures/stub-cdr";
@@ -31,6 +35,19 @@ const FULL_FIXTURE_PORT = await e2ePort("LAUNCHER_E2E_FULL_FIXTURE_PORT");
 const FULL_FIXTURE_URL = `http://localhost:${FULL_FIXTURE_PORT}`;
 const launcherEnv = (port: number, origin: string, fixtureFile: string) =>
   e2eLauncherEnv({ dirs: DIRS, port, origin, fixtureFile, cdrPort: STUB_CDR_PORT });
+// A second stub CDR over https stands in for a CDR the developer names (#42), with a throwaway
+// certificate the launcher trusts through tests/e2e-support/remote-network.ts only.
+const REMOTE_CDR_PORT = await e2ePort("LAUNCHER_E2E_REMOTE_CDR_PORT");
+const REMOTE_DIR = `${DIRS.keysDir}-remote`;
+mkdirSync(REMOTE_DIR, { recursive: true });
+const tls = testTlsIdentity(STUB_HOST);
+writeFileSync(`${REMOTE_DIR}/cert.pem`, tls.cert);
+writeFileSync(`${REMOTE_DIR}/key.pem`, tls.key, { mode: 0o600 });
+writeFileSync(
+  `${REMOTE_DIR}/seal-key`,
+  `${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")}\n`,
+  { mode: 0o600 },
+);
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -45,7 +62,13 @@ export default defineConfig({
     {
       command: "node tests/stub-cdr/server.ts",
       url: `http://127.0.0.1:${STUB_CDR_PORT}/__health`,
-      env: { STUB_CDR_PORT: String(STUB_CDR_PORT), STUB_CDR_AUTHORIZATION },
+      env: {
+        STUB_CDR_PORT: String(STUB_CDR_PORT),
+        STUB_CDR_AUTHORIZATION,
+        STUB_REMOTE_CDR_PORT: String(REMOTE_CDR_PORT),
+        STUB_REMOTE_CDR_AUTHORIZATION: basicAuthorization(REMOTE_CDR_USERNAME, REMOTE_CDR_PASSWORD),
+        STUB_REMOTE_CDR_TLS_DIR: REMOTE_DIR,
+      },
       reuseExistingServer: false,
       timeout: 30_000,
     },
@@ -55,9 +78,16 @@ export default defineConfig({
       command:
         `node scripts/dev/generate-sandbox-keys.mjs ${DIRS.keysDir} --replace && ` +
         `printf '%s' '${STUB_CDR_PASSWORD}' > ${CDR_PASSWORD_FILE} && pnpm build && ` +
-        `node ${DIRS.buildDir}/output/server/index.mjs`,
+        `node --import ./tests/e2e-support/remote-network.ts ${DIRS.buildDir}/output/server/index.mjs`,
       url: baseURL,
-      env: launcherEnv(PORT, baseURL, "tests/fixtures/pickers-fixture.json"),
+      env: e2eLauncherEnv({
+        dirs: DIRS,
+        port: PORT,
+        origin: baseURL,
+        fixtureFile: "tests/fixtures/pickers-fixture.json",
+        cdrPort: STUB_CDR_PORT,
+        remoteCdr: { port: REMOTE_CDR_PORT, dir: REMOTE_DIR, host: STUB_HOST },
+      }),
       reuseExistingServer: false,
       timeout: 300_000,
     },

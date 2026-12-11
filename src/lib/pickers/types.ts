@@ -44,6 +44,8 @@ export interface PatientDisplay {
  * - `not-found`: 404.
  * - `unexpected-status`: any other status the read does not expect.
  * - `malformed-response`: a body that is not JSON or not the shape ITS-REST defines.
+ * - `remote-cdr`: the CDR the launch form names cannot be read: its check expired, its login is
+ *   missing from this browser, or this launcher offers no CDR of your own.
  */
 export type CdrProblemKind =
   | "unreachable"
@@ -51,7 +53,8 @@ export type CdrProblemKind =
   | "refused-credential"
   | "not-found"
   | "unexpected-status"
-  | "malformed-response";
+  | "malformed-response"
+  | "remote-cdr";
 
 /** A failed CDR read as the pickers show it: the kind and a message that names the fix. */
 export interface CdrProblem {
@@ -94,7 +97,13 @@ export type EhrDiscovery =
   | {
       readonly mode: "aql" | "both";
       readonly outcome:
-        | { readonly ok: true; readonly found: number; readonly truncated: boolean }
+        | {
+            readonly ok: true;
+            readonly found: number;
+            /** The most rows the discovery lists: 200 on the configured CDR, 50 on a remote one. */
+            readonly limit: number;
+            readonly truncated: boolean;
+          }
         | { readonly ok: false; readonly problem: CdrProblem };
     };
 

@@ -80,6 +80,9 @@ export function describeRefusedLogin(
   if (credential === null) {
     return `The configured CDR asks for a login: it answered ${status} to ${request}, which the launcher sent without one (CDR_AUTH is none). Run \`pnpm configure\` and give the CDR user and password, or set CDR_AUTH=basic with CDR_USERNAME and CDR_PASSWORD.`;
   }
+  if (credential.passwordVariable === "remote") {
+    return `The CDR refused the credential you entered with ${status} on ${request}. Check the user name and password or the token, and the user's grants on the CDR.`;
+  }
   return `The configured CDR refused the launcher's login with ${status} on ${request}. Check CDR_USERNAME and ${credential.passwordVariable}, and the user's grants on the CDR.`;
 }
 
@@ -118,6 +121,9 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
         ...(body === undefined ? {} : { body }),
       });
     } catch (cause) {
+      // NOTE: no specification governs this: our own design; a fetch that already names the
+      // problem (a refused redirect of a remote CDR) keeps its own message.
+      if (cause instanceof CdrError) throw cause;
       if (cause instanceof CdrTransportError && cause.kind === "connect-timeout") {
         throw new CdrError(
           "timeout",

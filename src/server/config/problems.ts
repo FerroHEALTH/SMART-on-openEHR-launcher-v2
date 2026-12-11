@@ -6,6 +6,7 @@ import { loadCdrConfig } from "../cdr/config";
 import { loadFixture } from "../fixture/load";
 import { KeyConfigError } from "../keys/key-config-error";
 import { loadKeyRing } from "../keys/key-ring";
+import { loadRemoteCdrConfig } from "../remote-cdr/config";
 import { ConfigError } from "./config-error";
 import { type DotenvFile, withOrigins } from "./env-origin";
 import { describeOriginProblem, parseLauncherOrigin } from "./origin";
@@ -53,7 +54,7 @@ async function check(step: () => unknown): Promise<readonly string[]> {
 
 /**
  * Checks the whole configuration and returns every problem, each naming its variable, in the
- * order origin, build, keys, CDR, fixture; an empty list means the server can start.
+ * order origin, build, keys, CDR, fixture, remote CDR; an empty list means the server can start.
  *
  * Each area is checked even when an earlier one failed, so one run shows every problem.
  *
@@ -70,6 +71,7 @@ export async function collectConfigProblems(inputs: ConfigInputs): Promise<reado
     check(() => loadKeyRing(env, readTextFile)),
     check(() => loadCdrConfig(env, readTextFile)),
     check(() => loadFixture(env, readTextFile, inputs.bundledFixture)),
+    check(() => loadRemoteCdrConfig(env, readTextFile)),
   ]);
   const problems = [
     ...(origin.ok ? [] : [describeOriginProblem(origin.error)]),

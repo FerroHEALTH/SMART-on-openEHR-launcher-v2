@@ -3,7 +3,13 @@
 
 import { z } from "zod";
 import { ASSERTION_AUDIENCES, DEFAULT_ASSERTION_AUDIENCE } from "./client";
-import { EPISODE_MODES, PKCE_MODES, SIMULATED_ERRORS } from "./options";
+import {
+  EPISODE_MODES,
+  PKCE_MODES,
+  REMOTE_CDR_AUTH_KINDS,
+  type RemoteCdrChoice,
+  SIMULATED_ERRORS,
+} from "./options";
 
 /** The launch types the launch form offers, in the order it lists them. */
 export const LAUNCH_TYPES = ["ehr", "standalone", "backend-service"] as const;
@@ -52,6 +58,11 @@ export const launchFormValuesSchema = z.object({
   simulatedError: z.enum(["", ...SIMULATED_ERRORS]),
   accessTokenLifetime: text(),
   launchUrl: text(),
+  /** The base URL of a CDR the developer named; shown, never trusted (the descriptor decides). */
+  cdrUrl: text(),
+  cdrAuth: z.enum(REMOTE_CDR_AUTH_KINDS),
+  /** The sealed descriptor a passed compatibility check returned; empty for the configured CDR. */
+  cdrDescriptor: text(),
 });
 
 /** The values of the launch form. */
@@ -85,6 +96,9 @@ export const DEFAULT_LAUNCH_FORM_VALUES: LaunchFormValues = {
   simulatedError: "",
   accessTokenLifetime: "",
   launchUrl: "",
+  cdrUrl: "",
+  cdrAuth: "none",
+  cdrDescriptor: "",
 };
 
 const shape = launchFormValuesSchema.shape;
@@ -134,21 +148,34 @@ export const launchSearchSchema = z.object({
   simulatedError: shape.simulatedError.catch(D.simulatedError).default(D.simulatedError),
   accessTokenLifetime: searchText(),
   launchUrl: searchText(),
+  cdrUrl: searchText(),
+  cdrAuth: shape.cdrAuth.catch(D.cdrAuth).default(D.cdrAuth),
 });
 
-/** The search params of the launch page, which hold every launch form value but the secret. */
+/**
+ * The search params of the launch page, which hold every launch form value but the secret and the
+ * CDR descriptor: a shared link never carries the check of the browser that made it (B1).
+ */
 export type LaunchSearch = z.output<typeof launchSearchSchema>;
 
 /** The search params an empty launch form leaves out of the page URL. */
 export const DEFAULT_LAUNCH_SEARCH: LaunchSearch = launchSearchSchema.parse({});
 
-/** Returns the launch form values of the page's search params, with an empty secret. */
+/** Returns the launch form values of the page's search params, with no secret and no CDR check. */
 export function formValuesOf(search: LaunchSearch): LaunchFormValues {
-  return { ...search, secret: "" };
+  return { ...search, secret: "", cdrDescriptor: "" };
 }
 
-/** Returns the search params of launch form values: every value but the secret. */
+/** Returns the search params of launch form values: every value but the secret and the check. */
 export function searchOf(values: LaunchFormValues): LaunchSearch {
-  const { secret: _secret, ...search } = values;
+  const { secret: _secret, cdrDescriptor: _descriptor, ...search } = values;
   return search;
+}
+
+/** Returns the CDR the pickers read for these values: the checked CDR they name, or none. */
+export function pickerCdrOf(
+  values: Pick<LaunchFormValues, "cdrDescriptor" | "cdrAuth">,
+): RemoteCdrChoice | undefined {
+  const descriptor = values.cdrDescriptor.trim();
+  return descriptor === "" ? undefined : { kind: "remote", auth: values.cdrAuth, descriptor };
 }

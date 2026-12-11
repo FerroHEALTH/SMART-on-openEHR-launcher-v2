@@ -8,6 +8,7 @@ import { CODE_LIFETIME_SECONDS, decodeAuthorizationCode } from "../authorize/cod
 import { toNumericDate } from "../clock";
 import type { Issuer } from "../discovery/issuer";
 import { simulates } from "../launch/simulated";
+import { grantCdr } from "./cdr";
 import { assertionContextOf } from "./client-assertion";
 import { authenticateClient, type PresentedClient } from "./client-auth";
 import { oauthError, simulatedInvalidClient, type TokenFailure } from "./errors";
@@ -101,6 +102,8 @@ export async function exchangeCode(
   if (simulates(options, "token-invalid-client")) {
     return err(simulatedInvalidClient(presented.method === "client_secret_basic"));
   }
+  const cdr = await grantCdr(options, grant.cdr, context, { from: "code", fam: grant.jti });
+  if (!cdr.ok) return cdr;
   if (!context.spent.spend("code", grant.jti, toNumericDate(now + CODE_LIFETIME_SECONDS), now)) {
     return err(refuseReusedCode(grant.jti, context));
   }
@@ -122,6 +125,7 @@ export async function exchangeCode(
         // NOTE: SMART App Launch 2.2, "Scopes for requesting identity data": an id_token comes
         // alongside the access token when openid is granted (OpenID Connect Core 1.0 §3.1.3.3).
         idToken: openid ? { nonce: grant.nonce } : undefined,
+        cdr: cdr.value,
       },
       context,
     ),

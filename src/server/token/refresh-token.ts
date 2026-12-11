@@ -32,6 +32,8 @@ const refreshSchema = z.strictObject({
   episodeId: episodeIdSchema.optional(),
   /** The launch options, so a refresh authenticates the client the launch registered. */
   opt: z.unknown(),
+  /** The sealed credential of a CDR the developer named, still sealed with the remote CDR key. */
+  cdr: z.string().optional(),
 });
 
 /** What a refresh token carries. */

@@ -11,6 +11,12 @@ export const STUB_CDR_USERNAME = "launcher-e2e";
 /** The stub CDR's password: a test value the journeys assert never reaches a page. */
 export const STUB_CDR_PASSWORD = "stub-cdr-password-e2e";
 
+/** The login a developer enters for the e2e remote stub CDR (#42); synthetic. */
+export const REMOTE_CDR_USERNAME = "remote-e2e";
+
+/** The password of the e2e remote stub CDR; it must never appear in a page or a URL. */
+export const REMOTE_CDR_PASSWORD = "remote-stub-password-e2e";
+
 /** Builds an RFC 7617 Basic `Authorization` header value. */
 export function basicAuthorization(username: string, password: string): string {
   return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
@@ -346,6 +352,16 @@ export function createStubCdr(
       if (trap >= 0) {
         armed.splice(trap, 1);
         return json(500, { type: "about:blank", title: "Internal Server Error", status: 500 });
+      }
+      // ITS-REST 1.1.0 System API: OPTIONS on the root answers the Options schema.
+      if (method === "OPTIONS" && path === "/") {
+        return json(200, {
+          solution: "Stub CDR",
+          solution_version: "1.0.0",
+          vendor: "Example",
+          restapi_specs_version: "1.1.0",
+          endpoints: ["/ehr", "/query", "/definition"],
+        });
       }
       if (method === "POST" && path === "/query/aql") {
         const rows = Object.entries(EHRS)

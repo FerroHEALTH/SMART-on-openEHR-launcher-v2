@@ -53,6 +53,12 @@ export const EPISODE_MODES = ["ask", "none"] as const;
 /** One episode mode. */
 export type EpisodeMode = (typeof EPISODE_MODES)[number];
 
+/** How the launcher logs in to a CDR the developer named (docs/architecture.md section 3.12). */
+export const REMOTE_CDR_AUTH_KINDS = ["none", "basic", "bearer"] as const;
+
+/** The most octets of a sealed CDR descriptor; no specification governs it: our own design. */
+export const CDR_DESCRIPTOR_MAX_OCTETS = 1024;
+
 /**
  * Whether the simulated EHR frame shows its patient banner: `shown` or `hidden`. Absent means
  * `shown`. The frame's banner and the `need_patient_banner` of the token response follow it
@@ -65,17 +71,38 @@ export const FRAME_BANNER_MODES = ["shown", "hidden"] as const;
 export type FrameBannerMode = (typeof FRAME_BANNER_MODES)[number];
 
 /**
- * Parses the CDR a launch reads and writes through the proxy.
- *
- * Only the configured CDR exists; a remote CDR descriptor never carries a credential (R1).
+ * Parses the CDR a launch reads and writes through the proxy: the configured CDR, or a CDR the
+ * developer named, as the sealed descriptor the compatibility check returned and the login it
+ * needs. The descriptor never carries a credential (R1); the server opens and checks it.
  */
-// TODO(#42): add the check-signed remote CDR descriptor as a second variant.
 export const cdrChoiceSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("configured") }),
+  z.strictObject({
+    kind: z.literal("remote"),
+    auth: z.enum(REMOTE_CDR_AUTH_KINDS),
+    descriptor: z
+      .string()
+      .max(CDR_DESCRIPTOR_MAX_OCTETS, `must be at most ${CDR_DESCRIPTOR_MAX_OCTETS} octets`)
+      .regex(
+        /^[A-Za-z0-9_-]+\.\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/,
+        "must be the sealed descriptor of a compatibility check",
+      ),
+    /**
+     * The browser session whose credential cookie encoded the launch; the server sets it from the
+     * cookie, never from the form (docs/architecture.md section 3.12, B1).
+     */
+    sid: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{22}$/, "must be the session of a credential cookie")
+      .optional(),
+  }),
 ]);
 
 /** The CDR a launch uses. */
 export type CdrChoice = z.output<typeof cdrChoiceSchema>;
+
+/** A CDR the developer named, as the launch form and the pickers carry it. */
+export type RemoteCdrChoice = Extract<CdrChoice, { readonly kind: "remote" }>;
 
 function noOtherKeys(launchType: string) {
   return {
@@ -139,6 +166,19 @@ type Interactive = z.output<typeof ehrLaunchSchema> | z.output<typeof standalone
 type Backend = z.output<typeof backendLaunchSchema>;
 
 function checkInteractive(options: Interactive, ctx: z.RefinementCtx): void {
+  if (
+    options.cdr.kind === "remote" &&
+    options.cdr.auth !== "none" &&
+    options.client.mode !== "registered"
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["client"],
+      // NOTE: RFC 9700 §4.1.3: a session credential needs exact registered redirect URIs, so a
+      // code is never sent to a redirect URI the developer did not register (R1).
+      message: "a CDR with a credential needs a registered client with exact redirect URIs",
+    });
+  }
   const confidential =
     options.client.mode === "registered" && options.client.auth.type !== "public";
   if (options.pkce === "optional-for-confidential" && !confidential) {
@@ -225,6 +265,15 @@ function checkRegisteredScopes(
 }
 
 function checkBackend(options: Backend, ctx: z.RefinementCtx): void {
+  if (options.cdr.kind === "remote" && options.cdr.auth !== "none") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["cdr", "auth"],
+      // NOTE: docs/architecture.md section 3.12 (R1): the credential lives in a browser session.
+      message:
+        "a backend service has no browser session, so it reaches a CDR without a credential only",
+    });
+  }
   checkRegisteredScopes(options.client.scope, "backend", ctx);
 }
 

@@ -83,21 +83,43 @@ export function cdrUrl(cdr: CdrConfig, segments: readonly string[], search = "")
   return new URL(`${cdr.baseUrl}/${segments.map(encodeSegment).join("/")}${search}`);
 }
 
-function failureOf(error: unknown, signal: AbortSignal | undefined): ProxyFailure {
+/** Names the CDR in a message: the configured one, or the remote CDR by its host. */
+export function cdrName(cdr: CdrConfig): string {
+  return cdr.label ?? "the configured CDR";
+}
+
+/** Names the setting or rule behind a limit, so a message says what to change. */
+function limitName(cdr: CdrConfig, variable: string, rule: string): string {
+  return cdr.label === undefined ? variable : rule;
+}
+
+function failureOf(error: unknown, cdr: CdrConfig, signal: AbortSignal | undefined): ProxyFailure {
+  const name = cdrName(cdr);
   if (error instanceof CdrTransportError) {
     switch (error.kind) {
       case "connect-timeout":
         return {
           kind: "gateway-timeout",
-          description: `the configured CDR accepted no connection within ${error.limitMs} ms (CDR_CONNECT_TIMEOUT_MS)`,
+          description: `${name} accepted no connection within ${error.limitMs} ms (${limitName(cdr, "CDR_CONNECT_TIMEOUT_MS", "SSRF R12")})`,
+        };
+      case "headers-timeout":
+        return {
+          kind: "gateway-timeout",
+          description: `${name} sent no response headers within ${error.limitMs} ms (SSRF R12)`,
         };
       case "request-timeout":
         return {
           kind: "gateway-timeout",
-          description: `the configured CDR did not answer within ${error.limitMs} ms (CDR_REQUEST_TIMEOUT_MS)`,
+          description: `${name} did not answer within ${error.limitMs} ms (${limitName(cdr, "CDR_REQUEST_TIMEOUT_MS", "SSRF R12")})`,
         };
+      case "refused-address":
+        // NOTE: docs/architecture.md section 3.12, SSRF R16: the rule is named, never the address.
+        return { kind: "bad-gateway", description: error.message };
+      case "busy":
+        return { kind: "busy", description: error.message };
+      case "too-large":
       case "unreachable":
-        return { kind: "bad-gateway", description: "the configured CDR cannot be reached" };
+        return { kind: "bad-gateway", description: `${name} cannot be reached` };
       default: {
         const unreachable: never = error.kind;
         return unreachable;
@@ -107,12 +129,12 @@ function failureOf(error: unknown, signal: AbortSignal | undefined): ProxyFailur
   if (signal?.aborted === true) {
     return {
       kind: "bad-gateway",
-      description: "the app closed the request before the CDR answered",
+      description: `the app closed the request before ${name} answered`,
     };
   }
   // NOTE: no specification governs this: our own design; any other error comes from the socket or
   // the body stream of the CDR's answer, so it is a broken gateway (RFC 9110 §15.6.3).
-  return { kind: "bad-gateway", description: "the configured CDR broke off its answer" };
+  return { kind: "bad-gateway", description: `${name} broke off its answer` };
 }
 
 async function exchange(
@@ -135,15 +157,16 @@ async function exchange(
       ),
     );
   } catch (error) {
-    return err(failureOf(error, context.signal));
+    return err(failureOf(error, cdr, context.signal));
   }
 }
 
 async function readCapped(
   reply: CdrReply,
-  maxBytes: number,
+  cdr: CdrConfig,
   signal: AbortSignal | undefined,
 ): Promise<Result<Buffer, ProxyFailure>> {
+  const maxBytes = cdr.maxResponseBytes;
   const chunks: Buffer[] = [];
   let total = 0;
   try {
@@ -154,23 +177,24 @@ async function readCapped(
         reply.body.destroy();
         return err({
           kind: "bad-gateway",
-          description: `the configured CDR answer exceeds ${maxBytes} octets (CDR_MAX_RESPONSE_BYTES)`,
+          description: `${cdrName(cdr)} answer exceeds ${maxBytes} octets (${limitName(cdr, "CDR_MAX_RESPONSE_BYTES", "REMOTE_CDR_MAX_RESPONSE_BYTES")})`,
         });
       }
       chunks.push(bytes);
     }
   } catch (error) {
-    return err(failureOf(error, signal));
+    return err(failureOf(error, cdr, signal));
   }
   return ok(Buffer.concat(chunks));
 }
 
-function credentialRefused(status: number): ProxyFailure {
+function credentialRefused(cdr: CdrConfig, status: number): ProxyFailure {
   // NOTE: docs/architecture.md section 3.9: the CDR's own 401 never reaches the app as its 401,
   // so the app is never told to refresh a token that is fine.
+  const whose = cdr.label === undefined ? "the launcher's own credential" : "the CDR credential";
   return {
     kind: "bad-gateway",
-    description: `the configured CDR refused the launcher's own credential with ${status}; the app's token is not the cause`,
+    description: `${cdrName(cdr)} refused ${whose} with ${status}; the app's token is not the cause`,
   };
 }
 
@@ -191,22 +215,25 @@ export async function preflightJson(
   if (status !== 200) {
     reply.value.body.resume();
     if (status === 404) {
-      return err({ kind: "not-found", description: "the configured CDR holds no such resource" });
+      return err({
+        kind: "not-found",
+        description: `${cdrName(context.cdr)} holds no such resource`,
+      });
     }
-    if (status === 401 || status === 403) return err(credentialRefused(status));
+    if (status === 401 || status === 403) return err(credentialRefused(context.cdr, status));
     return err({
       kind: "bad-gateway",
-      description: `the configured CDR answered a pre-flight read with ${status}, where ITS-REST defines 200`,
+      description: `${cdrName(context.cdr)} answered a pre-flight read with ${status}, where ITS-REST defines 200`,
     });
   }
-  const body = await readCapped(reply.value, context.cdr.maxResponseBytes, context.signal);
+  const body = await readCapped(reply.value, context.cdr, context.signal);
   if (!body.ok) return body;
   try {
     return ok(JSON.parse(body.value.toString("utf8")));
   } catch {
     return err({
       kind: "bad-gateway",
-      description: "the configured CDR answered a pre-flight read with a body that is not JSON",
+      description: `${cdrName(context.cdr)} answered a pre-flight read with a body that is not JSON`,
     });
   }
 }
@@ -238,11 +265,12 @@ function toWebStream(body: Readable): ReadableStream<Uint8Array> {
 function filterList(
   value: unknown,
   filter: NonNullable<AccessPlan["listFilter"]>,
+  cdr: CdrConfig,
 ): Result<unknown, ProxyFailure> {
   if (!Array.isArray(value)) {
     return err({
       kind: "bad-gateway",
-      description: "the configured CDR answered a list that is not an array",
+      description: `${cdrName(cdr)} answered a list that is not an array`,
     });
   }
   // NOTE: P7, SMART App Launch 2.2, "Scopes for requesting FHIR Resources": 200 "where results
@@ -261,8 +289,27 @@ function filterList(
 const RELAY_HEADERS: Readonly<Record<string, string>> = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
-  "Content-Security-Policy": "sandbox",
+  // NOTE: docs/architecture.md section 3.12, SSRF R14: no relayed body loads anything.
+  "Content-Security-Policy": "sandbox; default-src 'none'",
 };
+
+// NOTE: ITS-REST 1.1.0 media types (JSON, XML, the web template and its flat and structured
+// forms, text/plain for ADL) plus RFC 9457 problem JSON (SSRF R14); any other becomes opaque.
+const RELAYED_MEDIA_TYPES: ReadonlySet<string> = new Set([
+  "application/json",
+  "application/problem+json",
+  "application/xml",
+  "application/openehr.wt+json",
+  "application/openehr.wt.flat+json",
+  "application/openehr.wt.structured+json",
+  "text/plain",
+]);
+
+/** Returns a CDR's `Content-Type` when its media type is one the proxy relays, else an opaque one. */
+export function relayedContentType(value: string): string {
+  const media = value.split(";")[0]?.trim().toLowerCase() ?? "";
+  return RELAYED_MEDIA_TYPES.has(media) ? value : "application/octet-stream";
+}
 
 async function relayBuffered(
   reply: CdrReply,
@@ -275,7 +322,7 @@ async function relayBuffered(
   },
   context: ForwardContext,
 ): Promise<Result<string, ProxyFailure>> {
-  const buffered = await readCapped(reply, context.cdr.maxResponseBytes, context.signal);
+  const buffered = await readCapped(reply, context.cdr, context.signal);
   if (!buffered.ok) return buffered;
   let value: unknown;
   try {
@@ -283,11 +330,11 @@ async function relayBuffered(
   } catch {
     return err({
       kind: "bad-gateway",
-      description: "the configured CDR answered JSON that does not parse",
+      description: `${cdrName(context.cdr)} answered JSON that does not parse`,
     });
   }
   if (plan.listFilter !== undefined) {
-    const filtered = filterList(value, plan.listFilter);
+    const filtered = filterList(value, plan.listFilter, context.cdr);
     if (!filtered.ok) return filtered;
     value = filtered.value;
   } else {
@@ -297,7 +344,7 @@ async function relayBuffered(
 }
 
 /**
- * Forwards one checked request to the configured CDR and relays its answer.
+ * Forwards one checked request to the CDR of the launch and relays its answer.
  *
  * The app's `Authorization` is replaced by the launcher's credential and only the ITS-REST request
  * headers go along; only the ITS-REST response headers come back, `Location` and `meta._href`
@@ -324,7 +371,7 @@ export async function forward(
   const { status, body } = reply.value;
   if (status === 401 || status === 403) {
     body.resume();
-    return err(credentialRefused(status));
+    return err(credentialRefused(cdr, status));
   }
   if (status >= 500) {
     body.resume();
@@ -334,7 +381,7 @@ export async function forward(
       problemResponse(
         status,
         STATUS_CODES[status] ?? "Server Error",
-        `the configured CDR answered ${status}; the proxy does not relay its body`,
+        `${cdrName(cdr)} answered ${status}; the proxy does not relay its body`,
       ),
     );
   }
@@ -343,7 +390,7 @@ export async function forward(
     // NOTE: P7: a list is relayed only after it is filtered, which the proxy does for 200 alone.
     return err({
       kind: "bad-gateway",
-      description: `the configured CDR answered a list read with ${status}, where ITS-REST defines 200`,
+      description: `${cdrName(cdr)} answered a list read with ${status}, where ITS-REST defines 200`,
     });
   }
   const secrets = cdr.credential?.echoForms() ?? [];
@@ -355,7 +402,9 @@ export async function forward(
   const out = new Headers({ ...corsHeaders(), ...RELAY_HEADERS });
   for (const name of RESPONSE_HEADERS) {
     const value = reply.value.headers[name];
-    if (typeof value === "string") out.set(name, replaceText(value, all));
+    if (typeof value !== "string") continue;
+    const relayed = replaceText(value, all);
+    out.set(name, name === "content-type" ? relayedContentType(relayed) : relayed);
   }
   const location = reply.value.headers.location;
   if (typeof location === "string") {
@@ -368,7 +417,7 @@ export async function forward(
       body.resume();
       return err({
         kind: "bad-gateway",
-        description: `the configured CDR redirected outside its base with ${status}; the proxy follows no redirect`,
+        description: `${cdrName(cdr)} redirected outside its base with ${status}; the proxy follows no redirect (SSRF R11)`,
       });
     }
   }
@@ -377,7 +426,7 @@ export async function forward(
     body.destroy();
     return err({
       kind: "bad-gateway",
-      description: `the configured CDR answer declares ${declared} octets, over CDR_MAX_RESPONSE_BYTES (${cdr.maxResponseBytes})`,
+      description: `${cdrName(cdr)} answer declares ${declared} octets, over ${limitName(cdr, "CDR_MAX_RESPONSE_BYTES", "REMOTE_CDR_MAX_RESPONSE_BYTES")} (${cdr.maxResponseBytes})`,
     });
   }
   if (status === 204 || status === 304) {

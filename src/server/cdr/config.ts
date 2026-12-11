@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { Agent } from "node:https";
 import { inspect } from "node:util";
 import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
@@ -12,8 +13,11 @@ export type ReadTextFile = (path: string) => Promise<string>;
 
 const REDACTED = "[CDR credential redacted]";
 
-/** The variable that holds the CDR password: the value itself or the file that holds it. */
-export type CdrPasswordVariable = "CDR_PASSWORD" | "CDR_PASSWORD_FILE";
+/**
+ * Where the CDR password came from: the variable itself, the file it names, or `remote` for a
+ * credential a developer entered for a CDR they named (docs/architecture.md section 3.12).
+ */
+export type CdrPasswordVariable = "CDR_PASSWORD" | "CDR_PASSWORD_FILE" | "remote";
 
 /**
  * Holds the `Authorization` header value the launcher sends to the configured CDR.
@@ -91,6 +95,15 @@ export interface CdrConfig {
   readonly adl2Templates: boolean;
   /** Whether the CDR serves stored queries. */
   readonly storedQueries: boolean;
+  /**
+   * How messages name a CDR the developer named ("the CDR at cdr.example.org"); unset for the
+   * configured CDR, whose messages name the `CDR_*` variables to change.
+   */
+  readonly label?: string | undefined;
+  /** The longest a remote CDR may take to send its response headers (SSRF R12); unset otherwise. */
+  readonly headersTimeoutMs?: number | undefined;
+  /** The agent that opens every connection to a remote CDR; unset for the configured CDR. */
+  readonly agent?: Agent | undefined;
 }
 
 const optional = (schema: z.ZodType<string>) =>

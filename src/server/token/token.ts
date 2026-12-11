@@ -5,6 +5,7 @@ import "@tanstack/react-start/server-only";
 import { err, type Result } from "../../lib/result";
 import type { Feature } from "../discovery/features";
 import { type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
+import type { RemoteContext } from "../remote-cdr/context";
 import type { SpentIdStore } from "../spent-ids";
 import { exchangeCode } from "./authorization-code";
 import { readPresentedClient } from "./client-auth";
@@ -21,6 +22,8 @@ export interface TokenContext extends IssueContext {
   readonly spent: SpentIdStore;
   /** Reads a confidential-asymmetric client's key set from its JWKS URL. */
   readonly jwks: JwksSource;
+  /** A CDR the developer named; absent means `REMOTE_CDR_MODE=off` (SSRF R1). */
+  readonly remote?: RemoteContext | undefined;
 }
 
 const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";

@@ -50,6 +50,21 @@ chmod 0400 secrets/signing-key.pem secrets/seal-key secrets/cdr-password
 The directory stays root-owned with mode 0700; the container reads the files
 through their bind mounts, not through the directory.
 
+## A CDR the developer names
+
+The public instance runs with `REMOTE_CDR_MODE: "off"`. Before you set it to
+`open` or `session`, set `REMOTE_CDR_DENY_CIDRS` to every network of the box
+and its cloud that is not a special-purpose range: the box's public subnet,
+the provider's private and metadata networks, and the Docker networks the
+container joins. The launcher refuses to start in `open` or `session` mode
+without it (`docs/architecture.md` §3.12, SSRF R9). `session` mode also needs
+`REMOTE_CDR_SEAL_KEY_FILE`, a key of its own that is never the sealing key.
+
+`REMOTE_CDR_TRUST_PROXY: "true"` says that Caddy sets `X-Forwarded-For`, so
+the launcher keys its rate limits on the address Caddy saw. Set it only
+behind a reverse proxy that replaces the header; otherwise a client names
+its own address.
+
 ## Rotating a key
 
 - **Signing key:** keep the old file, add it as

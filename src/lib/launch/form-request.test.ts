@@ -448,6 +448,15 @@ describe("launchSearchSchema", () => {
     );
   });
 
+  it("never reads or writes the CDR descriptor as a search param, so a shared link cannot spend a check (B1)", () => {
+    const parsed = launchSearchSchema.parse({ cdrDescriptor: "a.b.c.d.e", cdrUrl: "https://x" });
+    expect(parsed).not.toHaveProperty("cdrDescriptor");
+    expect(formValuesOf(parsed).cdrDescriptor).toBe("");
+    expect(
+      searchOf({ ...DEFAULT_LAUNCH_FORM_VALUES, cdrDescriptor: "a.b.c.d.e" }),
+    ).not.toHaveProperty("cdrDescriptor");
+  });
+
   it("reads the client assertion audience, and replaces an unknown one with either", () => {
     expect(launchSearchSchema.parse({ assertionAudience: "smart-2.2" }).assertionAudience).toBe(
       "smart-2.2",

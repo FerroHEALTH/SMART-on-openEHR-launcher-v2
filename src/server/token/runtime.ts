@@ -8,6 +8,7 @@ import { IMPLEMENTED_FEATURES } from "../discovery/features";
 import type { IssuerPath } from "../discovery/handler";
 import { getKeyRing } from "../keys/runtime";
 import { systemResolver } from "../outbound/guarded-get";
+import { getRemoteContext } from "../remote-cdr/runtime";
 import { SpentIdStore } from "../spent-ids";
 import { createJwksSource, JWKS_POLICY, type JwksSource } from "./jwks-source";
 import { toTokenResponse } from "./response";
@@ -41,6 +42,7 @@ export async function serveTokenNow(request: Request, path: IssuerPath): Promise
     signing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
+    remote: await getRemoteContext(),
     spent,
     jwks: getJwksSource(),
   });

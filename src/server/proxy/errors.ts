@@ -14,6 +14,8 @@ import type { DeclaredMethod } from "../http/method-policy";
  * - `method`: the resource does not support the method (RFC 9110 §15.5.6, §15.6.2).
  * - `too-large`: the request body is over the limit (RFC 9110 §15.5.14).
  * - `bad-gateway`, `gateway-timeout`: the CDR failed (RFC 9110 §15.6.3, §15.6.5).
+ * - `too-many-requests`: the token is over its per-minute calls to a remote CDR (SSRF R15).
+ * - `busy`: the launcher holds its most connections to remote CDRs (RFC 9110 §15.6.4).
  */
 export type ProxyFailure =
   | { readonly kind: "no-token"; readonly description: string }
@@ -28,7 +30,13 @@ export type ProxyFailure =
   | { readonly kind: "method"; readonly allowed: readonly DeclaredMethod[] }
   | { readonly kind: "too-large"; readonly description: string }
   | { readonly kind: "bad-gateway"; readonly description: string }
-  | { readonly kind: "gateway-timeout"; readonly description: string };
+  | { readonly kind: "gateway-timeout"; readonly description: string }
+  | { readonly kind: "busy"; readonly description: string }
+  | {
+      readonly kind: "too-many-requests";
+      readonly description: string;
+      readonly retryAfterSeconds: number;
+    };
 
 /** Builds an `insufficient_scope` failure. */
 export function insufficientScope(description: string, scope?: string): ProxyFailure {

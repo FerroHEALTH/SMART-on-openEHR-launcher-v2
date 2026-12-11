@@ -51,7 +51,7 @@ describe("what the proxy relays of the CDR's answer", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(response.headers.get("content-security-policy")).toBe("sandbox");
+    expect(response.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
   });
 
   it("removes the bare password a CDR echoes in a body", async () => {

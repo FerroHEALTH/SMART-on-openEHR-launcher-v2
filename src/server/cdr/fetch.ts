@@ -2,18 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Fetch } from "./client";
-import { type CdrTransportLimits, type CreateConnection, sendToCdr } from "./transport";
+import {
+  CdrTransportError,
+  type CdrTransportLimits,
+  type CreateConnection,
+  sendToCdr,
+} from "./transport";
 
 /**
  * Returns a {@link Fetch} that sends through {@link sendToCdr}, so the picker's CDR client gets the
  * connect timeout as well as its request timeout.
  *
  * It reads the method, the headers, a string body and the signal of `init`; the CDR's answer comes
- * back as a `Response` whose body streams.
+ * back as a `Response` whose body is buffered, refused past `maxBytes` when that is given.
  */
 export function transportFetch(
   limits: CdrTransportLimits,
   createConnection?: CreateConnection,
+  maxBytes?: number,
 ): Fetch {
   return async (input, init) => {
     const headers: Record<string, string> = {};
@@ -37,9 +43,20 @@ export function transportFetch(
       if (typeof value === "string") answerHeaders.set(name, value);
     }
     const chunks: Buffer[] = [];
+    let total = 0;
     try {
       for await (const chunk of reply.body) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+        total += bytes.byteLength;
+        if (maxBytes !== undefined && total > maxBytes) {
+          reply.body.destroy();
+          throw new CdrTransportError(
+            "too-large",
+            `the CDR answer exceeds ${maxBytes} octets, the most the launcher reads`,
+            0,
+          );
+        }
+        chunks.push(bytes);
       }
     } catch (error) {
       // NOTE: no specification governs this: our own design; an abort reports its own reason, so

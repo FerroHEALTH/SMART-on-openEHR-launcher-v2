@@ -5,6 +5,7 @@ import "@tanstack/react-start/server-only";
 import type { FieldProblem, StepView } from "../../../components/authorize-steps/view";
 import { isBrowseParam, parseEhrBrowse } from "../../../lib/pickers/ehr-browse-params";
 import { serializeScopeSet } from "../../../lib/scopes";
+import type { CdrConfig } from "../../cdr/config";
 import {
   type AuthorizeContext,
   type AuthorizePath,
@@ -26,6 +27,23 @@ import { csrfCookie, openStepState, requestDigest, type StepState } from "./toke
 /** What the steps pages need from the server. */
 export interface StepsContext extends AuthorizeContext {
   readonly directory: StepDirectory;
+  /** The directory of a launch against a CDR the developer named (docs/architecture.md 3.12). */
+  readonly remoteDirectory?: ((cdr: CdrConfig) => StepDirectory) | undefined;
+}
+
+/**
+ * Returns the context of one request with the directory of its CDR: the configured CDR's, or the
+ * CDR the launch names.
+ *
+ * @throws Error when the launch names a remote CDR and the server has no remote directory, which
+ *   is a defect of the server's wiring, never of the request.
+ */
+function withDirectory(context: StepsContext, prepared: PreparedRequest): StepsContext {
+  if (prepared.cdrConfig === undefined) return context;
+  if (context.remoteDirectory === undefined) {
+    throw new Error("the steps context has no directory for a remote CDR");
+  }
+  return { ...context, directory: context.remoteDirectory(prepared.cdrConfig) };
 }
 
 /** What the steps endpoint answers, before it becomes an HTTP response. */
@@ -119,11 +137,17 @@ async function boundState(
 export async function serveStepsGet(
   request: Request,
   path: AuthorizePath,
-  context: StepsContext,
+  server: StepsContext,
 ): Promise<StepsResult> {
   const query = splitQuery(request.url);
-  const prepared = await prepareRequest(query.authorize, path, context);
+  const prepared = await prepareRequest(
+    query.authorize,
+    path,
+    server,
+    request.headers.get("cookie"),
+  );
   if (!prepared.ok) return authorizeOutcome(prepared.error);
+  const context = withDirectory(server, prepared.value);
   const session = await readSession(request, context.sealing, context.clock);
   const csrf = csrfCookie(request);
   const sent = query.page.get(STEP_TOKEN);
@@ -288,16 +312,22 @@ const STALE =
 export async function serveStepsPost(
   request: Request,
   path: AuthorizePath,
-  context: StepsContext,
+  server: StepsContext,
 ): Promise<StepsResult> {
-  if (crossSite(request, context.origin)) {
+  if (crossSite(request, server.origin)) {
     return {
       outcome: { kind: "refused", description: "the step form was posted from another site" },
       cookies: [],
     };
   }
-  const prepared = await prepareRequest(splitQuery(request.url).authorize, path, context);
+  const prepared = await prepareRequest(
+    splitQuery(request.url).authorize,
+    path,
+    server,
+    request.headers.get("cookie"),
+  );
   if (!prepared.ok) return authorizeOutcome(prepared.error);
+  const context = withDirectory(server, prepared.value);
   const form = await readParameters(request);
   if (!form.ok) return authorizeOutcome(form.error);
   const csrf = csrfCookie(request);

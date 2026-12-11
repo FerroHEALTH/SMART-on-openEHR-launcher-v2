@@ -65,6 +65,8 @@ export async function checkCdr(target: CdrCheckTarget, fetchFn: Fetch): Promise<
       case "unexpected-status":
       case "malformed-response":
         return `Checked the CDR: the CDR answered, but not as ITS-REST defines: ${error.message}`;
+      case "remote-cdr":
+        return `Checked the CDR: ${error.message}`;
       default: {
         const unknownKind: never = error.kind;
         return `Checked the CDR: ${String(unknownKind)}`;

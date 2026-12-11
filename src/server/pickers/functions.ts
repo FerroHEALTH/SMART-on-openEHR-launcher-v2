@@ -2,15 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import type { z } from "zod";
 import { ehrIdSchema, episodeIdSchema } from "../../lib/launch/ids";
 import type { CdrProblem, PickerPractitioner } from "../../lib/pickers/types";
 import { getCdrClient } from "../cdr/runtime";
+import { systemClock } from "../clock";
+import { getLauncherOrigin } from "../config/runtime";
 import { getFixture } from "../fixture/runtime";
-import { checkEhr, listEhrs } from "./ehrs";
+import { getKeyRing } from "../keys/runtime";
+import { browserRequest } from "../remote-cdr/request";
+import { getPickerLimiter, getRemoteContext } from "../remote-cdr/runtime";
+import { checkEhr, listEhrs, REMOTE_DISCOVERY_LIMIT } from "./ehrs";
 import { checkEpisode, listEpisodes } from "./episodes";
+import { remoteProblem } from "./remote";
+import { type PickerSource, pickerCdrSchema, pickerSource } from "./source";
 
-/** Logs a failed CDR read with its kind only, never a credential or a body. */
+/** Logs a failed CDR read with its kind only, never a credential, a host or a body. */
 function logProblem<T extends { ok: boolean; problem?: CdrProblem }>(read: string, result: T): T {
   if (!result.ok && result.problem !== undefined) {
     console.warn(`pickers: ${read} failed: ${result.problem.kind}`);
@@ -18,16 +25,55 @@ function logProblem<T extends { ok: boolean; problem?: CdrProblem }>(read: strin
   return result;
 }
 
+/** Reads with the CDR the input names, or answers the problem that stops it. */
+async function withSource<T extends { ok: boolean; problem?: CdrProblem }>(
+  read: string,
+  input: z.output<typeof pickerCdrSchema>,
+  run: (source: PickerSource) => Promise<T>,
+): Promise<T | { readonly ok: false; readonly problem: CdrProblem }> {
+  const request = await browserRequest();
+  const source = await pickerSource(input, {
+    configured: getCdrClient,
+    fixture: getFixture,
+    remote: await getRemoteContext(),
+    sealing: (await getKeyRing()).sealing,
+    clock: systemClock,
+    cookieHeader: request.cookieHeader,
+    request,
+    launcherOrigin: getLauncherOrigin(),
+    limiter: await getPickerLimiter(),
+  });
+  if (!source.ok) return logProblem(read, { ok: false, problem: source.error });
+  const result = await run(source.value);
+  const remote = source.value.remote;
+  return logProblem(
+    read,
+    remote === undefined || result.ok || result.problem === undefined
+      ? result
+      : { ...result, problem: remoteProblem(result.problem, remote) },
+  );
+}
+
+function remoteRead(source: PickerSource) {
+  return source.remote === undefined ? undefined : { discoveryLimit: REMOTE_DISCOVERY_LIMIT };
+}
+
 /** Lists the EHRs of the EHR picker (fixture EHRs confirmed by the CDR, plus AQL discovery). */
-export const listPickerEhrs = createServerFn({ method: "GET" }).handler(async () =>
-  logProblem("EHR list", await listEhrs(await getCdrClient(), await getFixture())),
-);
+export const listPickerEhrs = createServerFn({ method: "GET" })
+  .validator(pickerCdrSchema)
+  .handler(({ data }) =>
+    withSource("EHR list", data, (source) =>
+      listEhrs(source.client, source.fixture, systemClock, remoteRead(source)),
+    ),
+  );
 
 /** Checks an `ehr_id` typed by hand against the CDR. */
 export const checkPickerEhr = createServerFn({ method: "GET" })
-  .validator(z.object({ ehrId: ehrIdSchema }))
-  .handler(async ({ data }) =>
-    logProblem("EHR check", await checkEhr(await getCdrClient(), await getFixture(), data.ehrId)),
+  .validator(pickerCdrSchema.extend({ ehrId: ehrIdSchema }))
+  .handler(({ data }) =>
+    withSource("EHR check", data, (source) =>
+      checkEhr(source.client, source.fixture, data.ehrId, systemClock, remoteRead(source)),
+    ),
   );
 
 /** Lists the fixture's practitioners; the CDR holds none. */
@@ -42,20 +88,18 @@ export const listPickerPractitioners = createServerFn({ method: "GET" }).handler
 
 /** Lists the episodes of one EHR from its directory on the CDR. */
 export const listPickerEpisodes = createServerFn({ method: "GET" })
-  .validator(z.object({ ehrId: ehrIdSchema }))
-  .handler(async ({ data }) =>
-    logProblem(
-      "episode list",
-      await listEpisodes(await getCdrClient(), await getFixture(), data.ehrId),
+  .validator(pickerCdrSchema.extend({ ehrId: ehrIdSchema }))
+  .handler(({ data }) =>
+    withSource("episode list", data, (source) =>
+      listEpisodes(source.client, source.fixture, data.ehrId, remoteRead(source)),
     ),
   );
 
 /** Checks an `episodeId` typed by hand against the EHR's directory. */
 export const checkPickerEpisode = createServerFn({ method: "GET" })
-  .validator(z.object({ ehrId: ehrIdSchema, episodeId: episodeIdSchema }))
-  .handler(async ({ data }) =>
-    logProblem(
-      "episode check",
-      await checkEpisode(await getCdrClient(), data.ehrId, data.episodeId),
+  .validator(pickerCdrSchema.extend({ ehrId: ehrIdSchema, episodeId: episodeIdSchema }))
+  .handler(({ data }) =>
+    withSource("episode check", data, (source) =>
+      checkEpisode(source.client, data.ehrId, data.episodeId, remoteRead(source)),
     ),
   );

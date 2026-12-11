@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { z } from "zod";
+import { REMOTE_CDR_AUTH_KINDS, type RemoteCdrChoice } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
 import { parseScope, type ScopeSet, toScopeSet } from "../../lib/scopes";
 import type { Clock } from "../clock";
@@ -19,6 +20,12 @@ export interface ProxyToken {
   readonly scopes: ScopeSet;
   /** The EHR in context, when the launch had one. */
   readonly ehrId: string | undefined;
+  /** The sealed credential of a CDR the developer named, still sealed (R1). */
+  readonly cdr: string | undefined;
+  /** The token family the sealed credential is bound to (S1). */
+  readonly fam: string | undefined;
+  /** The remote CDR the launch named, which an EHR launch's plain issuer does not (R1). */
+  readonly cdrChoice: RemoteCdrChoice | undefined;
 }
 
 /** The claims of a verified access token the proxy reads; the rest are ignored. */
@@ -29,6 +36,10 @@ const claimsSchema = z.object({
   scope: z.string().optional(),
   ehrId: z.string().min(1).optional(),
   fam: z.string().min(1).optional(),
+  cdr: z.string().min(1).optional(),
+  cdr_choice: z
+    .strictObject({ auth: z.enum(REMOTE_CDR_AUTH_KINDS), descriptor: z.string().min(1) })
+    .optional(),
 });
 
 function invalidToken(description: string): ProxyFailure {
@@ -92,5 +103,11 @@ export async function verifyProxyToken(
     clientId: claims.data.client_id,
     scopes: scopes.value,
     ehrId: claims.data.ehrId,
+    cdr: claims.data.cdr,
+    fam: claims.data.fam,
+    cdrChoice:
+      claims.data.cdr_choice === undefined
+        ? undefined
+        : { kind: "remote", ...claims.data.cdr_choice },
   });
 }

@@ -49,6 +49,8 @@ export interface IssueInput {
   readonly family: string;
   /** Issue an `id_token`: an authorization code exchange that granted `openid`. */
   readonly idToken: { readonly nonce: string | undefined } | undefined;
+  /** The sealed credential of a CDR the developer named, copied into both tokens (R1). */
+  readonly cdr: string | undefined;
 }
 
 /** The JSON body of a successful token response (SMART App Launch 2.2; SMART on openEHR). */
@@ -142,6 +144,19 @@ export async function issueTokens(
         ...(input.ehrId === undefined ? {} : { need_patient_banner: banner }),
         fam: input.family,
         grant_scope: scope,
+        // NOTE: RFC 9068 §6: a claim the app should not read is encrypted; `cdr` stays sealed
+        // with the remote CDR key, which only the launcher holds (R1).
+        ...(input.cdr === undefined ? {} : { cdr: input.cdr }),
+        // NOTE: docs/architecture.md section 3.12: an EHR launch's options travel in the `launch`
+        // value, not the issuer, so the token names its CDR for the proxy of the plain issuer.
+        ...(input.options.cdr.kind === "remote"
+          ? {
+              cdr_choice: {
+                auth: input.options.cdr.auth,
+                descriptor: input.options.cdr.descriptor,
+              },
+            }
+          : {}),
       },
       lifetimeSeconds: expiresIn,
     },
@@ -183,6 +198,7 @@ export async function issueTokens(
             auth_time: input.authTime,
             ...launchContext,
             opt: input.options,
+            ...(input.cdr === undefined ? {} : { cdr: input.cdr }),
           },
           lifetime,
           context.clock,

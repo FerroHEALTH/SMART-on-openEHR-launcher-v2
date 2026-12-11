@@ -154,15 +154,16 @@ function DiscoveryNote({ discovery }: Readonly<{ discovery: EhrDiscovery }>) {
     <details className="text-sm text-muted-foreground">
       <summary className="inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
         <InfoIcon aria-hidden="true" className="size-4" />
-        This list includes EHRs found by AQL. A not-queryable EHR shows only when the fixture names
-        it. Why?
+        This list includes EHRs found by AQL. It shows at most {outcome.limit}. A not-queryable EHR
+        shows only when the fixture names it.
+        {outcome.truncated
+          ? ` The CDR holds more than ${outcome.limit}; add another by its ehr_id.`
+          : null}{" "}
+        Why?
       </summary>
       <p className="pt-1">
         AQL discovery runs a population query over every EHR of the CDR, and a CDR leaves out an EHR
         whose EHR_STATUS says it is not queryable. Add such an EHR by its ehr_id.
-        {outcome.truncated
-          ? ` The query found more than ${outcome.found} EHRs; the list shows the first ${outcome.found}.`
-          : null}
       </p>
     </details>
   );

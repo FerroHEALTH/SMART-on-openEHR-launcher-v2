@@ -10,6 +10,7 @@ import { getPeople } from "../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../discovery/features";
 import type { IssuerPath } from "../discovery/handler";
 import { getKeyRing } from "../keys/runtime";
+import { getRemoteContext } from "../remote-cdr/runtime";
 import { spent } from "../token/runtime";
 import { routeProxyRequest, serveProxy } from "./proxy";
 
@@ -22,6 +23,7 @@ export async function serveProxyNow(request: Request, path: IssuerPath): Promise
     signing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
+    remote: await getRemoteContext(),
     cdr: await getCdrConfig(),
     people: await getPeople(),
     spent,

@@ -367,6 +367,7 @@ const nonEmptyOrUndefined = <T>(values: T[]): T[] | undefined =>
 export function buildSmartConfiguration(
   issuer: Issuer,
   features: ReadonlySet<Feature>,
+  remote?: RemoteService,
 ): SmartConfigurationDraft {
   const endpoint = (field: keyof typeof ENDPOINT_FEATURES & keyof typeof ENDPOINT_PATHS) =>
     isServed(ENDPOINT_FEATURES[field], features) ? `${issuer}${ENDPOINT_PATHS[field]}` : undefined;
@@ -409,14 +410,25 @@ export function buildSmartConfiguration(
           // its base is the launcher's proxy, never the CDR itself.
           "org.openehr.rest": {
             baseUrl: openehrRestBase(issuer),
-            description: OPENEHR_REST_DESCRIPTION,
-            version: OPENEHR_REST_VERSION,
+            // NOTE: SMART on openEHR, Service Discovery, "Services": for a CDR the developer named,
+            // description names it and version is the release it reported (section 3.12).
+            description:
+              remote === undefined
+                ? OPENEHR_REST_DESCRIPTION
+                : `Launcher proxy to the openEHR CDR at ${remote.baseUrl}`,
+            version: remote?.version ?? OPENEHR_REST_VERSION,
             documentation: OPENEHR_REST_DOCUMENTATION,
           },
         }
       : undefined,
   };
   return dropUndefined(document);
+}
+
+/** What the `org.openehr.rest` entry says of a CDR the developer named. */
+export interface RemoteService {
+  readonly baseUrl: string;
+  readonly version: string;
 }
 
 /** An object whose optional fields may also hold `undefined`, before {@link dropUndefined}. */
