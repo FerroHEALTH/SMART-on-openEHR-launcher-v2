@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { z } from "zod";
+import { LOOPBACK_HOSTS } from "../loopback";
 import { parseScope, serializeScopeSet } from "../scopes";
 import { clientIdSchema, clientSecretSchema } from "./ids";
 
@@ -24,6 +25,48 @@ export const redirectUriSchema = z
     (value) => !value.includes("#"),
     "must not include a fragment component (RFC 6749 §3.1.2)",
   );
+
+// RFC 3986 §3.1 scheme characters with at least one period, as URL lower-cases them.
+const REVERSE_DOMAIN_SCHEME = /^[a-z][a-z0-9+-]*(?:\.[a-z0-9+-]+)+:$/;
+
+// Schemes that run script, carry inline content or read local files in a browser.
+const REFUSED_SCHEMES: ReadonlySet<string> = new Set([
+  "javascript:",
+  "vbscript:",
+  "data:",
+  "blob:",
+  "file:",
+]);
+
+function registeredSchemeProblem(value: string): string | undefined {
+  const url = absoluteUri(value);
+  if (url === undefined) return undefined;
+  const { protocol, hostname } = url;
+  if (REFUSED_SCHEMES.has(protocol)) {
+    return `\`${value}\` uses the \`${protocol.slice(0, -1)}\` scheme, which no client controls as a redirect endpoint (RFC 9700 §4.1, RFC 6749 §3.1.2)`;
+  }
+  if (protocol === "https:" || REVERSE_DOMAIN_SCHEME.test(protocol)) return undefined;
+  if (protocol === "http:") {
+    // NOTE: RFC 6749 §3.1.2.1 and RFC 8252 §7.3: plain http only on a loopback host, the same
+    // rule as an open client (owner decision on #72).
+    return LOOPBACK_HOSTS.has(hostname)
+      ? undefined
+      : `\`${value}\` is http on a host that is not loopback: use https, or http on localhost, 127.0.0.1 or [::1] (RFC 8252 §7.3)`;
+  }
+  // NOTE: RFC 8252 §8.4: a private-use scheme without a period SHOULD be rejected; the sandbox
+  // rejects it, so a native app registers a reverse domain name scheme (RFC 8252 §7.1).
+  return `\`${value}\` uses the scheme \`${protocol.slice(0, -1)}\`: use https, http on a loopback host, or a reverse domain name private-use scheme such as \`com.example.app\` (RFC 8252 §7.1, §8.4)`;
+}
+
+/**
+ * Parses a redirect URI a client registers: a {@link redirectUriSchema} URI whose scheme is
+ * `https`, `http` on a loopback host, or a reverse domain name private-use scheme of a native
+ * app (RFC 8252 §7.1 and §7.3).
+ */
+export const registeredRedirectUriSchema = redirectUriSchema.superRefine((value, ctx) => {
+  const problem = registeredSchemeProblem(value);
+  if (problem !== undefined) ctx.addIssue({ code: "custom", message: problem });
+});
 
 /** Parses a JWKS URL: an absolute `https` URL without a fragment, at most 2048 characters. */
 export const jwksUrlSchema = z
@@ -137,7 +180,7 @@ export const interactiveClientSchema = z.discriminatedUnion("mode", [
   z.strictObject({
     mode: z.literal("registered"),
     clientId: clientIdSchema,
-    redirectUris: uniqueArray(redirectUriSchema, "redirect URI").min(
+    redirectUris: uniqueArray(registeredRedirectUriSchema, "redirect URI").min(
       1,
       "must hold at least one redirect URI",
     ),
