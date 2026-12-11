@@ -129,6 +129,17 @@ const EHRS: Readonly<Record<string, StubEhr>> = {
   [STUB_EHR.deceasedLongAgo]: { isQueryable: true, isModifiable: false, directory: null },
 };
 
+/** Returns the sub-folder of `root` at a slash-separated path of folder names (ITS-REST `path`). */
+function folderAt(root: unknown, path: string): unknown {
+  let folder = root;
+  for (const name of path.split("/").filter((part) => part !== "")) {
+    const children = (folder as { folders?: { name?: { value?: string } }[] }).folders ?? [];
+    folder = children.find((child) => child.name?.value === name);
+    if (folder === undefined) return undefined;
+  }
+  return folder;
+}
+
 /** One answer of the stub. */
 export interface StubAnswer {
   readonly status: number;
@@ -335,6 +346,13 @@ export function createStubCdr(
       }
       if (method === "OPTIONS" && path === "/") {
         return json(200, { solution: "stub", restapi_specs_version: "1.1.0" });
+      }
+      const folderPath = new URLSearchParams(request.search).get("path");
+      if (method === "GET" && folderPath !== null && /^\/ehr\/[^/]+\/directory$/.test(path)) {
+        const whole = self.answer(method, request.path, request.headers["authorization"]);
+        if (whole.status !== 200 || whole.body === undefined) return whole;
+        const folder = folderAt(JSON.parse(whole.body), folderPath);
+        return folder === undefined ? notFound() : json(200, folder);
       }
       return self.answer(method, request.path, request.headers["authorization"]);
     },

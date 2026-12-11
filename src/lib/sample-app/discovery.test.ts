@@ -73,6 +73,22 @@ describe("readDiscovery (SMART App Launch 2.2, Conformance; SMART on openEHR, Se
     expect(message).toContain("S256");
   });
 
+  it("reads the UserInfo endpoint when listed (OpenID Connect Discovery 1.0 §3)", async () => {
+    const result = await read(() =>
+      json(discoveryDocument(ORIGIN, { userinfo_endpoint: `${ORIGIN}/auth/userinfo` })),
+    );
+    expect(result.ok && result.value.userinfoEndpoint).toBe(`${ORIGIN}/auth/userinfo`);
+  });
+
+  it("refuses a UserInfo endpoint on another origin", async () => {
+    const message = await refusal(() =>
+      json(
+        discoveryDocument(ORIGIN, { userinfo_endpoint: "https://elsewhere.example.test/userinfo" }),
+      ),
+    );
+    expect(message).toContain("userinfo_endpoint https://elsewhere.example.test/userinfo");
+  });
+
   it("refuses an endpoint on another origin", async () => {
     const message = await refusal(() =>
       json(

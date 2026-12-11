@@ -74,6 +74,7 @@ function SampleAppHome() {
             clearSession(window.sessionStorage);
             setState({ kind: "none" });
           }}
+          onRefreshed={(session) => setState({ kind: "ready", session })}
         />
       ) : null}
     </SampleAppPage>

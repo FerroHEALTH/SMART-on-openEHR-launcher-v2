@@ -3,7 +3,8 @@
 
 import { queryOptions } from "@tanstack/react-query";
 import { STALE_TIME } from "../stale-time";
-import { type ProxyCall, runProxyCall } from "./proxy-call";
+import { type FlowEnvironment, refreshSession } from "./flow";
+import { type HttpRequest, type ProxyCall, runProxyCall, sendRequest } from "./proxy-call";
 import type { SampleSession } from "./storage";
 import { checkToken, readKeySet, type TokenCheck, type TokenExpectation } from "./tokens";
 
@@ -16,7 +17,36 @@ export const sampleAppKeys = {
   tokenCheck: (token: string, keySetUrl: string) =>
     [...sampleAppKeys.tokenChecks(), keySetUrl, token] as const,
   calls: () => [...sampleAppKeys.all, "call"] as const,
+  refreshes: () => [...sampleAppKeys.all, "refresh"] as const,
+  reads: () => [...sampleAppKeys.all, "read"] as const,
+  /** One read, by what it reads and the access token it sends, or `""` for none. */
+  read: (what: string, accessToken: string) =>
+    [...sampleAppKeys.reads(), what, accessToken] as const,
 };
+
+/**
+ * The query that sends one read the app makes as it opens (discovery, the system options,
+ * UserInfo, the EHR and the episode); every answer, a refusal too, is a value the page shows.
+ */
+export function readQueryOptions(what: string, request: HttpRequest, accessToken?: string) {
+  return queryOptions({
+    queryKey: sampleAppKeys.read(what, accessToken ?? ""),
+    queryFn: () => sendRequest(request, accessToken, (input, init) => fetch(input, init)),
+    staleTime: STALE_TIME.sampleAppReads,
+    retry: false,
+  });
+}
+
+/**
+ * The mutation that runs the refresh grant; the new access token keys new reads, so nothing
+ * cached needs invalidating.
+ */
+export function refreshMutationOptions(environment: () => FlowEnvironment) {
+  return {
+    mutationKey: sampleAppKeys.refreshes(),
+    mutationFn: (session: SampleSession) => refreshSession(session, environment()),
+  };
+}
 
 /**
  * The query that reads the issuer's key set in the browser, as the app itself would; a failed

@@ -13,6 +13,7 @@ const smartConfigurationSchema = z.looseObject({
   authorization_endpoint: urlText,
   token_endpoint: urlText,
   jwks_uri: urlText.optional(),
+  userinfo_endpoint: urlText.optional(),
   code_challenge_methods_supported: z.array(z.string()),
   capabilities: z.array(z.string()),
   services: z.looseObject({
@@ -26,6 +27,8 @@ export interface SampleDiscovery {
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
   readonly jwksUri: string | undefined;
+  /** The OpenID Connect UserInfo endpoint (OpenID Connect Discovery 1.0 §3), when listed. */
+  readonly userinfoEndpoint: string | undefined;
   /** The `baseUrl` of the `org.openehr.rest` service, the proxy the app calls. */
   readonly serviceBaseUrl: string;
   readonly capabilities: readonly string[];
@@ -89,6 +92,9 @@ export async function readDiscovery(
     token_endpoint: document.token_endpoint,
     "services.org.openehr.rest.baseUrl": document.services["org.openehr.rest"].baseUrl,
     ...(document.jwks_uri === undefined ? {} : { jwks_uri: document.jwks_uri }),
+    ...(document.userinfo_endpoint === undefined
+      ? {}
+      : { userinfo_endpoint: document.userinfo_endpoint }),
   };
   for (const [name, value] of Object.entries(endpoints)) {
     const endpoint = new URL(value);
@@ -104,6 +110,7 @@ export async function readDiscovery(
     authorizationEndpoint: document.authorization_endpoint,
     tokenEndpoint: document.token_endpoint,
     jwksUri: document.jwks_uri,
+    userinfoEndpoint: document.userinfo_endpoint,
     serviceBaseUrl: document.services["org.openehr.rest"].baseUrl.replace(/\/+$/, ""),
     capabilities: document.capabilities,
   });

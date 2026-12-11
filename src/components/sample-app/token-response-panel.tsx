@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { useMutation } from "@tanstack/react-query";
+import { RefreshCwIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { formatDate } from "@/lib/sample-app/explain";
+import { refreshMutationOptions } from "@/lib/sample-app/queries";
+import type { SampleSession } from "@/lib/sample-app/storage";
+import { browserEnvironment } from "./browser";
+import { DataPanel, ReadableOrJson, SandboxSecretNote } from "./data-panel";
+import { ExplainedFields } from "./explained-fields";
+import { TOKEN_RESPONSE_FIELDS } from "./field-meanings";
+import { JsonBlock } from "./json-block";
+import { ProblemAlert } from "./problem-alert";
+
+const GRANT_NAMES: Readonly<Record<SampleSession["grant"], string>> = {
+  authorization_code: "the authorization_code grant",
+  refresh_token: "the refresh_token grant",
+};
+
+/** The last token response the app received, each member explained (SMART App Launch 2.2). */
+export function TokenResponsePanel({ session }: Readonly<{ session: SampleSession }>) {
+  const expiresIn = session.tokenResponse["expires_in"];
+  const dates =
+    typeof expiresIn === "number" ? { expires_in: session.receivedAt + expiresIn } : undefined;
+  return (
+    <DataPanel
+      title="Token response"
+      source={
+        <>
+          The answer of <code className="break-all">POST {session.tokenEndpoint}</code> to{" "}
+          {GRANT_NAMES[session.grant]}, received {formatDate(session.receivedAt)} (SMART App Launch
+          2.2, "Obtain access token" and "Refresh access token").
+        </>
+      }
+    >
+      <SandboxSecretNote what="every token in this response" />
+      <ReadableOrJson
+        label="Token response"
+        json={<JsonBlock label="Token response" value={session.tokenResponse} />}
+      >
+        <ExplainedFields
+          label="Token response"
+          table={TOKEN_RESPONSE_FIELDS}
+          values={session.tokenResponse}
+          {...(dates === undefined ? {} : { dates })}
+          expiry="expires_in"
+        />
+      </ReadableOrJson>
+    </DataPanel>
+  );
+}
+
+/**
+ * The refresh token: opaque to the app, kept and sent back to the token endpoint, and the
+ * "Refresh now" action that runs the refresh grant (SMART App Launch 2.2, "Refresh access token").
+ */
+export function RefreshTokenPanel({
+  session,
+  onRefreshed,
+}: Readonly<{ session: SampleSession; onRefreshed: (session: SampleSession) => void }>) {
+  const refresh = useMutation({
+    ...refreshMutationOptions(browserEnvironment),
+    onSuccess: (result) => {
+      if (result.ok) onRefreshed(result.value);
+    },
+  });
+  const result = refresh.data;
+  let status = "";
+  if (refresh.isPending) status = "Refreshing: sending the refresh token to the token endpoint.";
+  else if (result?.ok === true) {
+    status = `Refreshed ${formatDate(result.value.receivedAt)}: the token response, the access token and the refresh token above and below are the new ones.`;
+  } else if (result?.ok === false) status = "The refresh failed.";
+  return (
+    <DataPanel
+      title="Refresh token"
+      source={
+        <>
+          The refresh_token of the token response, granted for offline_access (SMART App Launch 2.2,
+          "Scopes for requesting a refresh token"). This launcher seals it, so the app cannot read
+          it: the app keeps it as an opaque string and sends it back to the token endpoint.
+        </>
+      }
+    >
+      {session.refreshToken === undefined ? (
+        <p className="text-sm">
+          The token response carries no refresh_token, so the app cannot refresh. The sample app
+          asks for offline_access; the scope above says what was granted.
+        </p>
+      ) : (
+        <>
+          <SandboxSecretNote what="the refresh token" />
+          <JsonBlock label="Refresh token (sealed)" value={session.refreshToken} />
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm">
+              Refresh now runs the refresh grant: <code>grant_type=refresh_token</code> with the
+              refresh token and the client_id, and no credential, because the sample app is a public
+              client (RFC 6749 §6). Each answer brings a new refresh token and spends this one.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9"
+              disabled={refresh.isPending}
+              onClick={() => refresh.mutate(session)}
+            >
+              {refresh.isPending ? (
+                <Spinner aria-hidden="true" data-icon="inline-start" />
+              ) : (
+                <RefreshCwIcon aria-hidden="true" data-icon="inline-start" />
+              )}
+              Refresh now
+            </Button>
+          </div>
+        </>
+      )}
+      <p role="status" className="text-sm break-words">
+        {status}
+      </p>
+      {result?.ok === false ? <ProblemAlert problem={result.error} /> : null}
+    </DataPanel>
+  );
+}

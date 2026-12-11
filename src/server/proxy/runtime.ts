@@ -12,7 +12,7 @@ import type { IssuerPath } from "../discovery/handler";
 import { getKeyRing } from "../keys/runtime";
 import { getRemoteContext } from "../remote-cdr/runtime";
 import { spent } from "../token/runtime";
-import { routeProxyRequest, serveProxy } from "./proxy";
+import { routeHttpRequest, serveProxy } from "./proxy";
 
 /** Answers a proxy request with the process's origin, keys, clock, CDR, demo users and spent ids. */
 export async function serveProxyNow(request: Request, path: IssuerPath): Promise<Response> {
@@ -43,7 +43,7 @@ export function refuseProxyMethodNow(request: Request, path: IssuerPath | "from-
     path === "from-url"
       ? { kind: "sim", code: new URL(request.url).pathname.split("/")[2] ?? "" }
       : path;
-  const route = routeProxyRequest(request, issuerPath, cdrEndpointFlags(process.env));
+  const route = routeHttpRequest(request, issuerPath, cdrEndpointFlags(process.env));
   if (route.kind === "route") {
     throw new Error(`the proxy route has no handler for ${request.method}`);
   }

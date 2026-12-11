@@ -21,5 +21,6 @@ export function browserEnvironment(): FlowEnvironment {
     origin: window.location.origin,
     fetch: (input, init) => fetch(input, init),
     store: window.sessionStorage,
+    now: () => Date.now(),
   };
 }

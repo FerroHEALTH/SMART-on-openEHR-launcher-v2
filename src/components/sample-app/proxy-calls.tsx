@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { proxyCallMutationOptions } from "@/lib/sample-app/queries";
 import type { SampleSession } from "@/lib/sample-app/storage";
-import { answerSummary, ProxyAnswerView } from "./proxy-answer";
+import { answerSummary, HttpAnswerView } from "./proxy-answer";
 
 /** Runs calls through the proxy for one section and keeps its last answer in the mutation. */
 function useProxyCall(session: SampleSession) {
@@ -43,7 +43,7 @@ function CallSection({
       <p role="status" className="text-sm">
         {status}
       </p>
-      {result?.ok === true ? <ProxyAnswerView what={what} answer={result.value} /> : null}
+      {result?.ok === true ? <HttpAnswerView what={what} answer={result.value} /> : null}
       {result?.ok === false ? (
         <p className="flex items-start gap-2 text-sm">
           <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />

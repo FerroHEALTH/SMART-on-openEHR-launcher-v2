@@ -7,26 +7,44 @@ import { messageOf } from "./problems";
 
 /** One call the sample app makes through the proxy. */
 export type ProxyCall =
+  | { readonly kind: "system-options" }
   | { readonly kind: "ehr-read"; readonly ehrId: string }
+  | { readonly kind: "ehr-status"; readonly ehrId: string }
+  | { readonly kind: "episode"; readonly ehrId: string; readonly episodeId: string }
   | { readonly kind: "stored-query"; readonly name: string; readonly ehrId: string | undefined }
   | { readonly kind: "adhoc-aql"; readonly q: string };
 
 /** The HTTP request of a call. */
-export interface ProxyRequest {
-  readonly method: "GET" | "POST";
+export interface HttpRequest {
+  readonly method: "GET" | "POST" | "OPTIONS";
   readonly url: string;
   readonly body?: string;
 }
 
 /**
- * Returns the request of a call below the `org.openehr.rest` base: an EHR read
- * (`GET /ehr/{ehr_id}`), a stored query (`GET /query/{qualified_query_name}`) or ad-hoc AQL
- * (`POST /query/aql`), as the openEHR ITS-REST 1.1.0 EHR and Query APIs define them.
+ * Returns the request of a call below the `org.openehr.rest` base, as the openEHR ITS-REST 1.1.0
+ * System, EHR, Directory and Query APIs define them: the system options (`OPTIONS /`), an EHR
+ * read (`GET /ehr/{ehr_id}`), its `EHR_STATUS` (`GET /ehr/{ehr_id}/ehr_status`), the episode's
+ * folder (`GET /ehr/{ehr_id}/directory?path=`), a stored query
+ * (`GET /query/{qualified_query_name}`) or ad-hoc AQL (`POST /query/aql`).
  */
-export function proxyRequestOf(base: string, call: ProxyCall): ProxyRequest {
+export function proxyRequestOf(base: string, call: ProxyCall): HttpRequest {
   switch (call.kind) {
+    case "system-options":
+      return { method: "OPTIONS", url: `${base}/` };
     case "ehr-read":
       return { method: "GET", url: `${base}/ehr/${encodeURIComponent(call.ehrId)}` };
+    case "ehr-status":
+      return { method: "GET", url: `${base}/ehr/${encodeURIComponent(call.ehrId)}/ehr_status` };
+    case "episode": {
+      // NOTE: ITS-REST 1.1.0, Directory API, `path`: the launcher's episodeId is a folder path
+      // (SMART on openEHR leaves its meaning to the platform).
+      const path = encodeURIComponent(call.episodeId);
+      return {
+        method: "GET",
+        url: `${base}/ehr/${encodeURIComponent(call.ehrId)}/directory?path=${path}`,
+      };
+    }
     case "stored-query": {
       // NOTE: ITS-REST 1.1.0, Query API, "About the ehr_id parameter": a client SHOULD send it.
       const query = call.ehrId === undefined ? "" : `?ehr_id=${encodeURIComponent(call.ehrId)}`;
@@ -87,9 +105,9 @@ export function parseChallenge(header: string): Challenge | undefined {
   return { scheme, params };
 }
 
-/** What the proxy answered a call, as the page shows it. */
-export interface ProxyAnswer {
-  readonly request: ProxyRequest;
+/** What a server answered a request, as the page shows it. */
+export interface HttpAnswer {
+  readonly request: HttpRequest;
   readonly status: number;
   readonly statusText: string;
   readonly contentType: string | undefined;
@@ -99,18 +117,17 @@ export interface ProxyAnswer {
   readonly json: unknown;
 }
 
-/** Sends a call to the proxy with the access token as a Bearer token (RFC 6750 §2.1). */
-export async function runProxyCall(
-  base: string,
-  accessToken: string,
-  call: ProxyCall,
+/**
+ * Sends a request, with the access token as a Bearer token (RFC 6750 §2.1) when one is given,
+ * and keeps the answer whatever its status.
+ */
+export async function sendRequest(
+  request: HttpRequest,
+  accessToken: string | undefined,
   fetchImpl: typeof fetch,
-): Promise<Result<ProxyAnswer, string>> {
-  const request = proxyRequestOf(base, call);
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    Authorization: `Bearer ${accessToken}`,
-  };
+): Promise<Result<HttpAnswer, string>> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (accessToken !== undefined) headers["Authorization"] = `Bearer ${accessToken}`;
   if (request.body !== undefined) headers["Content-Type"] = "application/json";
   try {
     const response = await fetchImpl(request.url, {
@@ -133,6 +150,16 @@ export async function runProxyCall(
   } catch (thrown) {
     return err(`${request.method} ${request.url} got no answer: ${messageOf(thrown)}`);
   }
+}
+
+/** Sends a call to the proxy with the access token as a Bearer token (RFC 6750 §2.1). */
+export function runProxyCall(
+  base: string,
+  accessToken: string,
+  call: ProxyCall,
+  fetchImpl: typeof fetch,
+): Promise<Result<HttpAnswer, string>> {
+  return sendRequest(proxyRequestOf(base, call), accessToken, fetchImpl);
 }
 
 /** An AQL result set's columns and rows (ITS-REST 1.1.0, `ResultSet`). */
