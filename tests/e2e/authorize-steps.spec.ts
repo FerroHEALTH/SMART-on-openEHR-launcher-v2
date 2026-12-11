@@ -275,4 +275,43 @@ test.describe("the simulated steps of the authorize flow", () => {
     );
     expect(query.get("code")).not.toBeNull();
   });
+
+  test("with no EHR in context, consent withholds launch/episode and no episode picker follows", async ({
+    page,
+    baseURL,
+  }) => {
+    const issuer = await simIssuer(
+      baseURL ?? "",
+      everyStep({
+        skipLogin: true,
+        practitionerIds: ["practitioner-01"],
+        ehrIds: [EHR_1],
+        episodeId: EPISODE_1,
+      }),
+    );
+    await page.goto(
+      await authorizeUrl(issuer, { scope: "openid launch/episode user/composition-*.rs" }),
+    );
+    await expect(page).toHaveTitle(/^Consent \(simulated\)/);
+    await expect(page.getByRole("heading", { name: "Not granted" })).toBeVisible();
+    await expect(page.getByText(/launch\/episode: the launch has no EHR in context/)).toBeVisible();
+    await expectNoAxeViolations(page);
+    const query = await arriveAtApp(page, () =>
+      page.getByRole("button", { name: "Allow" }).click(),
+    );
+    const response = await page.request.post(`${issuer}/auth/token`, {
+      form: {
+        grant_type: "authorization_code",
+        code: query.get("code") ?? "",
+        redirect_uri: REDIRECT_URI,
+        code_verifier: VERIFIER,
+        client_id: "my-app",
+      },
+    });
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body.scope).toBe("openid user/composition-*.rs");
+    expect(body).not.toHaveProperty("ehrId");
+    expect(body).not.toHaveProperty("episodeId");
+  });
 });

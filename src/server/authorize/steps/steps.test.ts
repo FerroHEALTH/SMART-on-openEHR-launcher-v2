@@ -357,6 +357,24 @@ describe("POST {iss}/auth/steps: the episode picker (SMART on openEHR, Episode C
     expect(grant).toMatchObject({ ehrId: EHR_1, episodeId: EPISODE_1 });
   });
 
+  it("is skipped, and consent names launch/episode as withheld, when no EHR is in context", async () => {
+    const b = await browser(
+      stepsInput({ skipLogin: true, practitionerIds: ["practitioner-01"] }),
+      { scope: "openid launch/episode user/composition-*.rs" },
+      context(T0, EPISODES),
+    );
+    const consent = view(await b.get());
+    expect(consent).toMatchObject({ step: "consent", remaining: ["consent"] });
+    if (consent.step !== "consent") return;
+    expect(consent.withheld).toEqual([
+      { scope: "launch/episode", reason: expect.stringContaining("no EHR in context") },
+    ]);
+    expect(consent.granted.map((g) => g.scope)).toEqual(["openid", "user/composition-*.rs"]);
+    const grant = await codeOf(await b.post({ step_token: consent.token, decision: "approve" }));
+    expect(grant.scope).toBe("openid user/composition-*.rs");
+    expect(grant.episodeId).toBeUndefined();
+  });
+
   it("continues without an episode", async () => {
     const b = await browser(episodeOnly(), { scope: EPISODE_SCOPE }, context(T0, EPISODES));
     const picker = view(await b.get());

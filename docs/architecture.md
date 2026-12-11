@@ -338,6 +338,14 @@ identity data").
 - `launch/episode` is granted only while the launcher advertises
   `context-openehr-episode` (`soe master09`, "Experimental: Episode
   Context").
+- `launch/episode` is withheld, with its reason on the consent screen, when
+  the launch has no EHR in context: a standalone launch whose grant holds no
+  `launch/patient` (S8). An episode is a folder in one EHR's directory (E2),
+  so with no EHR there is nothing to pick. `rfc6749 §3.3` lets the server
+  grant fewer scopes and name them in the token response `scope`, and
+  `sal scopes-and-launch-context` lets it "decide which launch context
+  parameters to provide"; refusing the whole request would punish a valid
+  one.
 
 **Matching.** A granted scope `G` covers a requested scope `R` when the
 context and family are equal, `pattern(G)` contains `pattern(R)` and
@@ -596,6 +604,8 @@ switch happens without a page.
     with an empty directory a typed id. A patient signs in as their EHR, so
     no EHR picker follows. The episode picker offers the episodes of the EHR
     in context or a typed folder path, and "Continue without an episode".
+    With no EHR in context `launch/episode` is withheld (S8), so no episode
+    picker is shown.
 - **Which options govern.** An embedded launch takes its options and
   context from the sealed `launch` value; otherwise the `/sim/{code}` options
   govern, and the plain issuer uses default options: an open client, every
@@ -1638,6 +1648,7 @@ corrected D6, S4 and S7 and changed P1.
 | S5: `patient/` scopes without a launch scope are refused | `sal scopes-and-launch-context` (refuse or infer, both MAY) | none |
 | S6: a refresh may ask for fewer scopes, narrowed by coverage | `rfc6749 §6`; `sal app-launch`; the coverage reading is our own | none |
 | S7: `profile` is offered with a UserInfo endpoint | `oidc core §5.3`, `§5.4`; `soe master04` lists `profile` | the UserInfo endpoint ships with #43 in v0.2.0 |
+| S8: `launch/episode` is withheld when the launch has no EHR in context (a standalone grant without `launch/patient`) | `rfc6749 §3.3`; `sal scopes-and-launch-context` | decided 2026-12-11 on #112 |
 | P1: `GET /ehr/{ehr_id}` and EHR_STATUS reads need any resource scope for the EHR in context; directory, contribution and tag reads need `composition-*.r`; writes to them are refused | our own design (`soe master08` maps no endpoint) | none |
 | P2: patient-context AQL is parsed and checked (A1 to A7), refused on failure, never rewritten | `aql master03`, `aql grammar`; `its-rest docs/query/Request.md`; the check is our own design | none |
 | P3: a raw `+` in a checked AQL query string is refused with 400 naming `%20`, `%2B` or `POST` | our own design (no specification requires it) | none |
