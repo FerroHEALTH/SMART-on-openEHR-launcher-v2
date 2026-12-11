@@ -12,17 +12,25 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { proxyCallMutationOptions } from "@/lib/sample-app/queries";
 import type { SampleSession } from "@/lib/sample-app/storage";
+import { DetailPage, SummaryIcon } from "./detail-page";
+import { ScopeChips } from "./overview-page";
 import { answerSummary, HttpAnswerView } from "./proxy-answer";
+import { contextMember } from "./read-pages";
+import { accessTokenExpiry, Expiry } from "./session-header";
+import { accessTokenKind, useTokenCheck } from "./token-page";
 
-/** Runs calls through the proxy for one section and keeps its last answer in the mutation. */
+/** Runs calls through the proxy for one card and keeps its last answer in the mutation. */
 function useProxyCall(session: SampleSession) {
   return useMutation(proxyCallMutationOptions(session));
 }
 
 type CallState = ReturnType<typeof useProxyCall>;
 
-/** One call: its heading, its controls and its outcome, announced in a live region. */
-function CallSection({
+/**
+ * One call: its heading, what it sends, its controls and, under them, its last answer, with the
+ * outcome announced in a live region.
+ */
+function CallCard({
   id,
   title,
   what,
@@ -37,13 +45,13 @@ function CallSection({
   return (
     <section
       aria-labelledby={id}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4"
+      className="flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 text-card-foreground sm:p-5"
     >
       <h3 id={id} className="font-semibold">
         {title}
       </h3>
       {children}
-      <p role="status" className="text-sm">
+      <p role="status" className="sr-only">
         {status}
       </p>
       {result?.ok === false ? (
@@ -52,40 +60,30 @@ function CallSection({
           {result.error}
         </p>
       ) : null}
+      {result?.ok === true ? (
+        <div className="min-w-0 border-t pt-4">
+          <HttpAnswerView what={what} answer={result.value} />
+        </div>
+      ) : null}
     </section>
   );
 }
 
-/** The last answer of one call, at the full width of the calls, so a result set has room. */
-function CallAnswer({
-  id,
-  title,
-  what,
-  call,
-}: Readonly<{ id: string; title: string; what: string; call: CallState }>) {
-  const result = call.data;
-  if (result?.ok !== true) return null;
-  return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 border-t pt-4">
-      <h3 id={id} className="font-semibold">
-        {title}
-      </h3>
-      <HttpAnswerView what={what} answer={result.value} />
-    </section>
-  );
+function RequestText({ children }: Readonly<{ children: ReactNode }>) {
+  return <code className="rounded-sm bg-muted px-1 py-0.5 break-all">{children}</code>;
 }
 
 function EhrRead({ call, ehrId }: Readonly<{ call: CallState; ehrId: string | undefined }>) {
   return (
-    <CallSection id="call-ehr" title="Read the EHR" what="EHR read" call={call}>
+    <CallCard id="call-ehr" title="Read the EHR" what="EHR read" call={call}>
       {ehrId === undefined ? (
         <p className="text-sm">
           The token response has no ehrId, so there is no EHR in context to read.
         </p>
       ) : (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm">
-            <code className="break-all">GET /ehr/{ehrId}</code>, the EHR in context.
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 text-sm text-muted-foreground">
+            <RequestText>GET /ehr/{ehrId}</RequestText>, the EHR in context.
           </p>
           <Button
             type="button"
@@ -103,7 +101,7 @@ function EhrRead({ call, ehrId }: Readonly<{ call: CallState; ehrId: string | un
           </Button>
         </div>
       )}
-    </CallSection>
+    </CallCard>
   );
 }
 
@@ -128,7 +126,7 @@ function StoredQuery({ call, ehrId }: Readonly<{ call: CallState; ehrId: string 
     },
   });
   return (
-    <CallSection id="call-stored" title="Run a stored query" what="Stored query" call={call}>
+    <CallCard id="call-stored" title="Run a stored query" what="Stored query" call={call}>
       <QueryForm label="Stored query" onSubmit={() => form.handleSubmit()}>
         <form.AppField name="name">
           {(field) => (
@@ -141,13 +139,13 @@ function StoredQuery({ call, ehrId }: Readonly<{ call: CallState; ehrId: string 
           )}
         </form.AppField>
         <form.AppForm>
-          <form.SubmitButton className="h-9 w-full sm:w-fit">
+          <form.SubmitButton variant="outline" className="h-9 w-full sm:w-fit">
             <PlayIcon aria-hidden="true" data-icon="inline-start" />
             Run the stored query
           </form.SubmitButton>
         </form.AppForm>
       </QueryForm>
-    </CallSection>
+    </CallCard>
   );
 }
 
@@ -173,12 +171,7 @@ function AdhocQuery({ call, ehrId }: Readonly<{ call: CallState; ehrId: string |
     },
   });
   return (
-    <CallSection
-      id="call-adhoc"
-      title="Run an ad-hoc AQL query"
-      what="Ad-hoc AQL query"
-      call={call}
-    >
+    <CallCard id="call-adhoc" title="Run an ad-hoc AQL query" what="Ad-hoc AQL query" call={call}>
       <QueryForm label="Ad-hoc AQL query" onSubmit={() => form.handleSubmit()}>
         <form.AppField name="q">
           {(field) => (
@@ -197,7 +190,7 @@ function AdhocQuery({ call, ehrId }: Readonly<{ call: CallState; ehrId: string |
           </form.SubmitButton>
         </form.AppForm>
       </QueryForm>
-    </CallSection>
+    </CallCard>
   );
 }
 
@@ -222,52 +215,71 @@ function QueryForm({
   );
 }
 
-/** The anchor of the proxy calls, for the jump links. */
-export const CALLS_ANCHOR = "section-calls";
+/**
+ * What the calls send, beside them on wide screens: the access token's validity, its expiry and
+ * its scopes, so a refusal explains itself.
+ */
+function TokenAside({ session }: Readonly<{ session: SampleSession }>) {
+  const kind = accessTokenKind(session);
+  const { summary } = useTokenCheck(session.accessToken, session.jwksUri, kind.expected);
+  const scope = contextMember(session, "scope");
+  const expiry = accessTokenExpiry(session);
+  return (
+    <aside
+      aria-labelledby="token-aside-heading"
+      className="hidden min-w-0 xl:block xl:self-start xl:sticky xl:top-6"
+    >
+      <div className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
+        <h3 id="token-aside-heading" className="text-sm font-semibold">
+          The token these calls send
+        </h3>
+        <p className="flex items-start gap-2 text-sm">
+          <SummaryIcon tone={summary.tone} className="mt-0.5" />
+          <span className="min-w-0 wrap-anywhere">{summary.text}</span>
+        </p>
+        <div className="flex flex-col gap-1 text-sm">
+          <span className="text-xs font-medium text-muted-foreground">Expiry</span>
+          <Expiry expiry={expiry} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Granted scopes</span>
+          <ScopeChips scope={scope} label="Granted scopes of the token" />
+        </div>
+      </div>
+    </aside>
+  );
+}
 
 /** The calls the sample app makes through the launcher's proxy with its access token. */
-export function ProxyCalls({
-  session,
-  ehrId,
-}: Readonly<{ session: SampleSession; ehrId: string | undefined }>) {
+export function TryApiPage({ session }: Readonly<{ session: SampleSession }>) {
   const ehrRead = useProxyCall(session);
   const stored = useProxyCall(session);
   const adhoc = useProxyCall(session);
+  const ehrId = contextMember(session, "ehrId");
   return (
-    <section
-      id={CALLS_ANCHOR}
-      aria-labelledby="calls-heading"
-      className="flex min-w-0 scroll-mt-6 flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground sm:p-5"
+    <DetailPage
+      title="Try the API"
+      summary={{
+        tone: "plain",
+        text: "Send openEHR calls to the CDR through the proxy, with the app's access token.",
+      }}
+      source={
+        <>
+          Each call goes to <RequestText>{session.serviceBaseUrl}</RequestText>. The proxy checks
+          the token's scopes and forwards the call to the CDR this launcher is configured with. The
+          sample app asks for user/aql-*.rs because the proxy refuses patient/ AQL until it can show
+          that a query stays in the EHR in context.
+        </>
+      }
     >
-      <div className="flex flex-col gap-1">
-        <h2 id="calls-heading" className="text-lg font-semibold text-primary">
-          Calls through the proxy
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Each call goes to <code className="break-all">{session.serviceBaseUrl}</code> with the
-          access token. The proxy checks the token's scopes and forwards the call to the CDR this
-          launcher is configured with. The sample app asks for user/aql-*.rs because the proxy
-          refuses patient/ AQL until it can show that a query stays in the EHR in context.
-        </p>
+      <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <AdhocQuery call={adhoc} ehrId={ehrId} />
+          <EhrRead call={ehrRead} ehrId={ehrId} />
+          <StoredQuery call={stored} ehrId={ehrId} />
+        </div>
+        <TokenAside session={session} />
       </div>
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-3">
-        <EhrRead call={ehrRead} ehrId={ehrId} />
-        <StoredQuery call={stored} ehrId={ehrId} />
-        <AdhocQuery call={adhoc} ehrId={ehrId} />
-      </div>
-      <CallAnswer id="answer-ehr" title="Answer: read the EHR" what="EHR read" call={ehrRead} />
-      <CallAnswer
-        id="answer-stored"
-        title="Answer: the stored query"
-        what="Stored query"
-        call={stored}
-      />
-      <CallAnswer
-        id="answer-adhoc"
-        title="Answer: the ad-hoc AQL query"
-        what="Ad-hoc AQL query"
-        call={adhoc}
-      />
-    </section>
+    </DetailPage>
   );
 }

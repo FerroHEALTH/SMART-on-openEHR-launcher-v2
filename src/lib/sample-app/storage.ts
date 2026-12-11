@@ -13,7 +13,6 @@ export interface KeyValueStore {
 
 const PENDING_KEY = "smart-on-openehr-sample-app:pending";
 const SESSION_KEY = "smart-on-openehr-sample-app:session";
-const OPEN_SECTIONS_KEY = "smart-on-openehr-sample-app:open-sections";
 
 /** How the app was started: with a `launch` value from the EHR, or on its own. */
 const launchTypeSchema = z.enum(["ehr", "standalone"]);
@@ -100,20 +99,4 @@ export function readSession(store: KeyValueStore): SampleSession | undefined {
 /** Forgets the session of this tab. */
 export function clearSession(store: KeyValueStore): void {
   store.removeItem(SESSION_KEY);
-}
-
-const openSectionsSchema = z.array(z.string().regex(/^[a-z][a-z-]{0,39}$/)).max(32);
-
-/**
- * Returns the ids of the detail sections open in this tab; none when nothing is kept or the kept
- * value does not parse.
- */
-export function readOpenSections(store: KeyValueStore): readonly string[] {
-  // NOTE: a lost or altered preference only closes the sections, so an empty list is the answer.
-  return read(store, OPEN_SECTIONS_KEY, openSectionsSchema) ?? [];
-}
-
-/** Keeps the ids of the detail sections open in this tab, so a reload opens them again. */
-export function saveOpenSections(store: KeyValueStore, ids: readonly string[]): void {
-  store.setItem(OPEN_SECTIONS_KEY, JSON.stringify(ids));
 }

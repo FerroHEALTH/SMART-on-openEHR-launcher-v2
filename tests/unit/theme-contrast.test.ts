@@ -117,6 +117,15 @@ const TEXT: readonly Pair[] = [
   ["warning", [...CARD, "warning-ground"], "a warning badge on a card"],
   ["warning", [...PANEL, "warning-ground"], "the simulated-error badge in the launch bar"],
   ["info", [...CARD, "info-ground"], "an info badge"],
+  // The sample app's code views: syntax colours on the sunken ground of a code block (#204).
+  ...["key", "string", "number", "keyword", "comment", "path", "parameter"].flatMap(
+    (kind): Pair[] => [
+      [`syntax-${kind}`, PANEL, `a ${kind} in a JSON, AQL or JWT view`],
+      [`syntax-${kind}`, [...CARD, "muted"], `a ${kind} in a code view on a card`],
+      [`syntax-${kind}`, PAGE, `the JWT legend's ${kind} part name`],
+      [`syntax-${kind}`, CARD, `the JWT legend's ${kind} part name on a card`],
+    ],
+  ),
 ];
 
 // SC 1.4.11: a control's edge and the focus indicator at 3:1.

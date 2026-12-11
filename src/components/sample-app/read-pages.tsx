@@ -9,7 +9,7 @@ import { type HttpRequest, proxyRequestOf } from "@/lib/sample-app/proxy-call";
 import { readQueryOptions } from "@/lib/sample-app/queries";
 import type { SampleSession } from "@/lib/sample-app/storage";
 import { decodeToken } from "@/lib/sample-app/tokens";
-import { DataPanel, ReadView, readSummary, type SectionSummary } from "./data-panel";
+import { DetailPage, type PageSummary, ReadView, readSummary } from "./detail-page";
 import { ExplainedFields } from "./explained-fields";
 import {
   DISCOVERY_FIELDS,
@@ -38,8 +38,16 @@ function stringOf(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** The CDR's `OPTIONS /` answer through the proxy (ITS-REST 1.1.0, System API). */
-export function ServerPanel({ session }: Readonly<{ session: SampleSession }>) {
+function RequestLine({ request }: Readonly<{ request: HttpRequest }>) {
+  return (
+    <code className="rounded-sm bg-muted px-1 py-0.5 break-all">
+      {request.method} {request.url}
+    </code>
+  );
+}
+
+/** Reads the CDR's `OPTIONS /` through the proxy and sums it up in one line. */
+export function useCdr(session: SampleSession) {
   const request = proxyRequestOf(session.serviceBaseUrl, { kind: "system-options" });
   const read = useRead("server", session, request);
   const summary = readSummary(read, (body) => {
@@ -49,16 +57,20 @@ export function ServerPanel({ session }: Readonly<{ session: SampleSession }>) {
     const spec = stringOf(body["restapi_specs_version"]);
     return `${product === "" ? "The CDR answered" : product}${spec === undefined ? "" : `, ITS-REST ${spec}`}, through the proxy.`;
   });
+  return { request, read, summary };
+}
+
+/** The CDR's `OPTIONS /` answer through the proxy (ITS-REST 1.1.0, System API). */
+export function CdrPage({ session }: Readonly<{ session: SampleSession }>) {
+  const { request, read, summary } = useCdr(session);
   return (
-    <DataPanel
-      id="server"
-      title="Server"
+    <DetailPage
+      title="CDR"
       summary={summary}
       source={
         <>
-          Read with <code className="break-all">OPTIONS {request.url}</code> and the access token
-          (ITS-REST 1.1.0, System API). The proxy forwards it to the CDR this launcher is configured
-          with.
+          Read with <RequestLine request={request} /> and the access token (ITS-REST 1.1.0, System
+          API). The proxy forwards it to the CDR this launcher is configured with.
         </>
       }
     >
@@ -67,12 +79,12 @@ export function ServerPanel({ session }: Readonly<{ session: SampleSession }>) {
           <ExplainedFields label="Server options" table={SERVER_OPTIONS_FIELDS} values={body} />
         )}
       </ReadView>
-    </DataPanel>
+    </DetailPage>
   );
 }
 
-/** The discovery document as the app reads it (SMART App Launch 2.2, Conformance). */
-export function ConfigurationPanel({ session }: Readonly<{ session: SampleSession }>) {
+/** Reads the discovery document as the app does and sums it up in one line. */
+export function useConfiguration(session: SampleSession) {
   const url = discoveryUrlOf(session.iss);
   const read = useQuery(readQueryOptions("smart-configuration", { method: "GET", url }));
   const summary = readSummary(read, (body) => {
@@ -80,15 +92,20 @@ export function ConfigurationPanel({ session }: Readonly<{ session: SampleSessio
     const pkce = body["code_challenge_methods_supported"];
     return `${capabilities} capabilities, PKCE ${pkce === undefined ? "not listed" : displayValue(pkce)}, from the issuer.`;
   });
+  return { url, read, summary };
+}
+
+/** The discovery document as the app reads it (SMART App Launch 2.2, Conformance). */
+export function ConfigurationPage({ session }: Readonly<{ session: SampleSession }>) {
+  const { url, read, summary } = useConfiguration(session);
   return (
-    <DataPanel
-      id="smart-configuration"
+    <DetailPage
       title="SMART configuration"
       summary={summary}
       source={
         <>
-          Read with <code className="break-all">GET {url}</code> (SMART App Launch 2.2, Conformance;
-          SMART on openEHR, Service Discovery).
+          Read with <RequestLine request={{ method: "GET", url }} /> (SMART App Launch 2.2,
+          Conformance; SMART on openEHR, Service Discovery).
         </>
       }
     >
@@ -97,7 +114,7 @@ export function ConfigurationPanel({ session }: Readonly<{ session: SampleSessio
           <ExplainedFields label="SMART configuration" table={DISCOVERY_FIELDS} values={body} />
         )}
       </ReadView>
-    </DataPanel>
+    </DetailPage>
   );
 }
 
@@ -121,16 +138,6 @@ function SubjectCheck({ sub, idToken }: Readonly<{ sub: unknown; idToken: string
   );
 }
 
-/** Reads UserInfo with the access token, once per token; nothing without a userinfo_endpoint. */
-export function useUserInfo(session: SampleSession): Read {
-  const endpoint = session.userinfoEndpoint;
-  return useRead(
-    "userinfo",
-    session,
-    endpoint === undefined ? undefined : { method: "GET", url: endpoint },
-  );
-}
-
 /** Returns a UserInfo answer as "name (sub)", or the `sub` alone when it carries no name. */
 export function userLabel(body: Readonly<Record<string, unknown>>): string {
   const name = stringOf(body["name"]);
@@ -138,17 +145,26 @@ export function userLabel(body: Readonly<Record<string, unknown>>): string {
   return name === undefined ? sub : `${name} (${sub})`;
 }
 
-/** The signed-in user from UserInfo (OpenID Connect Core 1.0 §5.3). */
-export function UserPanel({ session }: Readonly<{ session: SampleSession }>) {
+/** Reads UserInfo with the access token, once per token; nothing without a userinfo_endpoint. */
+export function useUserInfo(session: SampleSession) {
   const endpoint = session.userinfoEndpoint;
-  const read = useUserInfo(session);
-  const summary: SectionSummary =
+  const read = useRead(
+    "userinfo",
+    session,
+    endpoint === undefined ? undefined : { method: "GET", url: endpoint },
+  );
+  const summary: PageSummary =
     endpoint === undefined
       ? { tone: "plain", text: "No userinfo_endpoint in the discovery document." }
       : readSummary(read, (body) => `${userLabel(body)}, from UserInfo.`);
+  return { endpoint, read, summary };
+}
+
+/** The signed-in user from UserInfo (OpenID Connect Core 1.0 §5.3). */
+export function UserPage({ session }: Readonly<{ session: SampleSession }>) {
+  const { endpoint, read, summary } = useUserInfo(session);
   return (
-    <DataPanel
-      id="user"
+    <DetailPage
       title="User"
       summary={summary}
       source={
@@ -156,8 +172,8 @@ export function UserPanel({ session }: Readonly<{ session: SampleSession }>) {
           "The discovery document lists no userinfo_endpoint, so the app cannot read the user."
         ) : (
           <>
-            Read with <code className="break-all">GET {endpoint}</code> and the access token (OpenID
-            Connect Core 1.0 §5.3). The user is a simulated sandbox user.
+            Read with <RequestLine request={{ method: "GET", url: endpoint }} /> and the access
+            token (OpenID Connect Core 1.0 §5.3). The user is a simulated sandbox user.
           </>
         )
       }
@@ -165,14 +181,14 @@ export function UserPanel({ session }: Readonly<{ session: SampleSession }>) {
       {endpoint === undefined ? null : (
         <ReadView what="UserInfo" read={read}>
           {(body) => (
-            <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-4">
               <SubjectCheck sub={body["sub"]} idToken={session.idToken} />
               <ExplainedFields label="UserInfo claims" table={USERINFO_CLAIMS} values={body} />
             </div>
           )}
         </ReadView>
       )}
-    </DataPanel>
+    </DetailPage>
   );
 }
 
@@ -181,42 +197,8 @@ export function contextMember(session: SampleSession, name: string): string | un
   return stringOf(session.tokenResponse[name]);
 }
 
-function EhrReads({
-  ehrRequest,
-  statusRequest,
-  ehr,
-  status,
-}: Readonly<{ ehrRequest: HttpRequest; statusRequest: HttpRequest; ehr: Read; status: Read }>) {
-  return (
-    <>
-      <section aria-labelledby="ehr-record-heading" className="flex min-w-0 flex-col gap-2">
-        <h3 id="ehr-record-heading" className="font-semibold">
-          EHR
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          <code className="break-all">GET {ehrRequest.url}</code>
-        </p>
-        <ReadView what="EHR" read={ehr}>
-          {(body) => <ExplainedFields label="EHR" table={EHR_FIELDS} values={body} />}
-        </ReadView>
-      </section>
-      <section aria-labelledby="ehr-status-heading" className="flex min-w-0 flex-col gap-2">
-        <h3 id="ehr-status-heading" className="font-semibold">
-          EHR_STATUS
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          <code className="break-all">GET {statusRequest.url}</code>
-        </p>
-        <ReadView what="EHR_STATUS" read={status}>
-          {(body) => <ExplainedFields label="EHR_STATUS" table={EHR_STATUS_FIELDS} values={body} />}
-        </ReadView>
-      </section>
-    </>
-  );
-}
-
 /** Returns the one-line summary of the EHR and its `EHR_STATUS`. */
-function ehrSummary(ehr: Read, status: Read): SectionSummary {
+function ehrSummary(ehr: Read, status: Read): PageSummary {
   const first = readSummary(ehr, () => "");
   if (first.tone !== "good") return first;
   return readSummary(status, (body) => {
@@ -226,8 +208,8 @@ function ehrSummary(ehr: Read, status: Read): SectionSummary {
   });
 }
 
-/** The EHR in context and its `EHR_STATUS`, read through the proxy (ITS-REST 1.1.0, EHR API). */
-export function EhrPanel({ session }: Readonly<{ session: SampleSession }>) {
+/** Reads the EHR in context and its `EHR_STATUS` through the proxy, once per token. */
+export function useEhr(session: SampleSession) {
   const ehrId = contextMember(session, "ehrId");
   const base = session.serviceBaseUrl;
   const ehrRequest =
@@ -236,15 +218,20 @@ export function EhrPanel({ session }: Readonly<{ session: SampleSession }>) {
     ehrId === undefined ? undefined : proxyRequestOf(base, { kind: "ehr-status", ehrId });
   const ehr = useRead("ehr", session, ehrRequest);
   const status = useRead("ehr-status", session, statusRequest);
+  const summary: PageSummary =
+    ehrId === undefined
+      ? { tone: "plain", text: "No ehrId in the token response." }
+      : ehrSummary(ehr, status);
+  return { ehrRequest, statusRequest, ehr, status, summary };
+}
+
+/** The EHR in context and its `EHR_STATUS`, read through the proxy (ITS-REST 1.1.0, EHR API). */
+export function EhrPage({ session }: Readonly<{ session: SampleSession }>) {
+  const { ehrRequest, statusRequest, ehr, status, summary } = useEhr(session);
   return (
-    <DataPanel
-      id="ehr"
-      title="EHR in context"
-      summary={
-        ehrId === undefined
-          ? { tone: "plain", text: "No ehrId in the token response." }
-          : ehrSummary(ehr, status)
-      }
+    <DetailPage
+      title="EHR"
+      summary={summary}
       source={
         <>
           The ehrId of the token response (SMART on openEHR, Authorization, "Context Selection"),
@@ -257,14 +244,39 @@ export function EhrPanel({ session }: Readonly<{ session: SampleSession }>) {
           The token response has no ehrId, so there is no EHR in context to read.
         </p>
       ) : (
-        <EhrReads ehrRequest={ehrRequest} statusRequest={statusRequest} ehr={ehr} status={status} />
+        <div className="flex min-w-0 flex-col gap-10">
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h3 className="font-semibold">EHR</h3>
+              <p className="text-sm text-muted-foreground">
+                <RequestLine request={ehrRequest} />
+              </p>
+            </div>
+            <ReadView what="EHR" read={ehr}>
+              {(body) => <ExplainedFields label="EHR" table={EHR_FIELDS} values={body} />}
+            </ReadView>
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h3 className="font-semibold">EHR_STATUS</h3>
+              <p className="text-sm text-muted-foreground">
+                <RequestLine request={statusRequest} />
+              </p>
+            </div>
+            <ReadView what="EHR_STATUS" read={status}>
+              {(body) => (
+                <ExplainedFields label="EHR_STATUS" table={EHR_STATUS_FIELDS} values={body} />
+              )}
+            </ReadView>
+          </div>
+        </div>
       )}
-    </DataPanel>
+    </DetailPage>
   );
 }
 
-/** The episode in context: its folder in the EHR's directory (ITS-REST 1.1.0, Directory). */
-export function EpisodePanel({ session }: Readonly<{ session: SampleSession }>) {
+/** Reads the episode in context, its folder in the EHR's directory, once per token. */
+export function useEpisode(session: SampleSession) {
   const ehrId = contextMember(session, "ehrId");
   const episodeId = contextMember(session, "episodeId");
   let missing = "";
@@ -279,7 +291,7 @@ export function EpisodePanel({ session }: Readonly<{ session: SampleSession }>) 
       ? undefined
       : proxyRequestOf(session.serviceBaseUrl, { kind: "episode", ehrId, episodeId });
   const read = useRead("episode", session, request);
-  let summary: SectionSummary = {
+  let summary: PageSummary = {
     tone: "plain",
     text:
       episodeId === undefined
@@ -292,15 +304,21 @@ export function EpisodePanel({ session }: Readonly<{ session: SampleSession }>) 
       return `Folder ${displayValue(body["name"])}, ${items} ${items === 1 ? "item" : "items"}.`;
     });
   }
+  return { request, read, summary, missing };
+}
+
+/** The episode in context: its folder in the EHR's directory (ITS-REST 1.1.0, Directory). */
+export function EpisodePage({ session }: Readonly<{ session: SampleSession }>) {
+  const { request, read, summary, missing } = useEpisode(session);
   return (
-    <DataPanel
-      id="episode"
-      title="Episode in context"
+    <DetailPage
+      title="Episode"
       summary={summary}
       source={
         <>
           The episodeId of the token response (SMART on openEHR, "Experimental: Episode Context").
-          On this launcher it is a folder path in the EHR's directory, read with the path parameter
+          On this launcher it is a folder path in the EHR's directory, read with{" "}
+          {request === undefined ? "the path parameter" : <RequestLine request={request} />}{" "}
           (ITS-REST 1.1.0, EHR API, Directory).
         </>
       }
@@ -308,17 +326,10 @@ export function EpisodePanel({ session }: Readonly<{ session: SampleSession }>) 
       {request === undefined ? (
         <p className="text-sm">{missing}</p>
       ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            <code className="break-all">GET {request.url}</code>
-          </p>
-          <ReadView what="Episode folder" read={read}>
-            {(body) => (
-              <ExplainedFields label="Episode folder" table={FOLDER_FIELDS} values={body} />
-            )}
-          </ReadView>
-        </>
+        <ReadView what="Episode folder" read={read}>
+          {(body) => <ExplainedFields label="Episode folder" table={FOLDER_FIELDS} values={body} />}
+        </ReadView>
       )}
-    </DataPanel>
+    </DetailPage>
   );
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, stripSearchParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SampleAppPage } from "@/components/sample-app/sample-app-page";
 import { SessionView } from "@/components/sample-app/session-view";
@@ -15,12 +15,27 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pageTitle } from "@/lib/page-title";
+import { DEFAULT_PAGE, pageTitleOf, sampleAppSearchSchema } from "@/lib/sample-app/pages";
 import { clearSession, readSession, type SampleSession } from "@/lib/sample-app/storage";
 
 export const Route = createFileRoute("/sample-app/")({
   // The sample app stands in for a developer's own app: its own sandbox line, no footer (#184).
   staticData: { siteFooter: false },
-  head: () => ({ meta: [{ title: pageTitle("Sample app") }] }),
+  // NOTE: no specification governs this: our own design (#204); the page is in the URL, so a link
+  // to it can be shared and back and forward move between pages.
+  validateSearch: sampleAppSearchSchema,
+  search: { middlewares: [stripSearchParams({ page: DEFAULT_PAGE })] },
+  head: ({ match }) => ({
+    meta: [
+      {
+        title: pageTitle(
+          match.search.page === DEFAULT_PAGE
+            ? "Sample app"
+            : `${pageTitleOf(match.search.page)}: sample app`,
+        ),
+      },
+    ],
+  }),
   component: SampleAppHome,
 });
 
@@ -30,6 +45,7 @@ type SessionState =
   | { readonly kind: "ready"; readonly session: SampleSession };
 
 function SampleAppHome() {
+  const { page } = Route.useSearch();
   const [state, setState] = useState<SessionState>({ kind: "reading" });
   useEffect(() => {
     // The tokens live in this tab's sessionStorage, which only the browser can read.
@@ -69,6 +85,7 @@ function SampleAppHome() {
       ) : null}
       {state.kind === "ready" ? (
         <SessionView
+          page={page}
           session={state.session}
           onForget={() => {
             clearSession(window.sessionStorage);

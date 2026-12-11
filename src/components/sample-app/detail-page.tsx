@@ -2,37 +2,51 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { UseQueryResult } from "@tanstack/react-query";
-import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, KeyRoundIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon, KeyRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Result } from "@/lib/result";
 import type { HttpAnswer } from "@/lib/sample-app/proxy-call";
+import { cn } from "@/lib/utils";
 import { JsonBlock } from "./json-block";
-import { type SectionId, sectionAnchor, useOpenSections } from "./open-sections";
 import { answerSummary, HttpAnswerView } from "./proxy-answer";
 
-/** How a section summary reads: an icon goes with a good or bad state, so colour is never alone (WCAG 2.2 SC 1.4.1). */
+/** How a summary reads: an icon goes with a good or bad state, so colour is never alone (WCAG 2.2 SC 1.4.1). */
 export type SummaryTone = "good" | "bad" | "pending" | "plain";
 
-/** A detail section's one-line summary, shown in its header while it is closed. */
-export interface SectionSummary {
+/** A page's one-line summary, shown under its heading and on the overview. */
+export interface PageSummary {
   readonly tone: SummaryTone;
   readonly text: string;
 }
 
-function SummaryIcon({ tone }: Readonly<{ tone: SummaryTone }>) {
+/** The element id of the heading of the page on show, which a page change focuses. */
+export const PAGE_HEADING_ID = "sample-page-heading";
+
+/** Shows the icon of a summary's tone; a plain summary has none. */
+export function SummaryIcon({
+  tone,
+  className,
+}: Readonly<{ tone: SummaryTone; className?: string }>) {
   switch (tone) {
     case "good":
-      return <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />;
+      return (
+        <CircleCheckIcon
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-success", className)}
+        />
+      );
     case "bad":
       return (
-        <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <CircleAlertIcon
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-destructive", className)}
+        />
       );
     case "pending":
-      return <Spinner aria-hidden="true" className="mt-0.5 shrink-0" />;
+      return <Spinner aria-hidden="true" className={cn("shrink-0", className)} />;
     case "plain":
       return null;
     default: {
@@ -43,55 +57,32 @@ function SummaryIcon({ tone }: Readonly<{ tone: SummaryTone }>) {
 }
 
 /**
- * One detail section of the session page: a disclosure whose header names the section and
- * summarises it in one line, and whose body says where the data came from, with the
- * specification section that defines it, and shows it. The open state lives in
- * {@link useOpenSections}, so it survives a reload.
+ * One page of the sample app: its heading, its one-line summary in a live region, where the data
+ * came from with the specification section that defines it, and the data itself.
  */
-export function DataPanel({
-  id,
+export function DetailPage({
   title,
   summary,
   source,
   children,
-}: Readonly<{
-  id: SectionId;
-  title: string;
-  summary: SectionSummary;
-  source: ReactNode;
-  children: ReactNode;
-}>) {
-  const sections = useOpenSections();
-  const titleId = `${sectionAnchor(id)}-title`;
+}: Readonly<{ title: string; summary: PageSummary; source: ReactNode; children: ReactNode }>) {
   return (
-    <section
-      id={sectionAnchor(id)}
-      aria-labelledby={titleId}
-      className="min-w-0 scroll-mt-6 rounded-xl border bg-card text-card-foreground"
-    >
-      <Collapsible open={sections.isOpen(id)} onOpenChange={(open) => sections.setOpen(id, open)}>
-        <h2 className="text-base font-semibold text-primary">
-          <CollapsibleTrigger className="group flex min-h-12 w-full items-start gap-3 rounded-xl px-4 py-3 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-            <ChevronRightIcon
-              aria-hidden="true"
-              className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
-            />
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span id={titleId}>{title}</span>
-              <span className="flex min-w-0 items-start gap-1.5 text-sm font-normal text-muted-foreground">
-                <SummaryIcon tone={summary.tone} />
-                <span className="min-w-0 wrap-anywhere">{summary.text}</span>
-              </span>
-            </span>
-          </CollapsibleTrigger>
+    <section aria-labelledby={PAGE_HEADING_ID} className="flex min-w-0 flex-col gap-6">
+      <header className="flex min-w-0 flex-col gap-2 border-b pb-5">
+        <h2
+          id={PAGE_HEADING_ID}
+          tabIndex={-1}
+          className="font-heading text-xl font-semibold tracking-tight outline-none"
+        >
+          {title}
         </h2>
-        <CollapsibleContent className="min-w-0 border-t px-4 py-4">
-          <div className="flex min-w-0 flex-col gap-3">
-            <p className="text-sm break-words text-muted-foreground">{source}</p>
-            {children}
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
+        <p role="status" className="flex min-w-0 items-start gap-2 text-sm font-medium">
+          <SummaryIcon tone={summary.tone} className="mt-0.5" />
+          <span className="min-w-0 wrap-anywhere">{summary.text}</span>
+        </p>
+        <p className="max-w-prose text-sm break-words text-muted-foreground">{source}</p>
+      </header>
+      {children}
     </section>
   );
 }
@@ -99,18 +90,18 @@ export function DataPanel({
 /** Says that a token shown here is the app's own and works only in this sandbox. */
 export function SandboxSecretNote({ what }: Readonly<{ what: string }>) {
   return (
-    <p className="flex items-start gap-2 rounded-md bg-warning-ground p-2 text-sm text-warning">
-      <KeyRoundIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+    <p className="flex items-start gap-2 text-sm text-muted-foreground">
+      <KeyRoundIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
       <span>
-        Sandbox only: {what} is the app's own credential, issued by this sandbox with sandbox keys.
-        It reaches synthetic data on this launcher and nothing else; never paste it anywhere real.
+        Sandbox only: {what} is the app's own credential, issued with sandbox keys. It reaches
+        synthetic data on this launcher and nothing else; never paste it anywhere real.
       </span>
     </p>
   );
 }
 
 /**
- * Shows the same data as a readable list or as JSON, switched with tabs that work with the
+ * Shows the same data as a table of fields or as raw JSON, switched with tabs that work with the
  * arrow keys (WCAG 2.2 SC 2.1.1).
  */
 export function ReadableOrJson({
@@ -119,16 +110,16 @@ export function ReadableOrJson({
   children,
 }: Readonly<{ label: string; json: ReactNode; children: ReactNode }>) {
   return (
-    <Tabs defaultValue="readable" className="min-w-0">
+    <Tabs defaultValue="fields" className="min-w-0 gap-4">
       <TabsList aria-label={`${label}: view`}>
-        <TabsTrigger value="readable" className="min-h-6 px-3">
-          Readable
+        <TabsTrigger value="fields" className="min-h-6 px-3">
+          Fields
         </TabsTrigger>
         <TabsTrigger value="json" className="min-h-6 px-3">
           JSON
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="readable" className="min-w-0">
+      <TabsContent value="fields" className="min-w-0">
         {children}
       </TabsContent>
       <TabsContent value="json" className="flex min-w-0 flex-col gap-3">
@@ -150,7 +141,7 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
 export function readSummary(
   read: UseQueryResult<Result<HttpAnswer, string>>,
   describe: (body: Readonly<Record<string, unknown>>) => string,
-): SectionSummary {
+): PageSummary {
   const result = read.data;
   if (result === undefined) {
     return read.isError
@@ -173,8 +164,8 @@ export function readSummary(
 
 /**
  * Shows one read the app makes as it opens: a placeholder while it runs, the answer's summary in
- * a live region, and then the readable view, or the refusal with its RFC 6750 challenge, or the
- * request that got no answer. A failed read leaves the rest of the page working.
+ * a live region, and then the fields, or the refusal with its RFC 6750 challenge, or the request
+ * that got no answer. A failed read leaves the rest of the app working.
  */
 export function ReadView({
   what,
@@ -194,7 +185,7 @@ export function ReadView({
   const success = answer !== undefined && answer.status >= 200 && answer.status < 300;
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <p role="status" className="text-sm break-words">
+      <p role="status" className="sr-only">
         {status}
       </p>
       {result === undefined && !read.isError ? (

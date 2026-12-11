@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { FrameLocator, Page } from "@playwright/test";
 import { chooseEpisode } from "../e2e-support/episode";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
-import { openSection } from "../e2e-support/sample-app";
+import { openSamplePage } from "../e2e-support/sample-app";
 import { EHR_1 } from "../fixtures/launch-options";
 import { STUB_EHR } from "../fixtures/stub-cdr";
 
@@ -40,8 +40,8 @@ async function runAppInFrame(app: FrameLocator) {
   await chooseEpisode(app);
   await expect(app.getByRole("heading", { level: 1, name: "Sample app" })).toBeVisible();
   await waitForHydration(app);
-  await app.getByRole("button", { name: "Run the AQL query" }).click();
-  const calls = app.getByRole("region", { name: "Calls through the proxy" });
+  const calls = await openSamplePage(app, "Try the API");
+  await calls.getByRole("button", { name: "Run the AQL query" }).click();
   await expect(calls.getByRole("status").filter({ hasText: /^Ad-hoc AQL query: / })).toHaveText(
     /^Ad-hoc AQL query: answered status 200 with \d+ rows?\.$/,
   );
@@ -50,7 +50,7 @@ async function runAppInFrame(app: FrameLocator) {
 
 /** Opens the sample app's token response and returns the value it shows for one member. */
 async function contextValue(app: FrameLocator, member: string) {
-  const response = await openSection(app, "Token response");
+  const response = await openSamplePage(app, "Token response");
   return response
     .getByRole("term")
     .filter({ hasText: new RegExp(`^${member}$`) })
