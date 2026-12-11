@@ -3,7 +3,7 @@
 
 import type { CdrProblem, CdrProblemKind } from "../../lib/pickers/types";
 import type { CdrConfig, CdrPasswordVariable } from "./config";
-import { CdrTransportError } from "./transport";
+import { CdrTransportError } from "./transport.ts";
 
 /**
  * A failed read from the configured CDR.
