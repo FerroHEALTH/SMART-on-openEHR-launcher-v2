@@ -213,6 +213,22 @@ describe("the served document", () => {
     expect(live.capabilities).toContain("launch-base64-json");
   });
 
+  it("advertises the confidential clients with their methods and algorithms (SMART App Launch 2.2, client-confidential-asymmetric)", () => {
+    expect(live.capabilities).toEqual(
+      expect.arrayContaining([
+        "client-public",
+        "client-confidential-symmetric",
+        "client-confidential-asymmetric",
+      ]),
+    );
+    expect(live.token_endpoint_auth_methods_supported).toEqual([
+      "none",
+      "client_secret_basic",
+      "private_key_jwt",
+    ]);
+    expect(live.token_endpoint_auth_signing_alg_values_supported).toEqual(["RS384", "ES384"]);
+  });
+
   it("fails the schema only for REQUIRED fields whose features are still pending", () => {
     const result = smartConfigurationSchema.safeParse(live);
     if (pending.length === 0) {

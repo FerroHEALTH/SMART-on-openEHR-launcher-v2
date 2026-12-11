@@ -10,6 +10,7 @@ import { exchangeCode } from "./authorization-code";
 import { readPresentedClient } from "./client-auth";
 import { oauthError, type TokenFailure } from "./errors";
 import type { IssueContext, TokenResponseBody } from "./issue";
+import type { JwksSource } from "./jwks-source";
 import { refresh } from "./refresh";
 import { readTokenParameters } from "./request";
 
@@ -17,6 +18,8 @@ import { readTokenParameters } from "./request";
 export interface TokenContext extends IssueContext {
   readonly features: ReadonlySet<Feature>;
   readonly spent: SpentIdStore;
+  /** Reads a confidential-asymmetric client's key set from its JWKS URL. */
+  readonly jwks: JwksSource;
 }
 
 const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";

@@ -6,12 +6,17 @@ import { s256, VERIFIER } from "../../../tests/fixtures/authorize";
 import { testOrigin } from "../../../tests/fixtures/origin";
 import { clientIdSchema } from "../../lib/launch/ids";
 import { parseScope, type ScopeSet } from "../../lib/scopes";
-import { toNumericDate } from "../clock";
+import { fixedClock, toNumericDate } from "../clock";
 import { plainIssuer } from "../discovery/issuer";
 import { answerOptions } from "../http/method-policy";
 import { SpentIdStore } from "../spent-ids";
 import { SMART_STYLE, smartStyleResponse } from "../style/smart-style";
-import { authenticateClient, type GrantClient, readPresentedClient } from "./client-auth";
+import {
+  authenticateClient,
+  type GrantClient,
+  readPresentedClient,
+  secretsMatch,
+} from "./client-auth";
 import { accessTokenAudience } from "./issue";
 import { verifyPkce } from "./pkce";
 import { TOKEN_CROSS_ORIGIN } from "./response";
@@ -119,34 +124,58 @@ describe("authenticateClient", () => {
     },
   };
 
-  it("refuses a confidential client with invalid_client until #16 authenticates it", () => {
+  const context = {
+    tokenEndpoint: "https://launch.ferrohealth.eu/auth/token",
+    clock: fixedClock(1_797_000_000),
+    spent: new SpentIdStore(),
+    jwks: { get: async () => ({ ok: false as const, error: "no fetch in this test" }) },
+  };
+
+  it("refuses an assertion of an unsupported client_assertion_type with invalid_client (RFC 7523 §2.2)", async () => {
     expect(
-      authenticateClient(
+      await authenticateClient(
         { method: "private_key_jwt", clientId: "my-app", assertion: "a", assertionType: "t" },
         confidential,
         "required",
+        context,
       ),
     ).toMatchObject({ ok: false, error: { error: "invalid_client", basicChallenge: false } });
   });
 
-  it("answers a confidential client's HTTP Basic with the Basic challenge", () => {
+  it("answers an asymmetric client's HTTP Basic with the Basic challenge (RFC 6749 §5.2)", async () => {
     expect(
-      authenticateClient(
-        { method: "client_secret_basic", clientId: "my-app", secret: "s" },
+      await authenticateClient(
+        { method: "client_secret_basic", clientId: "my-app", secret: "s", bodyClientId: undefined },
         confidential,
         "required",
+        context,
       ),
     ).toMatchObject({ ok: false, error: { error: "invalid_client", basicChallenge: true } });
   });
 
-  it("refuses an assertion from an open-mode public client", () => {
+  it("refuses an assertion from an open-mode public client", async () => {
     expect(
-      authenticateClient(
+      await authenticateClient(
         { method: "private_key_jwt", clientId: "my-app", assertion: "a", assertionType: "t" },
         { clientId, registration: { mode: "open" } },
         "required",
+        context,
       ),
     ).toMatchObject({ ok: false, error: { error: "invalid_client" } });
+  });
+
+  it("tells an open-mode client that sends a secret to register for a confidential client (decision D11)", async () => {
+    const outcome = await authenticateClient(
+      { method: "client_secret_basic", clientId: "my-app", secret: "s", bodyClientId: undefined },
+      { clientId, registration: { mode: "open" } },
+      "required",
+      context,
+    );
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { error: "invalid_client", basicChallenge: true },
+    });
+    expect(outcome.ok ? "" : outcome.error.description).toContain("Register the client");
   });
 });
 
@@ -226,5 +255,13 @@ describe("accessTokenAudience (RFC 9068 §2.2.3)", () => {
     expect(accessTokenAudience(issuer, scopeSetOf("profile user/aql-*.rs")).scope).toBe(
       "user/aql-*.rs",
     );
+  });
+});
+
+describe("secretsMatch", () => {
+  it("matches equal secrets and refuses a different one or one of another length", () => {
+    expect(secretsMatch("sandbox-secret", "sandbox-secret")).toBe(true);
+    expect(secretsMatch("sandbox-secreT", "sandbox-secret")).toBe(false);
+    expect(secretsMatch("sandbox", "sandbox-secret")).toBe(false);
   });
 });

@@ -460,8 +460,12 @@ test fails when a listed endpoint, scope or capability is not implemented
   release that serves the UserInfo endpoint (section 3.6).
 - `token_endpoint_auth_methods_supported` lists `none`, the method of a
   public client (`oidc core §9`), because an omitted list means
-  `client_secret_basic` (`rfc8414 §2`), which a launcher that serves only
-  public clients would then claim falsely (decision T4).
+  `client_secret_basic` (`rfc8414 §2`) alone (decision T4). With client
+  authentication (#16) it lists `none`, `client_secret_basic` and
+  `private_key_jwt`, and `token_endpoint_auth_signing_alg_values_supported`
+  lists `RS384` and `ES384` (`sal client-confidential-asymmetric`,
+  "Advertising server support"). `client_secret_post` is not listed and is
+  refused (decision T9).
 - `openid-configuration` states `response_modes_supported` `["query"]`,
   because the default of `oidc discovery §3` adds `fragment`, which the
   authorize endpoint refuses.
@@ -711,6 +715,56 @@ which `soe master06` lists, is not implemented: a request for it gets
 section 7). A confidential client authenticates again on refresh with the
 method it used for the code (`rfc6749 §6`).
 
+**Client authentication in detail (T9 to T11, decided on #16).**
+
+- **The method is the registration's (T9).** A registered client
+  authenticates with the method its type names, and any other method,
+  or none, is `invalid_client` naming the method it must use (`rfc6749
+  §5.2`). An open-mode client is public only (D11): a credential from it is
+  `invalid_client` with a message that registered mode is needed for a
+  confidential client.
+- **`client_secret_basic` (T9).** The `Authorization: Basic` header
+  carries the form-encoded `client_id` and secret (`rfc6749 §2.3.1`; `sal
+  client-confidential-symmetric`). The id must be the registered id, the
+  secret is compared in constant time over SHA-256 digests, and a
+  `client_id` form parameter, when sent, must name the same client. Each
+  refusal is 401 with `WWW-Authenticate: Basic` (T6). `client_secret_post`
+  is `invalid_client`: SMART App Launch names HTTP Basic only.
+- **`private_key_jwt` (T10).** `client_assertion_type` must be
+  `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` (a missing one
+  is `invalid_request`, another one `invalid_client`), and
+  `client_assertion` a single compact JWS (`rfc7523 §2.2`). Its header and
+  claims are parsed with repeated members refused (`rfc7515 §4`, `rfc7519
+  §4`). The header needs `alg` `RS384` or `ES384`, a `kid`, and `typ`
+  `JWT` (`sal client-confidential-asymmetric`, "Authentication JWT Header
+  Values"). `iss` and `sub` are the registered `client_id`, a `client_id`
+  parameter must equal `iss`, `aud` (a string, or an array that holds it)
+  is the token endpoint URL under the issuer the request arrived at, `exp`
+  is after now and at most 300 seconds ahead, and an `nbf` must have
+  passed (`rfc7523 §3`). No clock skew is allowed: our own design, so an app
+  sees the exact bound. The key follows the four steps of "Signature
+  Verification": a `jku` must equal the registered JWKS URL, otherwise the
+  registered set or URL is used; exactly one key matches `kid` and the
+  `kty` of `alg` (`EC` on P-384 for `ES384`, `rfc7518 §3.4`); a key with a
+  private member, another `alg`, `use` other than `sig` or `key_ops`
+  without `verify` is refused (`rfc7517 §4`). After the signature verifies,
+  the pair (`iss`, `jti`) is spent until `exp` (section 1.2), so a replay
+  within its lifetime is `invalid_client`.
+- **The JWKS URL (T11).** A JWKS URL is user input, fetched under the SSRF
+  rules of section 3.12 that apply to a single GET: `https` on port 443, no
+  user info or fragment (SSRF R3, R4, R6), a DNS name of at least two
+  labels that is not local and not the launcher's own host (R5), every A
+  and AAAA address public unicast, checked inside the socket's own lookup
+  (R8, R9), certificates validated (R10), no redirect followed (R11), 5
+  seconds and 64 KiB (R12, R13). The answer must be 200 with
+  `application/json` or `application/jwk-set+json` and a JWK Set
+  (`rfc7517 §5`). A set is cached for its `max-age`, at most 300 seconds,
+  and not at all without one (`sal client-confidential-asymmetric`: "SHALL
+  NOT cache a JWKS for longer than the client's cache-control header
+  indicates"); the cache holds 32 sets. The limits are our own design. The
+  registration schema accepts an `https` JWKS URL only, so a local JWKS is
+  registered as an inline JWK Set.
+
 **Where `ehrId` and `episodeId` travel.** `soe master04`, "Capabilities",
 says `context-openehr-ehr` is "conveyed via the `ehrId` token claim"; `soe
 master07`, "Context Selection", and `soe master09`, "Token Response
@@ -843,8 +897,7 @@ own design for the lifetimes.
   that names another client is `invalid_grant` (`rfc6749 §5.2`: "issued to
   another client"). A public client that presents a secret or an assertion
   is `invalid_client`, and two authentication methods in one request are
-  `invalid_request` (`rfc6749 §2.3`). Until #16, a confidential client is
-  `invalid_client`.
+  `invalid_request` (`rfc6749 §2.3`). Confidential clients follow T9 to T11.
 - **The code (T2).** It is checked in this order: it opens (`code+jwe`, not
   expired), its issuer is the endpoint's issuer, it is not spent, the
   client, `redirect_uri` (exact string), then PKCE. A missing or malformed
@@ -1661,6 +1714,9 @@ asserted negative test.
 | a token request that is not a form `POST`, repeats a parameter, misses `grant_type`, `code`, `redirect_uri`, a needed `client_id` or `code_verifier`, or uses two client authentication methods | `invalid_request` (405 for another method) | `rfc6749 §2.3`, `§3.2`, `§4.1.3`; `rfc7636 §4.5` | 3.5 |
 | a code under another issuer, for another client or `redirect_uri`, a code or refresh token of a revoked family | `invalid_grant` | `rfc6749 §4.1.3`, `§5.2`; `rfc9700 §4.14.2` | 3.5 |
 | a public client that presents a credential | `invalid_client` (401 with `Basic` after an `Authorization` header) | `rfc6749 §5.2`; `sal app-launch` | 3.5 |
+| a confidential client with no credential, another method, `client_secret_post`, a wrong id or secret, or a `client_id` that names another client | `invalid_client` (401 with `Basic` after an `Authorization` header) | `rfc6749 §2.3.1`, `§5.2`; `sal client-confidential-symmetric`, `sal client-confidential-asymmetric` | 3.5 |
+| a client assertion that is not one compact JWS, repeats a member, uses an `alg` other than `RS384` or `ES384`, lacks `kid` or `typ` `JWT`, has a wrong `iss`, `sub` or `aud`, an `exp` past or more than 5 minutes ahead, a future `nbf`, a foreign `jku`, no single matching key, a bad signature, or a spent `jti` | `invalid_client`; a missing `client_assertion_type` is `invalid_request` | `rfc7523 §2.2`, `§3`; `sal client-confidential-asymmetric` | 3.5 |
+| a JWKS URL that is not `https` on 443, names an IP, a local name or the launcher, resolves to a non-public address, redirects, is slow, oversized, not JSON or not a JWK Set | `invalid_client` naming the rule | OWASP; `sal client-confidential-asymmetric`; our own design | 3.5, 3.12 |
 | a grant type other than `authorization_code` and `refresh_token` | `unsupported_grant_type` | `rfc6749 §5.2` | 3.5 |
 | the RFC 7523 §2.1 JWT bearer grant | `unsupported_grant_type` | `sal client-confidential-asymmetric` uses §2.2 only | 3.5 |
 | `prompt=none` with no session, a foreign hint, missing consent or a needed picker | `login_required`, `consent_required`, `interaction_required` | `oidc core §3.1.2.1`, `§3.1.2.6` | 3.4 |
@@ -1750,6 +1806,9 @@ corrected D6, S4 and S7 and changed P1.
 | T6: token errors are 400 JSON, 401 with `Basic` only for `invalid_client` after an `Authorization` header, 405 for a method other than `POST`, 404 under a `/sim/{code}` that does not open | `rfc6749 §3.2`, `§5.2`; the 404 is our own design | decided on #15 (owner delegated), 2026-12-11 |
 | T7: the access token's `aud` adds `{iss}/auth/userinfo` when `openid` is granted; its `scope` claim holds only the resource scopes and, with `openid`, `openid` and `profile`; the token response `scope` keeps the whole grant | `rfc9068 §2.2.3`, `§4`, `§5`; `oidc core §5.3.1` | decided on #43 (owner delegated), 2026-12-11 |
 | T8: UserInfo takes the bearer token in the `Authorization` header only; no token or another scheme is a bare 401, `access_token` anywhere is 400 `invalid_request`, no `openid` is 403 `insufficient_scope`; the profile claims come from the fixture and are left out for a `sub` it does not name | `rfc6750 §2`, `§3.1`; `oidc core §5.3.2`, `§5.3.3`; the demo names are our own design | decided on #43 (owner delegated), 2026-12-11 |
+| T9: a registered client uses the method its type names; `client_secret_basic` only for symmetric clients (`client_secret_post` refused), the secret compared in constant time; an open-mode credential is `invalid_client` naming registered mode | `rfc6749 §2.3.1`, `§5.2`; `sal client-confidential-symmetric`; D11 | decided on #16 (owner delegated), 2026-12-11 |
+| T10: a client assertion is checked strictly: `typ` `JWT` and `kid` required, `RS384` or `ES384`, `aud` the token URL of the request's issuer, `exp` at most 300 s ahead with no clock skew, the SMART key resolution, the (`iss`, `jti`) pair spent after the signature verifies | `rfc7523 §3`; `rfc7515 §4.1.9`; `rfc7518 §3.4`; `sal client-confidential-asymmetric`; no skew is our own design | decided on #16 (owner delegated), 2026-12-11 |
+| T11: a JWKS URL is fetched under the SSRF rules R3 to R13 that fit one GET, 5 s and 64 KiB, cached for `min(max-age, 300 s)` and never without `max-age` | OWASP SSRF Prevention Cheat Sheet; `sal client-confidential-asymmetric`; the limits are our own design | decided on #16 (owner delegated), 2026-12-11 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |

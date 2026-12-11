@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { InteractiveClient } from "../../lib/launch/client";
 import type { ClientId } from "../../lib/launch/ids";
 import { err, ok, type Result } from "../../lib/result";
+import {
+  type AssertionClient,
+  type AssertionContext,
+  verifyClientAssertion,
+} from "./client-assertion";
 import { basicClientError, oauthError, type TokenFailure } from "./errors";
 import type { TokenParameters } from "./request";
 
@@ -14,7 +20,13 @@ import type { TokenParameters } from "./request";
  */
 export type PresentedClient =
   | { readonly method: "none"; readonly clientId: string | undefined }
-  | { readonly method: "client_secret_basic"; readonly clientId: string; readonly secret: string }
+  | {
+      readonly method: "client_secret_basic";
+      readonly clientId: string;
+      readonly secret: string;
+      /** The `client_id` form parameter, which must name the same client when sent. */
+      readonly bodyClientId: string | undefined;
+    }
   | { readonly method: "client_secret_post"; readonly clientId: string; readonly secret: string }
   | {
       readonly method: "private_key_jwt";
@@ -35,7 +47,10 @@ function formDecode(value: string): string | undefined {
   }
 }
 
-function readBasic(header: string): Result<PresentedClient, TokenFailure> {
+function readBasic(
+  header: string,
+  bodyClientId: string | undefined,
+): Result<PresentedClient, TokenFailure> {
   const [scheme, credentials, ...rest] = header.trim().split(/\s+/);
   const malformed = basicClientError(
     "the Authorization header is not an HTTP Basic credential of client_id:client_secret (RFC 6749 §2.3.1)",
@@ -50,7 +65,7 @@ function readBasic(header: string): Result<PresentedClient, TokenFailure> {
   const clientId = formDecode(decoded.slice(0, colon));
   const secret = formDecode(decoded.slice(colon + 1));
   if (clientId === undefined || secret === undefined || clientId === "") return err(malformed);
-  return ok({ method: "client_secret_basic", clientId, secret });
+  return ok({ method: "client_secret_basic", clientId, secret, bodyClientId });
 }
 
 /**
@@ -80,7 +95,7 @@ export function readPresentedClient(
       ),
     );
   }
-  if (authorization !== null) return readBasic(authorization);
+  if (authorization !== null) return readBasic(authorization, parameters.client_id);
   if (parameters.client_secret !== undefined) {
     if (parameters.client_id === undefined) {
       return err(oauthError("invalid_request", "client_secret is sent without client_id"));
@@ -139,18 +154,25 @@ function describeMethod(presented: PresentedClient): string {
   }
 }
 
+/** Refuses a client with `invalid_client`, with the Basic challenge when it tried HTTP Basic. */
+function clientError(presented: PresentedClient, description: string): TokenFailure {
+  return presented.method === "client_secret_basic"
+    ? basicClientError(description)
+    : oauthError("invalid_client", description);
+}
+
 function authenticatePublic(
   presented: PresentedClient,
   grant: GrantClient,
   rule: ClientIdRule,
 ): Result<AuthenticatedClient, TokenFailure> {
   if (presented.method !== "none") {
-    const description = `client ${grant.clientId} is a public client, which sends client_id and no credential; this request sends ${describeMethod(presented)} (SMART App Launch 2.2, Obtain access token)`;
-    return err(
-      presented.method === "client_secret_basic"
-        ? basicClientError(description)
-        : oauthError("invalid_client", description),
-    );
+    const description =
+      grant.registration.mode === "open"
+        ? // NOTE: decision D11: an open client has no registration to check a credential against.
+          `client ${grant.clientId} is an open-mode client, which is public and sends no credential; this request sends ${describeMethod(presented)}. Register the client in the launch options to test a confidential client`
+        : `client ${grant.clientId} is a public client, which sends client_id and no credential; this request sends ${describeMethod(presented)} (SMART App Launch 2.2, Obtain access token)`;
+    return err(clientError(presented, description));
   }
   if (presented.clientId === undefined) {
     if (rule === "optional") return ok({ clientId: grant.clientId, type: "public" });
@@ -165,35 +187,98 @@ function authenticatePublic(
   return ok({ clientId: grant.clientId, type: "public" });
 }
 
+/** Compares two secrets in time that does not depend on where they differ, or on their length. */
+export function secretsMatch(presented: string, registered: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
+  return timingSafeEqual(digest(presented), digest(registered));
+}
+
+function authenticateSymmetric(
+  presented: PresentedClient,
+  grant: GrantClient,
+  secret: string,
+): Result<AuthenticatedClient, TokenFailure> {
+  if (presented.method !== "client_secret_basic") {
+    // NOTE: SMART App Launch 2.2, client-confidential-symmetric: the client authenticates with
+    // HTTP Basic; client_secret_post is not offered, as discovery lists client_secret_basic only.
+    return err(
+      oauthError(
+        "invalid_client",
+        `client ${grant.clientId} is registered as confidential-symmetric and authenticates with client_secret_basic (an Authorization: Basic header); this request sends ${describeMethod(presented)} (SMART App Launch 2.2, client-confidential-symmetric)`,
+      ),
+    );
+  }
+  if (presented.bodyClientId !== undefined && presented.bodyClientId !== presented.clientId) {
+    return err(
+      basicClientError(
+        `client_id ${presented.bodyClientId} in the form does not match the client ${presented.clientId} of the Authorization header`,
+      ),
+    );
+  }
+  // NOTE: RFC 6749 §2.3.1: the id and secret are compared as given; the secret in constant time.
+  const knownClient = presented.clientId === grant.clientId;
+  const secretOk = secretsMatch(presented.secret, secret);
+  if (!knownClient || !secretOk) {
+    return err(
+      basicClientError(
+        knownClient
+          ? `the client_secret in the Authorization header is not the secret registered for client ${grant.clientId}`
+          : `the Authorization header names client ${presented.clientId}; the grant was issued to client ${grant.clientId}`,
+      ),
+    );
+  }
+  return ok({ clientId: grant.clientId, type: "confidential-symmetric" });
+}
+
+async function authenticateAsymmetric(
+  presented: PresentedClient,
+  grant: GrantClient,
+  auth: AssertionClient["auth"],
+  context: AssertionContext,
+): Promise<Result<AuthenticatedClient, TokenFailure>> {
+  if (presented.method !== "private_key_jwt") {
+    return err(
+      clientError(
+        presented,
+        `client ${grant.clientId} is registered as confidential-asymmetric and authenticates with private_key_jwt (client_assertion and client_assertion_type); this request sends ${describeMethod(presented)} (SMART App Launch 2.2, client-confidential-asymmetric)`,
+      ),
+    );
+  }
+  const verified = await verifyClientAssertion(
+    presented,
+    { clientId: grant.clientId, auth },
+    context,
+  );
+  if (!verified.ok) return verified;
+  return ok({ clientId: grant.clientId, type: "confidential-asymmetric" });
+}
+
 /**
  * Authenticates the client of a token request against the client the grant was issued to.
  *
  * A public client (open mode, or registered as public) presents its `client_id` and no
- * credential. Confidential clients are refused with `invalid_client` until #16 checks their
- * credential.
+ * credential. A confidential-symmetric client presents `client_secret_basic`, and a
+ * confidential-asymmetric client a `private_key_jwt` assertion (SMART App Launch 2.2, Client
+ * Authentication). A missing or wrong credential is `invalid_client` (RFC 6749 §5.2).
  */
-export function authenticateClient(
+export async function authenticateClient(
   presented: PresentedClient,
   grant: GrantClient,
   rule: ClientIdRule,
-): Result<AuthenticatedClient, TokenFailure> {
+  context: AssertionContext,
+): Promise<Result<AuthenticatedClient, TokenFailure>> {
   const registration = grant.registration;
   if (registration.mode === "open") return authenticatePublic(presented, grant, rule);
-  switch (registration.auth.type) {
+  const auth = registration.auth;
+  switch (auth.type) {
     case "public":
       return authenticatePublic(presented, grant, rule);
     case "confidential-symmetric":
-    case "confidential-asymmetric": {
-      // TODO(#16): check client_secret_basic and private_key_jwt against the registration.
-      const description = `client ${grant.clientId} is registered as ${registration.auth.type}, and the launcher cannot authenticate confidential clients yet`;
-      return err(
-        presented.method === "client_secret_basic"
-          ? basicClientError(description)
-          : oauthError("invalid_client", description),
-      );
-    }
+      return authenticateSymmetric(presented, grant, auth.secret);
+    case "confidential-asymmetric":
+      return authenticateAsymmetric(presented, grant, auth, context);
     default: {
-      const unreachable: never = registration.auth;
+      const unreachable: never = auth;
       return unreachable;
     }
   }

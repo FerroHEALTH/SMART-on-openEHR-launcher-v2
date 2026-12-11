@@ -5,15 +5,16 @@ import "@tanstack/react-start/server-only";
 import type { NumericDate } from "./clock";
 
 /**
- * What a spent id names: an authorization code, a refresh token, or a revoked refresh family.
+ * What a spent id names: an authorization code, a refresh token, a revoked refresh family, or a
+ * client assertion's `iss` and `jti`.
  *
  * Each kind has its own namespace, so a code `jti` never collides with a refresh token `jti`.
  */
-export type SpentKind = "code" | "refresh" | "family";
+export type SpentKind = "code" | "refresh" | "family" | "assertion";
 
 /**
  * The in-process store of spent ids (decision D2): a code used once, a refresh token rotated
- * away, a refresh family revoked. Each entry is dropped once the artefact it guards has expired.
+ * away, a refresh family revoked, a client assertion used once. Each entry is dropped once the artefact it guards has expired.
  *
  * It holds no launch data, is lost on restart and requires one replica. No specification governs
  * the store: our own design, so that a code is refused when used twice (RFC 6749 §4.1.2) and a
