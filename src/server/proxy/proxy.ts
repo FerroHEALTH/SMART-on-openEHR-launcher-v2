@@ -28,7 +28,7 @@ import { splitProxyPath } from "./path";
 import { PROXY_CROSS_ORIGIN, toProxyResponse } from "./response";
 import { readStoredQuery } from "./stored-query";
 import { mediaType, sentTemplates, templateIdOf } from "./templates";
-import { type ProxyToken, verifyProxyToken } from "./token";
+import { type ProxyToken, simulatedTokenRefusal, verifyProxyToken } from "./token";
 
 /** What a proxy request needs from the server. */
 export interface ProxyContext extends DiscoveryContext {
@@ -203,6 +203,10 @@ async function handle(
       description: "the access token names another CDR than its issuer's launch",
     });
   }
+  // NOTE: RFC 6750 §3.1, invalid_token; simulated once the token's own checks pass, before the
+  // CDR is resolved and before the scopes, so no simulated call reaches a CDR (#24).
+  const simulated = simulatedTokenRefusal(token.value);
+  if (simulated !== undefined) return fail(simulated);
   // NOTE: docs/architecture.md section 3.12: a sim issuer names its CDR; under the plain issuer an
   // EHR launch's signed token does, else the configured CDR serves.
   const target = await cdrTargetOf(

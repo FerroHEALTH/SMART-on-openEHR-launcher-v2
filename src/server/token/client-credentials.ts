@@ -15,7 +15,7 @@ import {
 import type { ResolvedIssuer } from "../discovery/handler";
 import type { Issuer } from "../discovery/issuer";
 import { signJwt } from "../jose/jwt";
-import { simulates } from "../launch/simulated";
+import { simulatedErrorClaim, simulates } from "../launch/simulated";
 import { sealedScope } from "./authorization-code";
 import { grantCdr } from "./cdr";
 import { assertionContextOf } from "./client-assertion";
@@ -68,7 +68,9 @@ export async function clientCredentials(
   const cdr = await grantCdr(options, undefined, context, undefined);
   if (!cdr.ok) return cdr;
   const expiresIn = options.accessTokenLifetime ?? BACKEND_ACCESS_TOKEN_LIFETIME_SECONDS;
-  return ok(await issueBackendToken(issuer, client.value, scope.value, expiresIn, context));
+  return ok(
+    await issueBackendToken(issuer, client.value, scope.value, expiresIn, options, context),
+  );
 }
 
 /**
@@ -166,6 +168,7 @@ async function issueBackendToken(
   client: AuthenticatedClient,
   scope: ScopeSet,
   expiresIn: number,
+  options: LaunchOptions,
   context: TokenContext,
 ): Promise<TokenResponseBody> {
   const audience = accessTokenAudience(issuer, scope);
@@ -184,6 +187,7 @@ async function issueBackendToken(
         ...(audience.scope === undefined ? {} : { scope: audience.scope }),
         jti: crypto.randomUUID(),
         grant_scope: granted,
+        ...simulatedErrorClaim(options),
       },
       lifetimeSeconds: expiresIn,
     },
