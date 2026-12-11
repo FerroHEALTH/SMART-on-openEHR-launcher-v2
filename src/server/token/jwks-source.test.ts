@@ -65,6 +65,12 @@ describe("createJwksSource", () => {
           return send(200, "text/html", SET);
         case "/duplicate":
           return send(200, "application/json", '{"keys":[],"keys":[]}');
+        case "/extra-members":
+          return send(
+            200,
+            "application/json",
+            '{"keys":[{"kty":"RSA","kid":"k1","n":"AQAB","e":"AQAB","x-vendor":1}],"x-vendor":true}',
+          );
         case "/not-a-set":
           return send(200, "application/json", '{"key":[]}');
         default:
@@ -82,6 +88,13 @@ describe("createJwksSource", () => {
 
   it("reads a key set served as application/json", async () => {
     expect(await source().get(`${server.base}/cached`)).toMatchObject({
+      ok: true,
+      value: { keys: [{ kty: "RSA", kid: "k1" }] },
+    });
+  });
+
+  it("ignores unknown members of the set and of its keys (RFC 7517 §4, §5)", async () => {
+    expect(await source().get(`${server.base}/extra-members`)).toMatchObject({
       ok: true,
       value: { keys: [{ kty: "RSA", kid: "k1" }] },
     });

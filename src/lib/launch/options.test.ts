@@ -52,6 +52,25 @@ describe("parseLaunchOptions: what it accepts", () => {
     expect(accepted(input).launchType).toBe("ehr");
   });
 
+  it("ignores unknown members of a registered JWK Set and of its keys (RFC 7517 §4, §5)", () => {
+    const jwks = testPublicJwks();
+    const key = { ...(jwks.keys[0] ?? {}), "x-vendor-key": "kept" };
+    const input = withClient(ehrLaunchInput(), {
+      auth: { type: "confidential-asymmetric", jwks: { keys: [key], "x-vendor": { note: 1 } } },
+    });
+    expect(accepted(input).client).toMatchObject({
+      auth: { type: "confidential-asymmetric", jwks: { keys: [key] } },
+    });
+    expect(JSON.stringify(accepted(input).client)).not.toContain('"x-vendor"');
+  });
+
+  it("still requires the keys member of a registered JWK Set (RFC 7517 §5)", () => {
+    const input = withClient(ehrLaunchInput(), {
+      auth: { type: "confidential-asymmetric", jwks: { "x-vendor": [] } },
+    });
+    expect(refusal(input)).toContain("keys");
+  });
+
   it.each([
     ["https", "https://app.example.test/callback"],
     ["http on 127.0.0.1 (RFC 8252 §7.3)", "http://127.0.0.1:51004/callback"],
