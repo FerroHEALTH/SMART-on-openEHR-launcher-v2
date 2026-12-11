@@ -16,6 +16,8 @@ metadata:
   rollouts do not include it unless the owner says so.
 - **Board:** milestones only, no GitHub Project (`project-board.md`).
 
+<!-- REUSE-IgnoreStart -->
 **How to apply:** every file carries `SPDX-FileCopyrightText: Cadasto B.V.`
 and `SPDX-License-Identifier: Apache-2.0`. A rule copied from a family repo
 loses its BUSL header and any product-specific claim.
+<!-- REUSE-IgnoreEnd -->
