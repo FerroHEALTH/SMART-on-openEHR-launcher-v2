@@ -15,7 +15,11 @@ import {
   type RemoteNetwork,
   type SocketBudget,
 } from "../../src/server/remote-cdr/network";
-import { createRateLimiter } from "../../src/server/remote-cdr/rate-limit";
+import {
+  createAddressLimiter,
+  createRateLimiter,
+  proxyClientLimit,
+} from "../../src/server/remote-cdr/rate-limit";
 import { parseRemoteCdrUrl, type RemoteCdrUrl } from "../../src/server/remote-cdr/url";
 import { testSealText } from "./test-keys";
 
@@ -66,6 +70,7 @@ export function remoteContext(
     agent: options.network === undefined ? new Agent() : createRemoteAgent(options.network),
     maxResponseBytes: options.maxResponseBytes ?? 1_048_576,
     limiter: createRateLimiter(options.requestsPerMinute ?? 300, clock),
+    clientLimiter: createAddressLimiter(proxyClientLimit(options.requestsPerMinute ?? 300), clock),
     budget: options.budget ?? createSocketBudget(),
     client: options.client ?? "203.0.113.9",
   };

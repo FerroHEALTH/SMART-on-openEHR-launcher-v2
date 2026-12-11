@@ -6,6 +6,7 @@ import { type Clock, type NumericDate, toNumericDate } from "../clock";
 import {
   createAddressLimiter,
   createRateLimiter,
+  proxyClientLimit,
   RATE_LIMIT_MAX_KEYS,
   WIDE_TIER_FACTOR,
 } from "./rate-limit";
@@ -117,6 +118,29 @@ describe("createAddressLimiter (SSRF R15, #171)", () => {
     }
     expect(limiter.take("198.51.100.7")).toEqual({ ok: true });
     expect(limiter.take("2001:db8:9:1::1")).toEqual({ ok: true });
+  });
+
+  it("refuses an IPv4 /24 past the wide tier, whatever address it uses (S1)", () => {
+    const limiter = createAddressLimiter(2, movableClock(1000));
+    for (let index = 1; index <= 2 * WIDE_TIER_FACTOR; index += 1) {
+      expect(limiter.take(`198.51.100.${index}`).ok).toBe(true);
+    }
+    expect(limiter.take("198.51.100.200")).toEqual({ ok: false, retryAfterSeconds: 60 });
+    expect(limiter.take("198.51.101.1").ok).toBe(true);
+  });
+
+  it("counts each scope apart, so a client's spent share of one origin leaves another (B1)", () => {
+    const limiter = createAddressLimiter(1, movableClock(1000));
+    expect(limiter.take("198.51.100.7", "https://a.example.org").ok).toBe(true);
+    expect(limiter.take("198.51.100.7", "https://a.example.org").ok).toBe(false);
+    expect(limiter.take("198.51.100.7", "https://b.example.org").ok).toBe(true);
+    expect(limiter.take("198.51.100.8", "https://a.example.org").ok).toBe(true);
+  });
+
+  it("keeps one client's share and its wide tier under the origin's limit", () => {
+    expect(proxyClientLimit(300)).toBe(60);
+    expect(proxyClientLimit(300) * WIDE_TIER_FACTOR).toBeLessThan(300);
+    expect(proxyClientLimit(1)).toBe(1);
   });
 
   it("keys IPv4 by address alone", () => {

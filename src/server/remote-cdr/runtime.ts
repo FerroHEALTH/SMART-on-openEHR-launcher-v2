@@ -16,7 +16,13 @@ import {
   type RemoteNetwork,
   type SocketBudget,
 } from "./network";
-import { createAddressLimiter, createRateLimiter, type RateLimiter } from "./rate-limit";
+import {
+  type AddressLimiter,
+  createAddressLimiter,
+  createRateLimiter,
+  proxyClientLimit,
+  type RateLimiter,
+} from "./rate-limit";
 import { browserRequest } from "./request";
 import type { UrlPolicy } from "./url";
 
@@ -25,6 +31,7 @@ let agent: Promise<Agent> | undefined;
 let checkLimiter: Promise<RateLimiter> | undefined;
 let proxyLimiter: Promise<RateLimiter> | undefined;
 let pickerLimiter: Promise<RateLimiter> | undefined;
+let proxyClientLimiter: Promise<AddressLimiter> | undefined;
 const budget = createSocketBudget();
 
 /**
@@ -122,9 +129,18 @@ export async function getRemoteContext(): Promise<RemoteContext | undefined> {
     agent: await getRemoteAgent(),
     maxResponseBytes: remote.maxResponseBytes,
     limiter: await getProxyLimiter(),
+    clientLimiter: await getProxyClientLimiter(),
     budget,
-    client: (await browserRequest()).clientKey,
+    client: (await browserRequest()).clientAddress,
   };
+}
+
+/** Returns the limiter of one client's proxy calls per remote CDR origin (#171, B1). */
+function getProxyClientLimiter(): Promise<AddressLimiter> {
+  proxyClientLimiter ??= getRemoteCdrConfig().then((loaded) =>
+    createAddressLimiter(proxyClientLimit(loaded.requestsPerMinute), systemClock),
+  );
+  return proxyClientLimiter;
 }
 
 /** Returns the shares of the remote CDR connections, one budget per process (#171). */

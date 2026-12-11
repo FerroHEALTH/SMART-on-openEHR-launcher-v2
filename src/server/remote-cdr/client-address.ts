@@ -64,20 +64,27 @@ export function rateLimitKey(address: string): string {
 }
 
 /**
- * Returns the wide rate-limit key of an IPv6 client address, its /48 prefix, or `undefined` for an
- * IPv4 or IPv4-mapped address (#171).
+ * Returns the network key of a client address: its IPv6 /48 or its IPv4 /24 (an IPv4-mapped
+ * address counts as IPv4), or `undefined` for a value that is not an address (#171).
  *
  * No specification governs this: our own design; a /48 is the common end-site assignment, which
- * holds 65,536 /64 keys.
+ * holds 65,536 /64 keys, and a /24 the smallest block commonly routed.
  */
 export function wideRateLimitKey(address: string): string | undefined {
+  const narrow = rateLimitKey(address);
+  if (isIP(narrow) === 4) return `${narrow.split(".").slice(0, 3).join(".")}.0/24`;
   if (isIP(address) !== 6) return undefined;
   const groups = expandIpv6(address);
   if (groups === undefined) return undefined;
-  if (groups.slice(0, 5).every((group) => group === "0000") && groups[5] === "ffff") {
-    return undefined;
-  }
   return `${groups.slice(0, 3).join(":")}::/48`;
+}
+
+/**
+ * Returns the key that names one client network in the socket budget: {@link wideRateLimitKey},
+ * or the value itself when it is not an address (#171, B2).
+ */
+export function clientNetworkKey(address: string): string {
+  return wideRateLimitKey(address) ?? address;
 }
 
 /** What the server knows of a browser request beside its body. */

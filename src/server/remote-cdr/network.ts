@@ -10,6 +10,7 @@ import { AddressRefusedError } from "../cdr/transport";
 import type { Resolver } from "../outbound/guarded-get";
 import { systemResolver } from "../outbound/guarded-get";
 import { isPublicAddress } from "../outbound/public-address";
+import { clientNetworkKey } from "./client-address";
 
 /** The most connections the launcher holds open to one remote CDR origin (SSRF R15). */
 export const MAX_CONNECTIONS_PER_ORIGIN = 8;
@@ -28,8 +29,11 @@ export type Admission = (() => void) | { readonly refused: string };
 
 /** Shares the remote CDR connections between clients and registrable domains (#171). */
 export interface SocketBudget {
-  /** Takes a place for one exchange of `client` with `host`, or says which share is full. */
-  admit(client: string, host: string): Admission;
+  /**
+   * Takes a place for one exchange of the client at `clientAddress` with `host`, or says which
+   * share is full. The client counts by its /48 or /24 ({@link clientNetworkKey}).
+   */
+  admit(clientAddress: string, host: string): Admission;
 }
 
 /**
@@ -37,13 +41,19 @@ export interface SocketBudget {
  * host itself for an IP address or a name under no known suffix.
  */
 export function registrableDomain(host: string): string {
-  return getDomain(host, { allowPrivateDomains: true }) ?? host.toLowerCase();
+  const name = host.toLowerCase().replace(/\.$/, "");
+  if (isIP(name.replace(/^\[|\]$/g, "")) !== 0) return IP_LITERAL_DOMAIN;
+  return getDomain(name, { allowPrivateDomains: true }) ?? name;
 }
 
+/** The one domain key every IP-literal host counts under (#171, B2). */
+export const IP_LITERAL_DOMAIN = "IP-literal hosts";
+
 /**
- * Creates the budget of remote CDR connections: at most `perClient` per client key and
- * `perDomain` per registrable domain, so neither one client nor one wildcard-DNS domain holds the
- * agent's total (OWASP ASVS 5.0 2.4.1; #171).
+ * Creates the budget of remote CDR connections: at most `perClient` per client network (an IPv6
+ * /48 or an IPv4 /24) and `perDomain` per registrable domain, every IP-literal host under one key.
+ * The client share is the bound; the domain cap is a second one, since a private suffix such as a
+ * dynamic-DNS service gives each name its own domain (OWASP ASVS 5.0 2.4.1; #171).
  *
  * No specification governs the shares: our own design. Counts live only while an exchange is
  * open, so the maps hold at most as many keys as open exchanges.
@@ -60,11 +70,12 @@ export function createSocketBudget(
     else counts.set(key, next);
   };
   return {
-    admit(client, host) {
+    admit(clientAddress, host) {
+      const client = clientNetworkKey(clientAddress);
       const domain = registrableDomain(host);
       if ((clients.get(client) ?? 0) >= perClient) {
         return {
-          refused: `this client holds ${perClient} connections to CDRs developers named, its share; try again when one ends`,
+          refused: `this client network holds ${perClient} connections to CDRs developers named, its share; try again when one ends`,
         };
       }
       if ((domains.get(domain) ?? 0) >= perDomain) {

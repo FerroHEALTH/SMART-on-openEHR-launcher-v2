@@ -47,9 +47,18 @@ export async function cdrOf(
     fam: token.fam,
   });
   if (!opened.ok) return err({ kind: "invalid_token", description: opened.error });
-  // NOTE: no specification governs this: our own design (#171); keyed by the CDR's origin, so
-  // tokens minted in bulk add no keys and every launch of one CDR shares its limit.
-  const decision = remote.limiter.take(new URL(target.descriptor.url).origin);
+  // NOTE: no specification governs this: our own design (#171, R23); the client's share of the
+  // origin first, so one client cannot spend the origin's limit that protects the CDR.
+  const origin = limitOriginOf(target.descriptor.url);
+  const share = remote.clientLimiter.take(remote.client, origin);
+  if (!share.ok) {
+    return err({
+      kind: "too-many-requests",
+      description: `your client is over its share of calls per minute to ${hostOf(target.descriptor.url)} through this launcher (SSRF R15); retry later`,
+      retryAfterSeconds: share.retryAfterSeconds,
+    });
+  }
+  const decision = remote.limiter.take(origin);
   if (!decision.ok) {
     return err({
       kind: "too-many-requests",
@@ -58,6 +67,16 @@ export async function cdrOf(
     });
   }
   return ok(remoteCdrConfig(target.descriptor, opened.value, remote, context.cdr));
+}
+
+/**
+ * Returns the origin a remote CDR URL counts under: scheme, host without a trailing dot, and port,
+ * so `cdr.example.org.` and `cdr.example.org` share one limit (#171).
+ */
+export function limitOriginOf(url: string): string {
+  const parsed = new URL(url);
+  const host = parsed.hostname.replace(/\.$/, "");
+  return `${parsed.protocol}//${host}${parsed.port === "" ? "" : `:${parsed.port}`}`;
 }
 
 /**

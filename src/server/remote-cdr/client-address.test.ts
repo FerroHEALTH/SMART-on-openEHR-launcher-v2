@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clientAddressOf,
+  clientNetworkKey,
   fromLauncherPage,
   rateLimitKey,
   wideRateLimitKey,
@@ -65,10 +66,14 @@ describe("wideRateLimitKey (#171)", () => {
     expect(wideRateLimitKey("2001:db8:2::1")).not.toBe(wideRateLimitKey("2001:db8:1::1"));
   });
 
-  it("has no wide key for IPv4, IPv4-mapped or a value that is not an address", () => {
-    expect(wideRateLimitKey("203.0.113.9")).toBeUndefined();
-    expect(wideRateLimitKey("::ffff:203.0.113.9")).toBeUndefined();
+  it("keys IPv4 and IPv4-mapped addresses by their /24, and has none for a non-address (S1)", () => {
+    expect(wideRateLimitKey("203.0.113.9")).toBe("203.0.113.0/24");
+    expect(wideRateLimitKey("203.0.113.250")).toBe("203.0.113.0/24");
+    expect(wideRateLimitKey("::ffff:203.0.113.9")).toBe("203.0.113.0/24");
+    expect(wideRateLimitKey("203.0.114.9")).not.toBe("203.0.113.0/24");
     expect(wideRateLimitKey("unknown")).toBeUndefined();
+    expect(clientNetworkKey("unknown")).toBe("unknown");
+    expect(clientNetworkKey("2001:db8:1:2::1")).toBe("2001:0db8:0001::/48");
   });
 });
 

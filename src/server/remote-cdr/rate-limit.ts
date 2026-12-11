@@ -72,29 +72,46 @@ export function createRateLimiter(
   };
 }
 
-/** How many times the per-key limit one IPv6 /48 may spend across its /64 keys. */
+/** How many times the per-key limit one IPv6 /48 or IPv4 /24 may spend across its keys. */
 export const WIDE_TIER_FACTOR = 4;
 
+/** Counts requests per client address, optionally within a scope such as a CDR origin. */
+export interface AddressLimiter {
+  /** Counts one request of the client at `address` within `scope` (default: none). */
+  take(address: string, scope?: string): RateDecision;
+}
+
 /**
- * Creates a limiter of client addresses: `limit` per key ({@link rateLimitKey}, an IPv6 /64) and
- * {@link WIDE_TIER_FACTOR} times that per IPv6 /48, so one /48 cannot open more than a few new /64
- * windows a minute (#171). `take` receives the client address, not a key.
+ * Creates a limiter of client addresses: `limit` per key ({@link rateLimitKey}, an IPv6 /64 or an
+ * IPv4 address) and {@link WIDE_TIER_FACTOR} times that per IPv6 /48 or IPv4 /24, so one network
+ * cannot open more than a few new windows a minute (#171). Each `scope` counts apart.
  */
 export function createAddressLimiter(
   limit: number,
   clock: Clock,
   options: RateLimiterOptions = {},
-): RateLimiter {
+): AddressLimiter {
   const narrow = createRateLimiter(limit, clock, options);
   const wide = createRateLimiter(limit * WIDE_TIER_FACTOR, clock, options);
   return {
-    take(address) {
+    take(address, scope = "") {
       const prefix = wideRateLimitKey(address);
       if (prefix !== undefined) {
-        const decision = wide.take(prefix);
+        const decision = wide.take(`${scope} ${prefix}`);
         if (!decision.ok) return decision;
       }
-      return narrow.take(rateLimitKey(address));
+      return narrow.take(`${scope} ${rateLimitKey(address)}`);
     },
   };
+}
+
+/** The fraction of a remote CDR origin's calls per minute one client may spend: 1/5 (#171, B1). */
+export const PROXY_CLIENT_SHARE_DIVISOR = 5;
+
+/**
+ * Returns one client's calls per minute to one remote CDR origin: a fifth of the origin's limit, at
+ * least 1, so even its /48 or /24 tier ({@link WIDE_TIER_FACTOR} times) stays under the origin's.
+ */
+export function proxyClientLimit(originLimit: number): number {
+  return Math.max(1, Math.floor(originLimit / PROXY_CLIENT_SHARE_DIVISOR));
 }

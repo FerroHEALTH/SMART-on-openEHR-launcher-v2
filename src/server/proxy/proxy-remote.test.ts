@@ -233,18 +233,37 @@ describe("the remote network guards (SSRF R8, R15)", () => {
     }
   });
 
-  it("counts every token of one remote CDR against its origin's limit, so minting tokens adds no room (#171)", async () => {
-    const limited = await createRemoteProxyHarness({ requestsPerMinute: 2 });
+  it("holds one client to its share of an origin, and admits another client's next call (B1)", async () => {
+    const limited = await createRemoteProxyHarness({ requestsPerMinute: 10 });
     try {
       for (const jti of ["a", "b"]) {
         const token = await limited.token({ jti });
         expect((await limited.call("GET", EHR, { token })).status).toBe(200);
       }
-      const fresh = await limited.token({ jti: "c" });
-      const response = await limited.call("GET", EHR, { token: fresh });
+      const minted = await limited.token({ jti: "c" });
+      const refused = await limited.call("GET", EHR, { token: minted });
+      expect(refused.status).toBe(429);
+      expect(await refused.text()).toContain("over its share of calls per minute");
+      const other = { remote: { ...limited.remote, client: "198.51.101.7" } };
+      expect((await limited.call("GET", EHR, { token: minted }, other)).status).toBe(200);
+      expect(limited.remoteStub.received).toHaveLength(3);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it("keeps the per-origin cap across clients, which protects the CDR", async () => {
+    const limited = await createRemoteProxyHarness({ requestsPerMinute: 5 });
+    try {
+      const token = await limited.token();
+      for (let index = 0; index < 5; index += 1) {
+        const client = { remote: { ...limited.remote, client: `198.51.${100 + index}.7` } };
+        expect((await limited.call("GET", EHR, { token }, client)).status).toBe(200);
+      }
+      const sixth = { remote: { ...limited.remote, client: "198.51.110.7" } };
+      const response = await limited.call("GET", EHR, { token }, sixth);
       expect(response.status).toBe(429);
       expect(await response.text()).toContain(`${STUB_HOST}:`);
-      expect(limited.remoteStub.received).toHaveLength(2);
     } finally {
       await limited.close();
     }

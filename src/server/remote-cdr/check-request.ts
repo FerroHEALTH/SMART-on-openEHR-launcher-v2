@@ -12,7 +12,6 @@ import {
   type CompatibilityReport,
   runCompatibilityCheck,
 } from "./check";
-import { rateLimitKey } from "./client-address";
 import type { RemoteCdrConfig } from "./config";
 import {
   CREDENTIAL_COOKIE,
@@ -141,7 +140,7 @@ export async function runCheckRequest(
     url.value,
     cdrCredentialOf(credential),
     context.agent,
-    () => context.budget.admit(rateLimitKey(meta.clientAddress), new URL(url.value).hostname),
+    () => context.budget.admit(meta.clientAddress, new URL(url.value).hostname),
   );
   if (!checked.ok) return { status: 200, body: { outcome: "failed", ...checked.error } };
   const keys = remote.credentialKeys;
