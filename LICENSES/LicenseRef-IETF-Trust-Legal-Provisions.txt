@@ -1,6 +1,7 @@
 IETF Trust Legal Provisions Relating to IETF Documents
 
-Each RFC under docs/specs/rfc/ carries this Copyright Notice:
+Each RFC under docs/specs/rfc/ published from December 28, 2009 carries
+this Copyright Notice:
 
    Copyright (c) <year> IETF Trust and the persons identified as the
    document authors.  All rights reserved.
@@ -33,3 +34,23 @@ reads in part:
 
 The full terms are those of the version in effect on each document's date
 of publication, at the URLs above.
+
+RFC 3986, RFC 4291, RFC 4648 and RFC 5234 were published before
+November 10, 2008, and carry this Full Copyright Statement instead:
+
+   Copyright (C) The Internet Society (<year>).
+   [RFC 5234: Copyright (C) The IETF Trust (2008).]
+
+   This document is subject to the rights, licenses and restrictions
+   contained in BCP 78, and except as set forth therein, the authors
+   retain all their rights.
+
+Section 2.c of TLP 5.0 keeps such "Pre-Existing IETF Documents" under the
+copyright policy in effect when they were published, and the IETF Trust's
+FAQ (https://trustee.ietf.org/about/faq/, "Am I allowed to reproduce whole
+RFCs?") answers:
+
+   Yes. Since the beginning of the RFC series, reproduction of whole RFCs
+   (including translation into a language other than English) has been
+   allowed and encouraged. The IETF Trust and the RFC Editor place no
+   restrictions on this.

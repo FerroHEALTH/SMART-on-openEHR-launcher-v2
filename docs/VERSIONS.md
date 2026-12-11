@@ -50,11 +50,21 @@ Each row pins the RFC Editor's text form
 (`https://www.rfc-editor.org/rfc/rfcNNNN.txt`) by its sha256.
 `scripts/vendor/rfcs.sh` vendors every row and refuses an RFC the RFC Editor
 reports obsoleted.
+`scripts/checks/rfc-citations.sh` refuses a citation in `src/` or
+`docs/architecture.md` of an RFC without a row here.
 
 | Item | Pin | Repeated in |
 |---|---|---|
+| RFC 3986 | Uniform Resource Identifier (URI): Generic Syntax, sha256 `3102dae4b68cebe40337730312fcb612297b8928547267e8b3d1ee6002b2d683` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 4291 | IP Version 6 Addressing Architecture, sha256 `4d58dff6b432d5d524bf3a3b7f0337a4177fa65f92ed72f2a92e97b471de48b2` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 4648 | The Base16, Base32, and Base64 Data Encodings, sha256 `84e14418f795d503be5f34bf23ce4ebaa119e9ec7c9f667d8caeb111385b178f` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 5234 | Augmented BNF for Syntax Specifications: ABNF, sha256 `fc871020f53baa6b60fc6835c557b433f38d53c5cc41ab56d03622b084f53a12` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 6265 | HTTP State Management Mechanism, sha256 `dc4177094813e85a44a7897b892b76bc09160b3a03aea44f0f511f3a98f91933` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 6749 | The OAuth 2.0 Authorization Framework, sha256 `f204fc8661d6c92d2ec6e0b54808f961a9ad26e792f57f312d9528335519bd71` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 6750 | The OAuth 2.0 Authorization Framework: Bearer Token Usage, sha256 `9dc385cf4ecdd85024e5a95e447ede9230e11700bf35251906b25b37557d604b` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 6761 | Special-Use Domain Names, sha256 `549f6635f34eb0da627568657401f0115e8e33c2ba1ba7e37bf14ab27651339e` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 6762 | Multicast DNS, sha256 `ede39b2b619d188d0920ebb18bfcb20f4301b05923a1435e9f8408f47da74196` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 6890 | Special-Purpose IP Address Registries, sha256 `ce738958287c710cb52016741114cbd4ba9c0b01a8db43adac7e0b7daa28dd3c` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7009 | OAuth 2.0 Token Revocation, sha256 `b2f346d5a87ba9d7f09047901257a65f7ac0b26352095969c25821afab447829` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7515 | JSON Web Signature (JWS), sha256 `ecbf84674118e62526511c1237e1deaa86aada86d25b247623a2a7e04ae62e40` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7516 | JSON Web Encryption (JWE), sha256 `722cfcddc15f58e746891ba4b846853d3711153a774e4dd55ad6db100474a21f` | `docs/specs/rfc/PROVENANCE.md` |
@@ -63,16 +73,21 @@ reports obsoleted.
 | RFC 7519 | JSON Web Token (JWT), sha256 `fecd930e9ccf2276b95c0017c6c4ff5d09352e4bc3c7629946447894e0f97248` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7521 | Assertion Framework for OAuth 2.0 Client Authentication and Authorization Grants, sha256 `d5d97b3e691c9bbc495c277cc2cd79316b82486991468fc346a96ab59ba4b3c8` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7523 | JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants, sha256 `ae24f77a8fc4338903c805c6ace38def1f23d40194aea87b123b13c5b3d2d915` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 7591 | OAuth 2.0 Dynamic Client Registration Protocol, sha256 `f9cd8b8eefdb2d1b1bd5734310f246926db0abb4ec1b2f933f358d58327964e3` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 7617 | The 'Basic' HTTP Authentication Scheme, sha256 `bc941321da9912fbb1bc92ad1820848ddfd3283dbfbc30f26ea2800bdaf541db` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7636 | Proof Key for Code Exchange by OAuth Public Clients, sha256 `1972e5d81cbaba7066cfd46374207bc2b4546b085ed5dd9b034e79e023e0ca31` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7638 | JSON Web Key (JWK) Thumbprint, sha256 `98b29ab9652070e6a5fec748d43e221bbedc66b6b22e05903fb5366c04ef3110` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 7662 | OAuth 2.0 Token Introspection, sha256 `2b7d688cb849f093e860557ac97e6cddac2556d69a4386561b22cdf97bf13657` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 8252 | OAuth 2.0 for Native Apps, sha256 `4233c0650ec7e7918c20e0fde2dc565f85e2aa2d4c18123e3cd834295c2f68d0` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 8259 | The JavaScript Object Notation (JSON) Data Interchange Format, sha256 `61a5378f4255c720beb2a4b4a63b29540147c140f36988bf086291989b4cd2d7` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 8375 | Special-Use Domain 'home.arpa.', sha256 `cb0a1d97206002e779164e82783963a385b49661ad1198946ad0edeca1a215cf` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 8414 | OAuth 2.0 Authorization Server Metadata, sha256 `16c816e4e0fdbffb7e910ff3017867bf39debe9cb7f52f5cbc508a052ed660e8` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 8725 | JSON Web Token Best Current Practices, sha256 `737b7013a2495dcfd5481cf4c57c87e2455d537c4cec1140c9096a71fcef0812` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 9068 | JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens, sha256 `68d3ff3910c0f2340fd7b93b430e00053da845b6eebe095ebef0c8bfda5e14c5` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 9110 | HTTP Semantics, sha256 `21c1cdce6ab0e5509b04d84a28000836c7a087cf786efe6f04877ebfff47232a` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 9457 | Problem Details for HTTP APIs, sha256 `f2b3db92fb0bf3489cb3841a0da0c0d88dff40797b64d40b6123085183886c7b` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 9700 | Best Current Practice for OAuth 2.0 Security, sha256 `9919d061d40a97886ca866b51c69389b6c81c65cd4b979056c14fdbebfcf622a` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 10070 | Updates to OAuth 2.0 JSON Web Token (JWT) Client Authentication and Assertion-Based Authorization Grants, sha256 `bca193c44b10f864396706e29192a091256d9c15a66c1549b01e75866165e163` | `docs/specs/rfc/PROVENANCE.md` |
 
 ## Licences of the vendored material
 
