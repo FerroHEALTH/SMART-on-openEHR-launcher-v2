@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { defineConfig, devices } from "@playwright/test";
+import { e2ePort } from "./tests/e2e-support/ports";
 
-// The journeys run the production build (`pnpm test:e2e` builds first) on a port of their own, so
-// a dev server on 3000 never answers them.
-const PORT = Number(process.env["LAUNCHER_E2E_PORT"] ?? "3100");
+// The journeys run the production build (`pnpm test:e2e` builds first) on a free port of their
+// own, or on LAUNCHER_E2E_PORT, so neither a dev server nor a run from another worktree answers.
+const PORT = await e2ePort("LAUNCHER_E2E_PORT");
+// TODO(#26): the stub CDR takes its port from e2ePort("LAUNCHER_E2E_STUB_CDR_PORT"), never PORT + 1.
 const baseURL = `http://localhost:${PORT}`;
 const E2E_KEYS = ".e2e-keys";
 
