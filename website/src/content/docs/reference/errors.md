@@ -11,6 +11,11 @@ and an `error_description` that names the parameter and the problem, such as
 "code_verifier does not match code_challenge". Each refusal is a tested
 answer, so your app can rely on it.
 
+An `error_description` holds only the characters RFC 6749 §4.1.2.1 and §5.2
+allow (`%x20-21 / %x23-5B / %x5D-7E`), so it writes a citation as "RFC 6749
+section 4.1.3", never with the section sign. A value it echoes from your
+request that holds another character appears percent-encoded as UTF-8.
+
 ## Authorize and token errors
 
 The authorize and token endpoints use the codes of RFC 6749 §4.1.2.1 and

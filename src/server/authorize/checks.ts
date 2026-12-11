@@ -103,14 +103,14 @@ export function checkPkce(
     if (options.pkce === "optional-for-confidential" && confidential) return ok(undefined);
     return refuse(
       "invalid_request",
-      "code_challenge is required: send a PKCE S256 challenge (SMART App Launch 2.2, Considerations for PKCE Support; RFC 7636 §4.4.1)",
+      "code_challenge is required: send a PKCE S256 challenge (SMART App Launch 2.2, Considerations for PKCE Support; RFC 7636 section 4.4.1)",
     );
   }
   if (method === undefined) {
     // NOTE: RFC 7636 §4.3: an absent method means `plain`, which SMART App Launch 2.2 forbids.
     return refuse(
       "invalid_request",
-      "code_challenge_method is required and must be S256; without it the method is plain (RFC 7636 §4.3), which the launcher does not support",
+      "code_challenge_method is required and must be S256; without it the method is plain (RFC 7636 section 4.3), which the launcher does not support",
     );
   }
   if (method !== "S256") {
@@ -122,7 +122,7 @@ export function checkPkce(
   if (!isS256Challenge(challenge)) {
     return refuse(
       "invalid_request",
-      "code_challenge must be the unpadded base64url SHA-256 of the code_verifier: 43 characters (RFC 7636 §4.2)",
+      "code_challenge must be the unpadded base64url SHA-256 of the code_verifier: 43 characters (RFC 7636 section 4.2)",
     );
   }
   return ok(challenge);

@@ -45,7 +45,7 @@ describe("checkConfigAtStartup", () => {
       { LAUNCHER_ORIGIN: "http://launch.example.org" },
       "LAUNCHER_ORIGIN uses http",
     ],
-    ["LAUNCHER_VERSION", { LAUNCHER_VERSION: "1.2" }, 'LAUNCHER_VERSION "1.2"'],
+    ["LAUNCHER_VERSION", { LAUNCHER_VERSION: "1.2" }, "LAUNCHER_VERSION `1.2`"],
     [
       "the sealing key",
       { LAUNCHER_SEAL_KEY_FILE: "" },

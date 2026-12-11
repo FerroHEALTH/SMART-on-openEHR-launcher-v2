@@ -155,12 +155,12 @@ function keyProblem(jwk: Record<string, unknown>, alg: AssertionAlg): string | u
   const held = PRIVATE_MEMBERS.find((member) => member in jwk);
   if (held !== undefined) return `holds the private member ${held}`;
   if (jwk["alg"] !== undefined && jwk["alg"] !== alg) {
-    return `names alg ${String(jwk["alg"])}, not ${alg} (RFC 7517 §4.4)`;
+    return `names alg ${String(jwk["alg"])}, not ${alg} (RFC 7517 section 4.4)`;
   }
   if (jwk["use"] !== undefined && jwk["use"] !== "sig") return "has a use other than sig";
   const ops = jwk["key_ops"];
   if (ops !== undefined && !(Array.isArray(ops) && ops.includes("verify"))) {
-    return "has key_ops without verify (RFC 7517 §4.3)";
+    return "has key_ops without verify (RFC 7517 section 4.3)";
   }
   return undefined;
 }
@@ -195,7 +195,7 @@ function audienceProblem(
   // client-confidential-asymmetric, names one token URL. RFC 7519 §4.1.3 allows a one-element
   // array, which is accepted.
   if (value === undefined || audiences.length !== 1) {
-    return `client_assertion aud holds ${audiences.length} values; it must hold exactly one (RFC 10070 §4; SMART App Launch 2.2)`;
+    return `client_assertion aud holds ${audiences.length} values; it must hold exactly one (RFC 10070 section 4; SMART App Launch 2.2)`;
   }
   // NOTE: RFC 3986 §6.2.1 Simple String Comparison, as RFC 10070 §4 and RFC 7523 §3 require.
   const { issuer, tokenEndpoint } = context;
@@ -204,15 +204,15 @@ function audienceProblem(
       // NOTE: no specification governs accepting both values: our own design (decision T10),
       // since RFC 10070 §4 and SMART App Launch 2.2 each require one of them.
       if (value !== issuer && value !== tokenEndpoint) {
-        return `client_assertion aud is ${value}; it must be the issuer ${issuer} (RFC 10070 §4) or the token endpoint ${tokenEndpoint} (SMART App Launch 2.2, client-confidential-asymmetric)`;
+        return `client_assertion aud is ${value}; it must be the issuer ${issuer} (RFC 10070 section 4) or the token endpoint ${tokenEndpoint} (SMART App Launch 2.2, client-confidential-asymmetric)`;
       }
       break;
     case "rfc10070":
       if (value === tokenEndpoint) {
-        return `client_assertion aud is the token endpoint ${tokenEndpoint}; this launch follows RFC 10070 §4, which requires the issuer ${issuer} as the sole audience and forbids the token endpoint URL`;
+        return `client_assertion aud is the token endpoint ${tokenEndpoint}; this launch follows RFC 10070 section 4, which requires the issuer ${issuer} as the sole audience and forbids the token endpoint URL`;
       }
       if (value !== issuer) {
-        return `client_assertion aud is ${value}; this launch follows RFC 10070 §4, which requires the issuer ${issuer} as the sole audience`;
+        return `client_assertion aud is ${value}; this launch follows RFC 10070 section 4, which requires the issuer ${issuer} as the sole audience`;
       }
       break;
     case "smart-2.2":
@@ -232,7 +232,7 @@ function audienceProblem(
   // issuer-only audience, so the type with the token URL contradicts itself. Refusing it is our
   // own design on that sentence (decision T10).
   if (normalizeTyp(typ) === CLIENT_AUTHENTICATION_JWT_TYPE && value === tokenEndpoint) {
-    return `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${issuer}, not the token endpoint ${tokenEndpoint} (RFC 10070 §4)`;
+    return `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${issuer}, not the token endpoint ${tokenEndpoint} (RFC 10070 section 4)`;
   }
   return undefined;
 }
@@ -255,19 +255,19 @@ export async function verifyClientAssertion(
     // "invalid for any reason" with invalid_client, as SMART App Launch 2.2,
     // client-confidential-asymmetric, does for any authentication error (decision on #127).
     return refuse(
-      `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 §4.2, RFC 7523 §2.2)`,
+      `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 section 4.2, RFC 7523 section 2.2)`,
     );
   }
   if (presented.assertionType !== JWT_BEARER_ASSERTION) {
     return refuse(
-      `client_assertion_type ${presented.assertionType} is not supported; send ${JWT_BEARER_ASSERTION} (RFC 7523 §2.2)`,
+      `client_assertion_type ${presented.assertionType} is not supported; send ${JWT_BEARER_ASSERTION} (RFC 7523 section 2.2)`,
     );
   }
   const segments = presented.assertion.split(".");
   const [headerSegment, payloadSegment] = segments;
   if (segments.length !== 3 || headerSegment === undefined || payloadSegment === undefined) {
     return refuse(
-      "client_assertion is not a single signed JWT in compact form of three segments (RFC 7523 §2.2, RFC 7515 §7.1)",
+      "client_assertion is not a single signed JWT in compact form of three segments (RFC 7523 section 2.2, RFC 7515 section 7.1)",
     );
   }
   const rawHeader = decodeSegment(headerSegment);
@@ -300,14 +300,14 @@ export async function verifyClientAssertion(
     // RFC 10070 §4 (on RFC 7523 §3.2) adds client-authentication+jwt. Any other type is refused
     // (RFC 8725 §3.11), each compared as RFC 7515 §4.1.9 allows.
     return refuse(
-      `the client_assertion header has typ ${typ ?? "(none)"}; it must be JWT (SMART App Launch 2.2, client-confidential-asymmetric) or client-authentication+jwt (RFC 10070 §4)`,
+      `the client_assertion header has typ ${typ ?? "(none)"}; it must be JWT (SMART App Launch 2.2, client-confidential-asymmetric) or client-authentication+jwt (RFC 10070 section 4)`,
     );
   }
 
   const claims = claimsSchema.safeParse(rawClaims.value);
   if (!claims.success) {
     return refuse(
-      `client_assertion has a missing or malformed ${failedMembers(claims.error)} claim (RFC 7523 §3; RFC 7519 §4.1)`,
+      `client_assertion has a missing or malformed ${failedMembers(claims.error)} claim (RFC 7523 section 3; RFC 7519 section 4.1)`,
     );
   }
   const { iss, sub, aud, exp, jti, nbf } = claims.data;
@@ -339,7 +339,7 @@ export async function verifyClientAssertion(
     );
   }
   if (nbf !== undefined && nbf > now) {
-    return refuse(`client_assertion is not valid before nbf ${nbf} (RFC 7523 §3 item 5)`);
+    return refuse(`client_assertion is not valid before nbf ${nbf} (RFC 7523 section 3 item 5)`);
   }
 
   const potential = await potentialKeys(jku, client.auth, context.jwks);

@@ -302,7 +302,7 @@ export function introspectionAuthIssues(document: IntrospectionAuthFields): Fiel
   } else if (methods === undefined) {
     issues.push({
       path: ["introspection_endpoint_auth_methods_supported"],
-      message: "is required with introspection_endpoint (RFC 8414 §2)",
+      message: "is required with introspection_endpoint (RFC 8414 section 2)",
     });
   }
   // NOTE: RFC 8414 §2, introspection_endpoint_auth_signing_alg_values_supported: "MUST be
@@ -311,7 +311,7 @@ export function introspectionAuthIssues(document: IntrospectionAuthFields): Fiel
   if (asymmetric && algorithms === undefined) {
     issues.push({
       path: ["introspection_endpoint_auth_signing_alg_values_supported"],
-      message: "is required with private_key_jwt (RFC 8414 §2)",
+      message: "is required with private_key_jwt (RFC 8414 section 2)",
     });
   } else if (!asymmetric && algorithms !== undefined) {
     issues.push({

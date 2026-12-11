@@ -45,11 +45,11 @@ export async function trustClient(
   const { values, repeated } = parameters;
   for (const name of ["client_id", "redirect_uri", "launch"] as const) {
     if (repeated.includes(name)) {
-      return err(page(400, name, `${name} is sent more than once (RFC 6749 §3.1)`));
+      return err(page(400, name, `${name} is sent more than once (RFC 6749 section 3.1)`));
     }
   }
   if (values.client_id === undefined) {
-    return err(page(400, "client_id", "client_id is required (RFC 6749 §4.1.1)"));
+    return err(page(400, "client_id", "client_id is required (RFC 6749 section 4.1.1)"));
   }
   const clientId = clientIdSchema.safeParse(values.client_id);
   if (!clientId.success) {
@@ -98,7 +98,7 @@ function simulatedClientRefusal(options: InteractiveOptions): AuthorizeOutcome |
       "client_id",
       simulatedDescription(
         "authorize-invalid-client",
-        "client_id is not a client this authorization server knows (RFC 6749 §4.1.2.1)",
+        "client_id is not a client this authorization server knows (RFC 6749 section 4.1.2.1)",
       ),
     );
   }
@@ -108,7 +108,7 @@ function simulatedClientRefusal(options: InteractiveOptions): AuthorizeOutcome |
       "redirect_uri",
       simulatedDescription(
         "authorize-invalid-redirect-uri",
-        "redirect_uri does not match a redirect URI registered for this client (RFC 6749 §4.1.2.1)",
+        "redirect_uri does not match a redirect URI registered for this client (RFC 6749 section 4.1.2.1)",
       ),
     );
   }
@@ -140,7 +140,7 @@ function matchClient(
           page(
             400,
             "redirect_uri",
-            "redirect_uri does not match a redirect URI registered for this client, character for character (RFC 6749 §3.1.2.4)",
+            "redirect_uri does not match a redirect URI registered for this client, character for character (RFC 6749 section 3.1.2.4)",
           ),
         );
       }

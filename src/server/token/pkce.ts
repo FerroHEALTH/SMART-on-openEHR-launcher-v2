@@ -25,7 +25,7 @@ export async function verifyPkce(
       : err(
           oauthError(
             "invalid_grant",
-            "code_verifier is sent, but the authorization request sent no code_challenge (RFC 9700 §4.8.2)",
+            "code_verifier is sent, but the authorization request sent no code_challenge (RFC 9700 section 4.8.2)",
           ),
         );
   }
@@ -33,7 +33,7 @@ export async function verifyPkce(
     return err(
       oauthError(
         "invalid_request",
-        "code_verifier is required: the authorization request sent a code_challenge (RFC 7636 §4.5)",
+        "code_verifier is required: the authorization request sent a code_challenge (RFC 7636 section 4.5)",
       ),
     );
   }
@@ -41,14 +41,17 @@ export async function verifyPkce(
     return err(
       oauthError(
         "invalid_request",
-        "code_verifier must be 43 to 128 characters of A-Z, a-z, 0-9, -, ., _ and ~ (RFC 7636 §4.1)",
+        "code_verifier must be 43 to 128 characters of A-Z, a-z, 0-9, -, ., _ and ~ (RFC 7636 section 4.1)",
       ),
     );
   }
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   if (base64url.encode(new Uint8Array(digest)) !== challenge) {
     return err(
-      oauthError("invalid_grant", "code_verifier does not match code_challenge (RFC 7636 §4.6)"),
+      oauthError(
+        "invalid_grant",
+        "code_verifier does not match code_challenge (RFC 7636 section 4.6)",
+      ),
     );
   }
   return ok(undefined);

@@ -44,7 +44,7 @@ export async function readIntrospectParameters(
     // NOTE: RFC 7662 §2.1: the parameters are sent as application/x-www-form-urlencoded data.
     return err(
       invalidRequest(
-        `the Content-Type of an introspection request must be ${FORM_MEDIA_TYPE} (RFC 7662 §2.1)`,
+        `the Content-Type of an introspection request must be ${FORM_MEDIA_TYPE} (RFC 7662 section 2.1)`,
       ),
     );
   }
@@ -63,7 +63,7 @@ export async function readIntrospectParameters(
     // parameter "MUST NOT be included more than once".
     const sent = search.getAll(name).filter((value) => value !== "");
     if (sent.length > 1) {
-      return err(invalidRequest(`${name} is sent more than once (RFC 6749 §3.2)`));
+      return err(invalidRequest(`${name} is sent more than once (RFC 6749 section 3.2)`));
     }
     if (sent[0] !== undefined) values[name] = sent[0];
   }
@@ -104,7 +104,7 @@ export function readCaller(
     if (other.length > 0) {
       return err(
         invalidRequest(
-          `the request authorizes with a Bearer token and ${other.join(" and ")}; use one method (RFC 6749 §2.3)`,
+          `the request authorizes with a Bearer token and ${other.join(" and ")}; use one method (RFC 6749 section 2.3)`,
         ),
       );
     }
@@ -113,7 +113,7 @@ export function readCaller(
       return err({
         kind: "invalid_request",
         description:
-          "the Authorization header is not `Bearer <token>` with one token of the b64token characters (RFC 6750 §2.1)",
+          "the Authorization header is not `Bearer <token>` with one token of the b64token characters (RFC 6750 section 2.1)",
         bearer: true,
       });
     }

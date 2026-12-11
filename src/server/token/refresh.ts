@@ -30,7 +30,7 @@ export async function refresh(
   context: TokenContext,
 ): Promise<Result<TokenResponseBody, TokenFailure>> {
   if (parameters.refresh_token === undefined) {
-    return err(oauthError("invalid_request", "refresh_token is required (RFC 6749 §6)"));
+    return err(oauthError("invalid_request", "refresh_token is required (RFC 6749 section 6)"));
   }
   const decoded = await decodeRefreshToken(
     context.sealing,
@@ -129,6 +129,6 @@ function revokeFamily(family: string, context: TokenContext): TokenFailure {
   context.spent.spend("family", family, toNumericDate(now + OFFLINE_REFRESH_LIFETIME_SECONDS), now);
   return oauthError(
     "invalid_grant",
-    "refresh_token was already used; every refresh token of its family is revoked (RFC 9700 §4.14.2)",
+    "refresh_token was already used; every refresh token of its family is revoked (RFC 9700 section 4.14.2)",
   );
 }

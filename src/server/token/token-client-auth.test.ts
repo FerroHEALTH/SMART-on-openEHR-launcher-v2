@@ -297,7 +297,7 @@ describe("a confidential-asymmetric client (SMART App Launch 2.2, client-confide
       response,
       400,
       "invalid_client",
-      `client_assertion aud is ${AUTH_ORIGIN}/auth/token; it must be the issuer ${issuers.asymmetric.iss} (RFC 10070 §4) or the token endpoint ${issuers.asymmetric.iss}/auth/token (SMART App Launch 2.2, client-confidential-asymmetric)`,
+      `client_assertion aud is ${AUTH_ORIGIN}/auth/token; it must be the issuer ${issuers.asymmetric.iss} (RFC 10070 section 4) or the token endpoint ${issuers.asymmetric.iss}/auth/token (SMART App Launch 2.2, client-confidential-asymmetric)`,
     );
   });
 
@@ -329,7 +329,7 @@ describe("a confidential-asymmetric client (SMART App Launch 2.2, client-confide
       response,
       400,
       "invalid_client",
-      `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 §4.2, RFC 7523 §2.2)`,
+      `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 section 4.2, RFC 7523 section 2.2)`,
     );
   });
 
@@ -342,7 +342,7 @@ describe("a confidential-asymmetric client (SMART App Launch 2.2, client-confide
       response,
       400,
       "invalid_client",
-      "client_assertion_type is sent without client_assertion; send the signed JWT as client_assertion (RFC 7521 §4.2)",
+      "client_assertion_type is sent without client_assertion; send the signed JWT as client_assertion (RFC 7521 section 4.2)",
     );
   });
 
@@ -358,7 +358,7 @@ describe("a confidential-asymmetric client (SMART App Launch 2.2, client-confide
       response,
       400,
       "invalid_client",
-      "the request authenticates the client with client_secret and client_assertion; use one method (RFC 6749 §2.3, RFC 7521 §4.2.1)",
+      "the request authenticates the client with client_secret and client_assertion; use one method (RFC 6749 section 2.3, RFC 7521 section 4.2.1)",
     );
   });
 
@@ -373,7 +373,7 @@ describe("a confidential-asymmetric client (SMART App Launch 2.2, client-confide
       response,
       401,
       "invalid_client",
-      "the request authenticates the client with the Authorization header and client_assertion; use one method (RFC 6749 §2.3, RFC 7521 §4.2.1)",
+      "the request authenticates the client with the Authorization header and client_assertion; use one method (RFC 6749 section 2.3, RFC 7521 section 4.2.1)",
       'Basic realm="token"',
     );
   });
@@ -417,7 +417,7 @@ describe("the client assertion audience of a launch (decision T10; RFC 10070 §4
       (k) => [iss(k), token(k)],
       "JWT",
       () =>
-        "client_assertion aud holds 2 values; it must hold exactly one (RFC 10070 §4; SMART App Launch 2.2)",
+        "client_assertion aud holds 2 values; it must hold exactly one (RFC 10070 section 4; SMART App Launch 2.2)",
     ],
     [
       "rfc10070",
@@ -425,7 +425,7 @@ describe("the client assertion audience of a launch (decision T10; RFC 10070 §4
       token,
       "JWT",
       (k) =>
-        `client_assertion aud is the token endpoint ${token(k)}; this launch follows RFC 10070 §4, which requires the issuer ${iss(k)} as the sole audience and forbids the token endpoint URL`,
+        `client_assertion aud is the token endpoint ${token(k)}; this launch follows RFC 10070 section 4, which requires the issuer ${iss(k)} as the sole audience and forbids the token endpoint URL`,
     ],
     [
       "smart-2.2",
@@ -441,7 +441,7 @@ describe("the client assertion audience of a launch (decision T10; RFC 10070 §4
       token,
       "client-authentication+jwt",
       (k) =>
-        `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${iss(k)}, not the token endpoint ${token(k)} (RFC 10070 §4)`,
+        `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${iss(k)}, not the token endpoint ${token(k)} (RFC 10070 section 4)`,
     ],
   ])("%s refuses %s with 400 invalid_client", async (kind, _, aud, typ, description) => {
     const response = await h.postToken(

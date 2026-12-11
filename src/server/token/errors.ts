@@ -48,7 +48,7 @@ export function basicClientError(description: string): TokenFailure {
 export function simulatedInvalidClient(usedBasic: boolean): TokenFailure {
   const description = simulatedDescription(
     "token-invalid-client",
-    "client authentication failed (RFC 6749 §5.2)",
+    "client authentication failed (RFC 6749 section 5.2)",
   );
   return usedBasic ? basicClientError(description) : oauthError("invalid_client", description);
 }

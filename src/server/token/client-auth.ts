@@ -53,7 +53,7 @@ function readBasic(
 ): Result<PresentedClient, TokenFailure> {
   const [scheme, credentials, ...rest] = header.trim().split(/\s+/);
   const malformed = basicClientError(
-    "the Authorization header is not an HTTP Basic credential of client_id:client_secret (RFC 6749 §2.3.1)",
+    "the Authorization header is not an HTTP Basic credential of client_id:client_secret (RFC 6749 section 2.3.1)",
   );
   if (scheme?.toLowerCase() !== "basic" || credentials === undefined || rest.length > 0) {
     return err(malformed);
@@ -94,12 +94,12 @@ export function readPresentedClient(
     if (!methods.includes("client_assertion")) {
       // NOTE: RFC 6749 §5.2, invalid_request: a request that "utilizes more than one mechanism
       // for authenticating the client".
-      return err(oauthError("invalid_request", `${description} (RFC 6749 §2.3)`));
+      return err(oauthError("invalid_request", `${description} (RFC 6749 section 2.3)`));
     }
     // NOTE: RFC 7521 §4.2.1, which extends RFC 6749 §2.3 for assertions: "if more than one client
     // authentication mechanism is used", the error "MUST be the invalid_client error code"; after
     // an Authorization header, RFC 6749 §5.2 makes it a 401 with a challenge (decision on #127).
-    const reason = `${description} (RFC 6749 §2.3, RFC 7521 §4.2.1)`;
+    const reason = `${description} (RFC 6749 section 2.3, RFC 7521 section 4.2.1)`;
     return err(
       authorization === null ? oauthError("invalid_client", reason) : basicClientError(reason),
     );
@@ -129,7 +129,7 @@ export function readPresentedClient(
     return err(
       oauthError(
         "invalid_client",
-        "client_assertion_type is sent without client_assertion; send the signed JWT as client_assertion (RFC 7521 §4.2)",
+        "client_assertion_type is sent without client_assertion; send the signed JWT as client_assertion (RFC 7521 section 4.2)",
       ),
     );
   }

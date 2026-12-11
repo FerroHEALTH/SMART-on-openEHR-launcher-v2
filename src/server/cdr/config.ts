@@ -125,7 +125,7 @@ function credentialProblems(
     problems.push("CDR_AUTH is basic, so CDR_USERNAME is required");
   } else if (username.includes(":")) {
     // NOTE: RFC 7617 §2: the user-id of a Basic credential "cannot contain a colon".
-    problems.push("CDR_USERNAME must not contain a colon (RFC 7617 §2)");
+    problems.push("CDR_USERNAME must not contain a colon (RFC 7617 section 2)");
   }
   if (password.kind === "unset") {
     problems.push("CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required");

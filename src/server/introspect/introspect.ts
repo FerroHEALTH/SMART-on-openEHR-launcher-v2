@@ -47,8 +47,8 @@ const BEARER_HINT =
 function noCredential(presented: Extract<PresentedClient, { method: "none" }>): IntrospectFailure {
   const description =
     presented.clientId === undefined
-      ? `the request carries no credential, and introspection requires one (RFC 7662 §2.1); ${BEARER_HINT}, or with the credential of the confidential client the launch options register`
-      : `client_id ${presented.clientId} alone does not authenticate a caller (RFC 7662 §2.1); ${BEARER_HINT}, or with the credential of the confidential client the launch options register`;
+      ? `the request carries no credential, and introspection requires one (RFC 7662 section 2.1); ${BEARER_HINT}, or with the credential of the confidential client the launch options register`
+      : `client_id ${presented.clientId} alone does not authenticate a caller (RFC 7662 section 2.1); ${BEARER_HINT}, or with the credential of the confidential client the launch options register`;
   return { kind: "invalid_client", description, challenge: "Bearer" };
 }
 
@@ -205,7 +205,7 @@ export async function introspect(
     if (!authenticated.ok) return authenticated;
   }
   if (parameters.value.token === undefined) {
-    return err(invalidRequest("token is required (RFC 7662 §2.1)"));
+    return err(invalidRequest("token is required (RFC 7662 section 2.1)"));
   }
   return ok(await inspectToken(parameters.value.token, issuer, context));
 }

@@ -88,9 +88,9 @@ export function parseBuildInfo(input: BuildInfoInput): Result<BuildInfo, BuildIn
 export function describeBuildInfoProblem(problem: BuildInfoProblem): string {
   switch (problem.kind) {
     case "version":
-      return `LAUNCHER_VERSION "${problem.value}" is neither a release version such as 0.2.0 nor a build label such as dev`;
+      return `LAUNCHER_VERSION \`${problem.value}\` is neither a release version such as 0.2.0 nor a build label such as dev`;
     case "revision":
-      return `LAUNCHER_REVISION "${problem.value}" is neither a full git commit SHA nor unknown`;
+      return `LAUNCHER_REVISION \`${problem.value}\` is neither a full git commit SHA nor unknown`;
   }
 }
 

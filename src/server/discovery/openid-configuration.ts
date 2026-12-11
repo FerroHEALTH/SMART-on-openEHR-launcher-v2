@@ -36,7 +36,7 @@ export const openIdConfigurationSchema = z
     jwks_uri: absoluteUrl,
     scopes_supported: nonEmpty(z.string()).refine(
       (scopes) => scopes.includes("openid"),
-      "must list openid (OpenID Connect Discovery 1.0 §3, scopes_supported)",
+      "must list openid (OpenID Connect Discovery 1.0 section 3, scopes_supported)",
     ),
     response_types_supported: nonEmpty(z.literal("code")),
     // NOTE: OpenID Connect Discovery 1.0 §3: an omitted list means ["query", "fragment"], and the

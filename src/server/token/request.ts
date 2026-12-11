@@ -48,7 +48,7 @@ export async function readTokenParameters(
     return err(
       oauthError(
         "invalid_request",
-        `the Content-Type of a token request must be ${FORM_MEDIA_TYPE} (RFC 6749 §4.1.3)`,
+        `the Content-Type of a token request must be ${FORM_MEDIA_TYPE} (RFC 6749 section 4.1.3)`,
       ),
     );
   }
@@ -68,7 +68,9 @@ export async function readTokenParameters(
     // "MUST NOT be included more than once".
     const sent = search.getAll(name).filter((value) => value !== "");
     if (sent.length > 1) {
-      return err(oauthError("invalid_request", `${name} is sent more than once (RFC 6749 §3.2)`));
+      return err(
+        oauthError("invalid_request", `${name} is sent more than once (RFC 6749 section 3.2)`),
+      );
     }
     if (sent[0] !== undefined) values[name] = sent[0];
   }

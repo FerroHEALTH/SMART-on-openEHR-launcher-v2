@@ -33,7 +33,8 @@ describe("parseStrictJson", () => {
       kind: "duplicate-member",
       member: "a",
       path: "",
-      description: "the member `a` appears more than once in the top-level object (RFC 8259 §4)",
+      description:
+        "the member `a` appears more than once in the top-level object (RFC 8259 section 4)",
     });
   });
 
@@ -50,7 +51,7 @@ describe("parseStrictJson", () => {
       member: "m",
       path: "/x~1y/1/k",
       description:
-        "the member `m` appears more than once in the object at `/x~1y/1/k` (RFC 8259 §4)",
+        "the member `m` appears more than once in the object at `/x~1y/1/k` (RFC 8259 section 4)",
     });
   });
 
@@ -65,7 +66,7 @@ describe("parseStrictJson", () => {
   it.each(["", "{", `{"a":1,}`, "{'a':1}", "NaN"])("refuses %j as a syntax error", (text) => {
     expect(failure(parseStrictJson(text))).toMatchObject({
       kind: "syntax",
-      description: "the text is not JSON (RFC 8259 §2)",
+      description: "the text is not JSON (RFC 8259 section 2)",
     });
   });
 });

@@ -42,7 +42,7 @@ export async function importSigningKey(pem: string, source: string): Promise<Sig
   } catch (cause) {
     throw new KeyConfigError(
       "malformed-signing-key",
-      `${source} does not hold an RSA private key in PKCS #8 PEM form ("-----BEGIN PRIVATE KEY-----")`,
+      `${source} does not hold an RSA private key in PKCS #8 PEM form (\`-----BEGIN PRIVATE KEY-----\`)`,
       { cause },
     );
   }
@@ -69,7 +69,7 @@ async function fromPrivateKey(privateKey: CryptoKey, source: string): Promise<Si
   if (bits < MIN_RSA_MODULUS_BITS) {
     throw new KeyConfigError(
       "weak-signing-key",
-      `${source} holds a ${bits}-bit RSA key; RS256 needs ${MIN_RSA_MODULUS_BITS} bits or more (RFC 7518 §3.3)`,
+      `${source} holds a ${bits}-bit RSA key; RS256 needs ${MIN_RSA_MODULUS_BITS} bits or more (RFC 7518 section 3.3)`,
     );
   }
   const { n, e } = await exportJWK(privateKey);

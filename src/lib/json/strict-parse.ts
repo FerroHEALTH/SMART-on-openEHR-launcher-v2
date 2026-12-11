@@ -105,7 +105,7 @@ export function parseStrictJson(text: string): Result<unknown, StrictJsonError> 
   try {
     value = JSON.parse(text);
   } catch (cause) {
-    return err({ kind: "syntax", description: "the text is not JSON (RFC 8259 §2)", cause });
+    return err({ kind: "syntax", description: "the text is not JSON (RFC 8259 section 2)", cause });
   }
   const duplicate = firstDuplicate(text);
   if (duplicate !== undefined) {
@@ -115,7 +115,7 @@ export function parseStrictJson(text: string): Result<unknown, StrictJsonError> 
       kind: "duplicate-member",
       member: duplicate.member,
       path: duplicate.path,
-      description: `the member \`${duplicate.member}\` appears more than once in ${where} (RFC 8259 §4)`,
+      description: `the member \`${duplicate.member}\` appears more than once in ${where} (RFC 8259 section 4)`,
     });
   }
   return ok(value);
