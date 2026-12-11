@@ -1,1 +1,0 @@
-- Each radio group of the launch form (client mode, client type, PKCE, client assertion audience and CDR login) is now one radio group that a screen reader announces with its label and its help text, without a second unnamed group around or inside it (WCAG 2.2 SC 1.3.1, 4.1.2).
