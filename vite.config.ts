@@ -38,6 +38,17 @@ function gitRevision(): string {
   }
 }
 
+/**
+ * Returns the output and build directories of one e2e run when `LAUNCHER_BUILD_DIR` names them,
+ * so two runs in one checkout never rebuild under each other's server
+ * (https://nitro.build/config/directories#output).
+ */
+function e2eBuildDirs(): { output: { dir: string }; buildDir: string } | Record<never, never> {
+  const dir = process.env["LAUNCHER_BUILD_DIR"];
+  if (dir === undefined || dir === "") return {};
+  return { output: { dir: `${dir}/output` }, buildDir: `${dir}/nitro` };
+}
+
 export default defineConfig({
   server: {
     port: 3000,
@@ -61,6 +72,7 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart(),
     nitro({
+      ...e2eBuildDirs(),
       plugins: [
         "./src/server/startup/check-keys.ts",
         "./src/server/startup/check-origin.ts",

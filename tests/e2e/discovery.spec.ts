@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { fixedClock } from "../../src/server/clock";
 import { seal } from "../../src/server/jose/seal";
-import { importSealingKey } from "../../src/server/keys/sealing-key";
+import { e2eSealingKeys } from "../e2e-support/keys";
 import { ehrLaunchInput } from "../fixtures/launch-options";
 
 // The method each advertised endpoint must answer; a 404 or 405 means it is listed and not served.
@@ -69,9 +68,7 @@ test.describe("the discovery documents", () => {
     request,
     baseURL,
   }) => {
-    const sealing = {
-      current: await importSealingKey(await readFile(".e2e-keys/seal-key", "utf8"), "e2e"),
-    };
+    const sealing = await e2eSealingKeys();
     const now = Math.floor(Date.now() / 1000);
     const code = await seal(
       sealing,

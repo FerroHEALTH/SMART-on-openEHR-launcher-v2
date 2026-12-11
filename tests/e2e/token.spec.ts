@@ -1,19 +1,16 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { parseLaunchOptions } from "../../src/lib/launch/options";
 import { fixedClock } from "../../src/server/clock";
-import { importSealingKey } from "../../src/server/keys/sealing-key";
 import { encodeOptionsCode } from "../../src/server/launch/codec";
+import { e2eSealingKeys } from "../e2e-support/keys";
 import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
 import { EHR_1 } from "../fixtures/launch-options";
 
 async function simCode(): Promise<string> {
-  const sealing = {
-    current: await importSealingKey(await readFile(".e2e-keys/seal-key", "utf8"), "e2e"),
-  };
+  const sealing = await e2eSealingKeys();
   const options = parseLaunchOptions(directStandaloneInput());
   if (!options.ok) throw new Error(options.error.description);
   const code = await encodeOptionsCode(

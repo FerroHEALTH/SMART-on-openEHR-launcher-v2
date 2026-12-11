@@ -170,4 +170,6 @@ blob-report/
 # Sandbox keys a local run or the e2e journeys generate (scripts/dev/generate-sandbox-keys.mjs)
 .keys/
 .e2e-keys/
+# The build of each e2e run (playwright.config.ts)
+.e2e-build/
 .keys.env
