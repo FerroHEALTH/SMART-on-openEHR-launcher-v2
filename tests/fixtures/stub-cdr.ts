@@ -38,6 +38,15 @@ export const STUB_EHR = {
   slow: "66666666-6666-4666-8666-666666666666",
   /** For the proxy: its EHR_STATUS redirects to another host. */
   redirect: "77777777-7777-4777-8777-777777777777",
+  /** A newborn with no given name, born 9 days before today, with no directory. */
+  newborn: "db0394cf-fc69-49b3-9b5b-c809c40cb000",
+  /** A deceased infant (born 2025-01-10, died 2025-03-28), with no directory. */
+  deceasedInfant: "abf59e1d-1a7c-4f8b-baaf-9e578dac6777",
+  /**
+   * A patient who died long ago (2009-03-15), with a very long name with diacritics; not
+   * modifiable, with no directory.
+   */
+  deceasedLongAgo: "82f031e7-089e-4d12-aecc-24eec0bd66b9",
 } as const;
 
 /** How long the stub's slow answer waits, in milliseconds. */
@@ -109,6 +118,9 @@ const EHRS: Readonly<Record<string, StubEhr>> = {
     directory: folder("record", [folder("episodes", [folder(MARKUP_FOLDER)])]),
   },
   [STUB_EHR.typedOnly]: { isQueryable: false, isModifiable: true, directory: null },
+  [STUB_EHR.newborn]: { isQueryable: true, isModifiable: true, directory: null },
+  [STUB_EHR.deceasedInfant]: { isQueryable: true, isModifiable: true, directory: null },
+  [STUB_EHR.deceasedLongAgo]: { isQueryable: true, isModifiable: false, directory: null },
 };
 
 /** One answer of the stub. */

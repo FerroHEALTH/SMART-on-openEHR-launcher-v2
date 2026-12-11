@@ -40,6 +40,39 @@
       "name": { "given": ["<b>Markup</b>"], "family": "<script>document.title='x'</script>" },
       "birthDate": "1980-01-01",
       "sex": "unknown"
+    },
+    {
+      "ehrId": "db0394cf-fc69-49b3-9b5b-c809c40cb000",
+      "id": "patient-11",
+      "name": { "given": [], "family": "Bakker" },
+      "birthDaysAgo": 9,
+      "sex": "female",
+      "tags": ["newborn", "no-given-name"]
+    },
+    {
+      "ehrId": "abf59e1d-1a7c-4f8b-baaf-9e578dac6777",
+      "id": "patient-12",
+      "name": { "given": ["Sanne"], "family": "Kuipers" },
+      "birthDate": "2025-01-10",
+      "deceasedDate": "2025-03-28",
+      "sex": "female",
+      "tags": ["deceased", "infant"]
+    },
+    {
+      "ehrId": "82f031e7-089e-4d12-aecc-24eec0bd66b9",
+      "id": "patient-13",
+      "name": {
+        "given": ["Łukasz", "Wilhelmus", "Cornelis", "Theodorus"],
+        "family": "Dvořák van Oldenbarnevelt-Rijnsburger tot Westerveld en Zuylenstein"
+      },
+      "otherNames": [{ "use": "old", "family": "Dvořák" }],
+      "identifier": { "system": "urn:oid:2.999.7.3", "value": "DEMO-000013" },
+      "birthDate": "1931-12-02",
+      "deceasedDate": "2009-03-15",
+      "sex": "male",
+      "language": "pl",
+      "tags": ["deceased", "diacritics", "long-name"],
+      "note": "EHR_STATUS ends not modifiable after the death"
     }
   ],
   "practitioners": [

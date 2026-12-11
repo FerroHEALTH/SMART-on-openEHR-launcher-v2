@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { CdrProblemAlert } from "@/components/pickers/cdr-problem-alert";
 import { ehrLabel, SEX_LABEL } from "@/components/pickers/ehr-labels";
 import { EhrStatusBadges } from "@/components/pickers/ehr-status-badges";
+import { PatientAge, PatientNameLines } from "@/components/pickers/patient-cells";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,7 +51,7 @@ import {
   ehrBrowseParams,
   nextSort,
 } from "@/lib/pickers/ehr-browse-params";
-import { type EhrDiscovery, formatPersonName, type PickerEhr } from "@/lib/pickers/types";
+import type { EhrDiscovery, PickerEhr } from "@/lib/pickers/types";
 import { EhrBrowseForm } from "./ehr-browse-form";
 import { NativeRadio, StepForm } from "./step-controls";
 import { TypedIdForm } from "./typed-id-form";
@@ -97,7 +98,6 @@ function SortHeader({
 
 function EhrRow({ ehr, invalid }: Readonly<{ ehr: PickerEhr; invalid: boolean }>) {
   const id = `ehr-${ehr.ehrId}`;
-  const name = ehr.display === null ? null : formatPersonName(ehr.display.name);
   return (
     <TableRow>
       <TableCell>
@@ -112,31 +112,16 @@ function EhrRow({ ehr, invalid }: Readonly<{ ehr: PickerEhr; invalid: boolean }>
         />
       </TableCell>
       <TableCell className="whitespace-normal">
-        {name === null ? (
+        {ehr.display === null ? (
           <span className="text-muted-foreground">No display data</span>
         ) : (
           <label htmlFor={id} className="flex flex-col">
-            <span className="font-medium wrap-anywhere">{name}</span>
-            {ehr.display?.note ? (
-              <span className="text-xs text-muted-foreground">{ehr.display.note}</span>
-            ) : null}
+            <PatientNameLines display={ehr.display} />
           </label>
         )}
       </TableCell>
       <TableCell>{ehr.display === null ? null : SEX_LABEL[ehr.display.sex]}</TableCell>
-      <TableCell>
-        {ehr.display === null ? null : (
-          <div className="flex flex-col">
-            <span>
-              {ehr.display.age}
-              <span className="sr-only">, born {ehr.display.birthDate}</span>
-            </span>
-            <span aria-hidden="true" className="hidden text-xs text-muted-foreground md:inline">
-              {ehr.display.birthDate}
-            </span>
-          </div>
-        )}
-      </TableCell>
+      <TableCell>{ehr.display === null ? null : <PatientAge display={ehr.display} />}</TableCell>
       <TableCell>
         <code className="font-mono text-xs">
           <span aria-hidden="true">{shortEhrId(ehr.ehrId)}</span>
@@ -144,7 +129,11 @@ function EhrRow({ ehr, invalid }: Readonly<{ ehr: PickerEhr; invalid: boolean }>
         </code>
       </TableCell>
       <TableCell className="whitespace-normal">
-        <EhrStatusBadges state={ehr.state} source={ehr.source} />
+        <EhrStatusBadges
+          state={ehr.state}
+          source={ehr.source}
+          deceased={ehr.display?.deceasedDate != null}
+        />
       </TableCell>
     </TableRow>
   );

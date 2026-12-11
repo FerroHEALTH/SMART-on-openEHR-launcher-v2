@@ -1,7 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { EyeOffIcon, KeyboardIcon, LockIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  EyeOffIcon,
+  HeartOffIcon,
+  KeyboardIcon,
+  LockIcon,
+  SearchIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { EhrSource, EhrState } from "@/lib/pickers/types";
@@ -13,8 +20,16 @@ interface Exception {
   readonly text: string;
 }
 
-function exceptionsOf(state: EhrState, source: EhrSource): Exception[] {
+function exceptionsOf(state: EhrState, source: EhrSource, deceased: boolean): Exception[] {
   const found: Exception[] = [];
+  if (deceased) {
+    found.push({
+      key: "deceased",
+      icon: <HeartOffIcon aria-hidden="true" />,
+      variant: "outline",
+      text: "Deceased",
+    });
+  }
   if (state.kind === "missing") {
     found.push({
       key: "missing",
@@ -60,15 +75,16 @@ function exceptionsOf(state: EhrState, source: EhrSource): Exception[] {
 }
 
 /**
- * Shows only what sets an EHR apart, each as an icon and text (WCAG 1.4.1): not queryable, not
- * modifiable, missing on the CDR with the CDR's answer, found by AQL, or added by `ehr_id`. A
- * normal EHR shows nothing.
+ * Shows only what sets an EHR apart, each as an icon and text (WCAG 1.4.1): a deceased patient,
+ * not queryable, not modifiable, missing on the CDR with the CDR's answer, found by AQL, or added
+ * by `ehr_id`. A normal EHR shows nothing.
  */
 export function EhrStatusBadges({
   state,
   source,
-}: Readonly<{ state: EhrState; source: EhrSource }>) {
-  const exceptions = exceptionsOf(state, source);
+  deceased = false,
+}: Readonly<{ state: EhrState; source: EhrSource; deceased?: boolean }>) {
+  const exceptions = exceptionsOf(state, source, deceased);
   if (exceptions.length === 0) {
     return null;
   }

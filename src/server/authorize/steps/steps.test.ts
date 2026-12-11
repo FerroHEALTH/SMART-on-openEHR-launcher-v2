@@ -122,6 +122,29 @@ describe("POST {iss}/auth/steps: the journey", () => {
     expect(grant.scope).toBe("launch/patient openid patient/composition-*.rs");
   });
 
+  it("signs a deceased patient in and names them on the consent page as any other", async () => {
+    const b = await browser(
+      stepsInput({
+        userType: "patient",
+        practitionerIds: [],
+        ehrIds: [STUB_EHR.deceasedInfant],
+      }),
+    );
+    const signIn = view(await b.get());
+    expect(signIn).toMatchObject({
+      step: "sign-in",
+      choices: [{ value: STUB_EHR.deceasedInfant, label: "Sanne Kuipers" }],
+    });
+    const consent = view(await b.post({ step_token: signIn.token, user: STUB_EHR.deceasedInfant }));
+    expect(consent).toMatchObject({
+      step: "consent",
+      user: { value: STUB_EHR.deceasedInfant, label: "Sanne Kuipers" },
+      ehr: { value: STUB_EHR.deceasedInfant, label: "Sanne Kuipers" },
+    });
+    const grant = await codeOf(await b.post({ step_token: consent.token, decision: "approve" }));
+    expect(grant).toMatchObject({ sub: "patient-12", ehrId: STUB_EHR.deceasedInfant });
+  });
+
   it("describes the granted and withheld scopes on the consent page", async () => {
     const b = await browser(stepsInput(), {
       scope: "launch/patient patient/composition-*.rs patient/Observation.rs",

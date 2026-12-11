@@ -1480,7 +1480,7 @@ an encounter. Each source:
 | What | Source | Ground |
 |---|---|---|
 | Which EHRs exist, and their status | the CDR, always (`GET /ehr/{ehr_id}` and EHR_STATUS); the fixture names the launch set, an AQL population query finds the rest | `soe master07`, "Context Selection": the user is "prompted to select the openEHR `EHR`" |
-| Patient display data (name, birth date, sex) | a committed, synthetic fixture keyed by `ehr_id` (E1) | our own design |
+| Patient display data (name, birth date, sex, death date) | a committed, synthetic fixture keyed by `ehr_id` (E1, E11) | our own design |
 | Practitioners, `sub` and the profile claims | the same fixture | our own design |
 | Episodes | the EHR directory on the CDR (E2); the fixture may add a label | RM EHR IM §4.2.5; the `episodeId` value is our own design |
 
@@ -1505,7 +1505,35 @@ launcher (not FerroEHR's demographic seed), marked `synthetic` in the file
 and labelled "synthetic display data" in the banner. An EHR without a
 fixture entry shows its `ehr_id` and subject reference and no invented name.
 The banner computes age from `birthDate` with the server clock. Fixture
-values render as text, never HTML.
+values render as text, never HTML. Patients 1 to 8 carry the launcher's own
+invented names; patients 9 to 24 carry the invented names, birth dates, sex
+and death dates of FerroEHR's demographic seed (FerroHEALTH/FerroEHR#7502),
+so the picker and the sandbox's `PERSON` agree on the edge case each one
+stands for (E11).
+
+**Deceased, newborn and very old patients (E11 to E14).** No specification
+governs this: our own design. The RM records no death on `EHR_STATUS` or
+`PERSON` (RM EHR IM §4.5; demographic IM §2.2.10), so `deceasedDate` is
+display data like the name and asserts nothing on the CDR (E11). The picker
+badges a deceased patient "Deceased", an icon and text beside the E8
+exception badges, states the age at death in the Age cell ("Died aged 77",
+"Died aged 2 months") with the birth and death dates, offers a "Vital
+status" filter (any, living, deceased), keeps a deceased patient in the age
+band of their age at death, and still lets the developer launch them, as
+smart-launcher-v2's picker does. The sign-in and consent pages and UserInfo
+name a deceased patient as any other. A newborn and an infant take
+`birthDaysAgo`, which the server resolves against its injectable clock on
+every read, so they stay that young after every nightly reseed; a fixture
+gives exactly one of `birthDate` and `birthDaysAgo`, and `deceasedDate`
+needs a fixed `birthDate` on or before it (E12). A patient's `name.given`
+may be empty for a newborn name: the picker shows the family name with "No
+given name", and UserInfo leaves out `given_name` (`oidc core §5.3.2`) (E13).
+Ages show whole years from two, whole months below two and days below one
+month, for every patient, and the Age sort uses days. Names sort with an
+`Intl.Collator` for English, by family name then given names, and the search
+folds case and diacritics on both sides, so "dvorak" finds "Dvořák" and
+"lukasz" finds "Łukasz" (E14). A very long name wraps in its cell, and its
+control's accessible name carries it whole.
 
 **Practitioners and `sub` (E10).** Each practitioner's `id` is the `sub` of
 the tokens and its name fills the UserInfo claims. In a patient-facing launch
@@ -1566,14 +1594,17 @@ file that fails, or a `synthetic` other than `true`, stops the server.
 | `description` | what CDR and data set the file describes |
 | `cdr.ehrDiscovery` | `fixture`, `aql` or `both` |
 | `cdr.episodesPath` | the directory path whose sub-folders are episodes; default `episodes` |
-| `patients[]` | `ehrId` (unique), `id` (`[a-z0-9-]`, at most 64, unique across patients and practitioners), `name` `{given[], family}`, `birthDate` `YYYY-MM-DD`, `sex` (`female`, `male`, `other`, `unknown`), optional `note` |
+| `patients[]` | `ehrId` (unique), `id` (`[a-z0-9-]`, at most 64, unique across patients and practitioners), `name` `{prefix?, given[], family}` (`given` may be empty), exactly one of `birthDate` `YYYY-MM-DD` and `birthDaysAgo` (0 to 54787 days before the server's day), `sex` (`female`, `male`, `other`, `unknown`; `unknown` also stands for no recorded sex), optional `deceasedDate` (on or after `birthDate`, never with `birthDaysAgo`), `otherNames[]` `{use, given[]?, family}` with a FHIR `NameUse` (`usual`, `official`, `temp`, `nickname`, `anonymous`, `old`, `maiden`), `identifier` `{system, value}`, `language` (a BCP 47 tag), `tags[]` (`[a-z0-9-]`, unique) and `note` |
 | `practitioners[]` | at least one; `id`, `name`, `role` |
 | `episodes[]` | optional labels: `ehrId`, `episodeId`, `label`, optional `period` `{start, end?}`; existence comes from the CDR |
 
-**The launch set** of the public instance is eight EHRs at fixed `ehr_id`s
-that survive the nightly wipe (FerroHEALTH/FerroEHR#7453). Each has the
+**The launch set** of the public instance is 24 EHRs at fixed `ehr_id`s
+that survive the nightly wipe: patients 1 to 8 (FerroHEALTH/FerroEHR#7453)
+and the edge cases 9 to 24 (FerroHEALTH/FerroEHR#7502). Each has the
 directory `record` with the sub-folders `episodes` (holding `episode-1`) and
-`summaries`.
+`summaries`. Until the sandbox runs a FerroEHR release with #7502, the CDR
+answers 404 for patients 9 to 24, and the picker lists each as "Missing on
+the CDR" (E8), never a shorter list.
 
 | Patient | `ehr_id` | Status |
 |---|---|---|
@@ -1585,6 +1616,22 @@ directory `record` with the sub-folders `episodes` (holding `episode-1`) and
 | 6 | `ae2f92cf-9c6d-40ae-997f-8945e1f2f544` | takes writes |
 | 7 | `a00d80bb-6181-4ead-8705-d18b6d1f2a37` | not queryable: AQL leaves it out |
 | 8 | `7c3c2bae-3e73-4ac2-b6b0-400e5253869b` | not modifiable: the CDR refuses writes |
+| 9 | `db0394cf-fc69-49b3-9b5b-c809c40cb000` | newborn, 9 days old on every day, no given name |
+| 10 | `6c9de875-fa7e-425a-91ae-33f291959c78` | infant, 214 days old on every day |
+| 11 | `5a1da249-e9eb-4fd8-9cc4-8c3e5346315d` | teenager |
+| 12 | `3b060451-90c5-47f8-b208-56822a985484` | aged 95 or older |
+| 13 | `6923de7f-c33c-4b6c-82a0-a5456ce4ce53` | aged over 100 |
+| 14 | `8594199e-84b1-49fa-8332-495fcb01acbb` | born 29 February |
+| 15 | `30b3e81a-a2aa-4a75-8cbb-7cd4ffdc627e` | hyphenated given and family name |
+| 16 | `5a47dd01-e12e-482a-b85c-bac7eea74c28` | name with diacritics |
+| 17 | `8450b281-55ea-40df-8480-ca15bf58aa27` | two given names |
+| 18 | `23218589-4c63-4c8d-a0d7-2a169d8f915d` | partner's name before the maiden name |
+| 19 | `c2e08020-daf6-4c58-91d4-dc6d7711ae0f` | very long name |
+| 20 | `4de5eb7b-c820-4c77-92a0-d263bb12453a` | no patient identifier |
+| 21 | `9be7ca0d-f722-4952-b4a9-9ed4e3bb467c` | died 2026-11-27; the EHR still takes writes |
+| 22 | `82f031e7-089e-4d12-aecc-24eec0bd66b9` | died 2009-03-15; not modifiable |
+| 23 | `abf59e1d-1a7c-4f8b-baaf-9e578dac6777` | infant death (born 2025-01-10, died 2025-03-28) |
+| 24 | `5fc5f732-8441-42e4-aaf3-3a4001a6a037` | no recorded sex |
 
 **The pickers (#26).** The EHR, practitioner and episode pickers read the
 CDR through server functions over a read-only CDR client: `GET` on ITS-REST
@@ -1600,7 +1647,7 @@ E9):
   cut, and any other EHR is added by its `ehr_id`. Revisited against the
   design spec on #26: the picker is a dialog with a search (a part of the
   name or the patient id, or the start of the `ehr_id`, debounced by
-  200 ms), sex, age and status filters, Name and Age sort headers with
+  200 ms), sex, age, vital status and status filters, Name and Age sort headers with
   `aria-sort`, and 10 rows a page. All of it runs in the browser on the one
   list the server function returns, because that list is capped at the
   fixture plus 200 rows: a request per keystroke or page would add latency
@@ -1623,9 +1670,9 @@ E9):
   unpicked. An EHR found only by AQL is queryable, because a population
   query includes only queryable EHRs (RM EHR IM §4.8.5), and its
   `is_modifiable` is not read, because the launcher reads no EHR_STATUS per
-  discovered EHR. The table shows badges for the exceptions only: "Not
-  queryable", "Not modifiable", "Missing on the CDR", "Found by AQL" and
-  "Added by ehr_id", each an icon and text (WCAG 1.4.1). A normal EHR shows
+  discovered EHR. The table shows badges for the exceptions only:
+  "Deceased" (E11), "Not queryable", "Not modifiable", "Missing on the CDR",
+  "Found by AQL" and "Added by ehr_id", each an icon and text (WCAG 1.4.1). A normal EHR shows
   none. The picker shows no subject reference for an EHR without display
   data, only "No display data" and its `ehr_id`.
 - **E9, episodes and typed ids.** The episodes path counts from below the
@@ -2183,7 +2230,7 @@ corrected D6, S4 and S7 and changed P1.
 | I4: introspection errors: 401 `invalid_client` with a `Basic` or `Bearer` challenge, 401 `invalid_token` for the authorizing bearer token, 400 `invalid_request` for the form, 405 for a method other than `POST` | `rfc7662 §2.3`; `rfc6749 §5.2`; `rfc6750 §3`; the challenge choice is our own design | decided on #19 (owner delegated), 2026-12-11 |
 | T11: a JWKS URL is fetched under the SSRF rules R3 to R13 that fit one GET, 5 s and 64 KiB, cached for `min(max-age, 300 s)` and never without `max-age` | OWASP SSRF Prevention Cheat Sheet; `sal client-confidential-asymmetric`; the limits are our own design | decided on #16 (owner delegated), 2026-12-11 |
 | T12: `client_credentials` only under a backend-service issuer with `private_key_jwt`; a public or open-mode client elsewhere is `invalid_client`, an authenticated confidential client of an interactive launch `unauthorized_client`; a missing `scope` is `invalid_scope`; partly covered scopes narrow as in every grant, nothing granted is `invalid_scope`; no refresh token, `smart_style_url` or context | `rfc6749 §3.3`, `§4.4`, `§5.2`; `sal backend-services`; `rfc9068 §2.2` | decided on #18 (owner delegated), 2026-12-11 |
-| E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
+| E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed; patients 9 to 24 take the invented values of FerroEHR's seed (E11) | our own design | amended on #161, 2026-12-11 |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |
 | E4: the CDR user's read access to EHR, EHR_STATUS and the directory is confirmed on FerroEHR#7453 | owner decision 2026-12-10 | probe on the box once #7453 is deployed (#34); a missing grant changes on the FerroEHR side |
@@ -2193,6 +2240,10 @@ corrected D6, S4 and S7 and changed P1.
 | E8: a missing fixture EHR is listed and cannot be newly picked; the table badges exceptions only | RM EHR IM §4.8.5; our own design | delegated to #26 |
 | E9: the episodes path counts below the directory root; a typed `episodeId` names any directory folder, or is opaque without a directory | `its-rest parameters/query/path.yaml`; our own design | delegated to #26 |
 | E10: `sub` is the fixture `id` of the signed-in patient or practitioner, never an `ehr_id`; an unlisted EHR's patient gets `patient:` and the base64url SHA-256 of `patient-sub:{ehr_id}`, an unlisted practitioner `practitioner:{id}`; neither is refused | `oidc core §2`, `§5.7`; the derivation is our own design | decided on #110 (owner delegated), 2026-12-11 |
+| E11: `deceasedDate` is fixture display data that asserts nothing on the CDR; the picker badges "Deceased" with an icon and text, shows the age at death, filters by vital status, keeps a deceased patient in the age band of the age at death and still launches them; sign-in, consent and UserInfo treat them as any other | RM EHR IM §4.5; demographic IM §2.2.10; WCAG 2.2 SC 1.4.1; the rest is our own design | decided on #157 (owner delegated), 2026-12-11 |
+| E12: a patient gives exactly one of `birthDate` and `birthDaysAgo`, resolved with the server clock on every read; `deceasedDate` is on or after a fixed `birthDate` and never beside `birthDaysAgo` | our own design | decided on #161 (owner delegated), 2026-12-11 |
+| E13: a patient's `name.given` may be empty: the picker shows the family name and "No given name", and UserInfo leaves out `given_name`; `unknown` stands for no recorded sex | `oidc core §5.3.2`; the display is our own design | decided on #161 (owner delegated), 2026-12-11 |
+| E14: ages show whole years from two, months below two and days below one month; names sort with `Intl.Collator` (English) by family then given names; search folds case and diacritics; a long name wraps and stays whole in the control's name | WCAG 2.2 SC 1.4.10, 4.1.2; the rest is our own design | decided on #157 (owner delegated), 2026-12-11 |
 | C1: a sealing key or the CDR password may come from its environment variable (`.env` for a local run) or from the file its `_FILE` variable names; both at once is refused; the signing key stays a file; none ever reaches a response, a log line or an error message | no specification governs this: our own design; owner decision 2026-12-11 | decided 2026-12-11 on #123 |
 | M1: a method RFC 9110 Table 4 defines gets 405 with `Allow` where the route or page does not support it, an unrecognised method gets 501; a page allows `GET`, `HEAD` and `OPTIONS`; a path no route serves stays 404 | `rfc9110 §9.1`, `§10.2.1`, `§15.5.6`, `§15.6.2` | decided 2026-12-11 on #87 |
 | R1: a remote CDR credential is held for the browser session in a sealed cookie, never in a launch code or URL, and needs a registered client with exact redirect URIs | `rfc9700 §4.3`; ASVS 5.0 14.2.1; `rfc9068 §6`; RFC 7516; the model is our own design | none |

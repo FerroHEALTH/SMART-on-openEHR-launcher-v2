@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { directStandaloneInput, T0 } from "../../../../tests/fixtures/authorize";
 import { EHR_1 } from "../../../../tests/fixtures/launch-options";
 import { stubStepDirectory } from "../../../../tests/fixtures/step-directory";
+import { STUB_EHR } from "../../../../tests/fixtures/stub-cdr";
 import { parseLaunchOptions } from "../../../lib/launch/options";
 import { fixedClock } from "../../clock";
 import type { InteractiveOptions } from "../client";
@@ -43,6 +44,21 @@ describe("userChoices", () => {
       directory,
     );
     expect(choices).toEqual([{ value: EHR_1, label: "Lotte Brandsma", detail: "patient-01" }]);
+  });
+
+  it("offers a deceased patient and a newborn with no given name as any other", async () => {
+    const choices = await userChoices(
+      options({
+        userType: "patient",
+        practitionerIds: [],
+        ehrIds: [STUB_EHR.deceasedInfant, STUB_EHR.newborn],
+      }),
+      directory,
+    );
+    expect(choices).toEqual([
+      { value: STUB_EHR.deceasedInfant, label: "Sanne Kuipers", detail: "patient-12" },
+      { value: STUB_EHR.newborn, label: "Bakker", detail: "patient-11" },
+    ]);
   });
 });
 

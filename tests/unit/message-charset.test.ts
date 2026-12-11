@@ -37,7 +37,6 @@ const NOT_MESSAGES: ReadonlyArray<readonly [string, string, string]> = [
   ["src/lib/json/strict-parse.ts", '"', "the JSON string delimiter the scanner reads"],
   ["src/lib/json/strict-parse.ts", "\\", "the JSON escape character the scanner reads"],
   ["src/lib/page-title.ts", " · ", "the separator of the browser tab title"],
-  ["src/lib/pickers/ehr-browse.ts", "￿", "a sort key that orders after every EHR name"],
   [
     "src/lib/sample-app/proxy-call.ts",
     '"',

@@ -10,6 +10,7 @@ import {
   type EhrSort,
   NO_FILTERS,
   STATUS_FILTERS,
+  VITAL_FILTERS,
 } from "./ehr-browse";
 
 /** The search, filters, sort and page of an EHR list that pages on the server. */
@@ -30,6 +31,7 @@ export const EHR_BROWSE_PARAMS = {
   query: "ehr_query",
   sex: "ehr_sex",
   age: "ehr_age",
+  vital: "ehr_vital",
   status: "ehr_status",
   sort: "ehr_sort",
   page: "ehr_page",
@@ -41,6 +43,7 @@ const browseSchema = z.strictObject({
   ehr_query: z.string().max(200).default(""),
   ehr_sex: z.enum(["any", "female", "male", "other", "unknown"]).default("any"),
   ehr_age: z.enum(AGE_BANDS).default("any"),
+  ehr_vital: z.enum(VITAL_FILTERS).default("any"),
   ehr_status: z.enum(STATUS_FILTERS).default("any"),
   ehr_sort: z.enum(SORT_VALUES).default("name"),
   ehr_page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -73,6 +76,7 @@ export function parseEhrBrowse(search: URLSearchParams): Result<EhrBrowse, strin
       query: value.ehr_query,
       sex: value.ehr_sex,
       age: value.ehr_age,
+      vital: value.ehr_vital,
       status: value.ehr_status,
     },
     sort: {
@@ -93,6 +97,7 @@ export function ehrBrowseParams(browse: EhrBrowse): [string, string][] {
   if (filters.query.trim() !== "") out.push([EHR_BROWSE_PARAMS.query, filters.query.trim()]);
   if (filters.sex !== "any") out.push([EHR_BROWSE_PARAMS.sex, filters.sex]);
   if (filters.age !== "any") out.push([EHR_BROWSE_PARAMS.age, filters.age]);
+  if (filters.vital !== "any") out.push([EHR_BROWSE_PARAMS.vital, filters.vital]);
   if (filters.status !== "any") out.push([EHR_BROWSE_PARAMS.status, filters.status]);
   if (sort.key !== DEFAULT_SORT.key || sort.direction !== DEFAULT_SORT.direction) {
     out.push([EHR_BROWSE_PARAMS.sort, `${sort.direction === "descending" ? "-" : ""}${sort.key}`]);
