@@ -1,1 +1,0 @@
-- `smart-configuration` lists the `launch-base64-json` capability (SMART on openEHR, Experimental Features, "Launch Parameter as a Token"), and a `/sim/{code}` issuer answers 404 when the options sealed in its code no longer pass the launch options schema. `openid-configuration` states `response_modes_supported: ["query"]` once it is served (OpenID Connect Discovery 1.0 §3).

@@ -1,2 +1,0 @@
-- Every server route answers a method it does not support with 405 and an `Allow` header, and a method HTTP does not define with 501, instead of the launcher's HTML page with 200; `HEAD` answers as `GET` without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS preflight on discovery, the key set, the style document and the token endpoint (RFC 9110 §9.1, §9.3.2, §9.3.7, §15.5.6).
-  A `GET` of the token endpoint gets the same plain-text 405 as every other route, in place of a JSON body.
