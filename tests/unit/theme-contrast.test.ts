@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { SYNTAX_KINDS } from "@/lib/sample-app/syntax";
 
 const CSS = readFileSync(new URL("../../src/styles/app.css", import.meta.url), "utf8");
 
@@ -117,15 +118,13 @@ const TEXT: readonly Pair[] = [
   ["warning", [...CARD, "warning-ground"], "a warning badge on a card"],
   ["warning", [...PANEL, "warning-ground"], "the simulated-error badge in the launch bar"],
   ["info", [...CARD, "info-ground"], "an info badge"],
-  // The sample app's code views: syntax colours on the sunken ground of a code block (#204).
-  ...["key", "string", "number", "keyword", "comment", "path", "parameter"].flatMap(
-    (kind): Pair[] => [
-      [`syntax-${kind}`, PANEL, `a ${kind} in a JSON, AQL or JWT view`],
-      [`syntax-${kind}`, [...CARD, "muted"], `a ${kind} in a code view on a card`],
-      [`syntax-${kind}`, PAGE, `the JWT legend's ${kind} part name`],
-      [`syntax-${kind}`, CARD, `the JWT legend's ${kind} part name on a card`],
-    ],
-  ),
+  // Every highlighted block: syntax colours on the sunken ground of a code block (#204, #206).
+  ...SYNTAX_KINDS.flatMap((kind): Pair[] => [
+    [`syntax-${kind}`, PANEL, `a ${kind} in a JSON, AQL or JWT view`],
+    [`syntax-${kind}`, [...CARD, "muted"], `a ${kind} in a code view on a card`],
+    [`syntax-${kind}`, PAGE, `the JWT legend's ${kind} part name`],
+    [`syntax-${kind}`, CARD, `the JWT legend's ${kind} part name on a card`],
+  ]),
 ];
 
 // SC 1.4.11: a control's edge and the focus indicator at 3:1.
@@ -153,6 +152,12 @@ describe("the theme's colour pairs meet WCAG 2.2 AA", () => {
       expect(contrast(over(token(tokens, fg), bg), bg)).toBeGreaterThanOrEqual(3);
     });
   }
+
+  it.each(SYNTAX_KINDS)("maps the %s syntax kind to a theme colour in both modes", (kind) => {
+    expect(CSS).toContain(`--color-syntax-${kind}: var(--syntax-${kind});`);
+    expect(LIGHT.has(`syntax-${kind}`)).toBe(true);
+    expect(DARK.has(`syntax-${kind}`)).toBe(true);
+  });
 
   it("reads both modes with the same tokens", () => {
     expect([...DARK.keys()].sort()).toEqual([...LIGHT.keys()].sort());
