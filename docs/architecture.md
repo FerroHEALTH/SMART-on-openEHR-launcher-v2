@@ -1766,9 +1766,10 @@ design.
 ## 4. The configuration model
 
 The server reads its configuration from the environment at start and
-validates it with a schema. `pnpm dev` and `pnpm start` load a `.env` in the
-repository root first (Node's `--env-file-if-exists`), and a variable set in
-the environment wins over it; `pnpm configure` writes that `.env`, with every
+validates it with a schema. `pnpm dev` (Vite, which loads the `.env` in the
+repository root itself) and `pnpm start` (Node's `--env-file-if-exists`) read
+a `.env` in the repository root, and a variable set in the environment wins
+over it; `pnpm configure` writes that `.env`, with every
 variable below, the optional ones commented out (`.env.example` shows the
 layout). A missing required value, a value that fails parsing or an
 unreadable file stops the server with every problem at once, each naming its
