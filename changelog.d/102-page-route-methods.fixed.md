@@ -1,0 +1,1 @@
+- Every launcher page answers a method other than `GET`, `HEAD` and `OPTIONS` with 405 and `Allow: GET, HEAD, OPTIONS`, and a method HTTP does not define with 501, instead of the page's HTML with 200; `OPTIONS` answers 204 with `Allow` and grants no CORS preflight (RFC 9110 §9.3.7, §15.5.6, §15.6.2).

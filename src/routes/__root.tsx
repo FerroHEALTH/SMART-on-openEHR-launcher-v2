@@ -16,6 +16,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { Button } from "@/components/ui/button";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
 import { buildInfoQueryOptions } from "@/server/build-info/queries";
+import { pageMethodMiddleware } from "@/server/http/page-methods";
 import appCss from "@/styles/app.css?url";
 
 export interface RouterContext {
@@ -23,6 +24,8 @@ export interface RouterContext {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
+  // Every router request passes the root, so no page can miss the method check.
+  server: { middleware: [pageMethodMiddleware] },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
