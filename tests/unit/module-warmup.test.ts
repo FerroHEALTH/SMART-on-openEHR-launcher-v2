@@ -11,9 +11,9 @@ const TEST_FILES = globSync(["src/**/*.test.{ts,tsx}", "tests/unit/**/*.test.{ts
 
 const RESETS_MODULES = /\bvi\.resetModules\(\)/;
 const DYNAMIC_IMPORT = /await import\("([^"]+)"\)/g;
-// A beforeAll that imports the module and resets the registry, with or without its own limit.
+// A beforeAll that imports the module and resets the registry, under a limit of its own.
 const WARM_UP =
-  /beforeAll\(async \(\) => \{\s*await import\("([^"]+)"\);\s*vi\.resetModules\(\);\s*\}(?:, [\d_]+)?\)/g;
+  /beforeAll\(async \(\) => \{\s*await import\("([^"]+)"\);\s*vi\.resetModules\(\);\s*\}, [\d_]+\)/g;
 
 /** Returns each module a file re-imports after `vi.resetModules` without a `beforeAll` warm-up. */
 function coldImports(source: string): string[] {
@@ -34,6 +34,14 @@ describe("module re-imports in tests", () => {
     const warm = `beforeAll(async () => {\n  await import("./runtime");\n  vi.resetModules();\n}, 60_000);\n${cold}`;
     expect(coldImports(cold)).toEqual(["./runtime"]);
     expect(coldImports(warm)).toEqual([]);
+  });
+
+  // The default 10-second hook limit was not enough: under three parallel suites the warm-up of
+  // authorize/runtime timed out once in 76 runs (#148), while steps/runtime, which imports the
+  // same graph under its own limit, took 10.5 s in that run and passed.
+  it("flags a warm-up that runs under the default hook limit", () => {
+    const bare = 'beforeAll(async () => {\n  await import("./runtime");\n  vi.resetModules();\n});';
+    expect(coldImports(`${bare}\nafterEach(() => { vi.resetModules(); });`)).toEqual(["./runtime"]);
   });
 
   // A first import pays the Vite transform of the module graph, which under CPU load took over

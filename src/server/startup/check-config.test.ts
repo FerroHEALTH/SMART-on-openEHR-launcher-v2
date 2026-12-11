@@ -11,7 +11,7 @@ import type { ConfigInputs } from "../config/problems";
 beforeAll(async () => {
   await import("./check-config");
   vi.resetModules();
-});
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllEnvs();

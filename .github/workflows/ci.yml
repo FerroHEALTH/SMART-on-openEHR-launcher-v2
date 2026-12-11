@@ -193,6 +193,17 @@ jobs:
           path: coverage/
           if-no-files-found: warn
           retention-days: 14
+      # The JUnit report names the failing file and the seed of a run that
+      # failed (#148). Its directory starts with a dot, which the action
+      # skips unless told otherwise.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: vitest-report
+          path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
 
   build:
     name: build

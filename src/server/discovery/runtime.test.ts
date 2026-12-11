@@ -20,7 +20,7 @@ beforeAll(async () => {
 beforeAll(async () => {
   await import("./runtime");
   vi.resetModules();
-});
+}, 60_000);
 
 beforeEach(async () => {
   const dir = await mkdtemp(join(tmpdir(), "launcher-discovery-"));

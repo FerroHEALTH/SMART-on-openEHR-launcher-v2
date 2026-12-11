@@ -33,7 +33,7 @@ async function refusal(env: Record<string, string>, contents: Record<string, str
 beforeAll(async () => {
   await import("./runtime");
   vi.resetModules();
-});
+}, 60_000);
 
 afterEach(() => {
   vi.resetModules();
