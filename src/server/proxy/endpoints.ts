@@ -38,7 +38,12 @@ export type ProxyEndpoint =
   | { readonly kind: "stored-query-list" }
   | { readonly kind: "stored-query-definition"; readonly name: string }
   | { readonly kind: "stored-query-store"; readonly name: string; readonly versioned: boolean }
-  | { readonly kind: "stored-query-run"; readonly name: string }
+  | {
+      readonly kind: "stored-query-run";
+      readonly name: string;
+      /** The exact version or the `{major}` or `{major}.{minor}` prefix the path names. */
+      readonly version: string | undefined;
+    }
   | { readonly kind: "adhoc-aql" };
 
 /** What a method and path map to: an endpoint, no ITS-REST resource, or a method the resource lacks. */
@@ -82,7 +87,11 @@ const composition =
     ...(p["vuid"] !== undefined && uid !== "vuid" ? { versionOf: p["vuid"] } : {}),
   });
 const template: Build = (p) => ({ kind: "template", templateId: param(p, "template_id") });
-const run: Build = (p) => ({ kind: "stored-query-run", name: param(p, "name") });
+const run: Build = (p) => ({
+  kind: "stored-query-run",
+  name: param(p, "name"),
+  version: p["version"],
+});
 
 // NOTE: ITS-REST 1.1.0 `ehr.openapi.yaml`, `definition.openapi.yaml`, `query.openapi.yaml` and
 // `system.openapi.yaml` paths, mapped to scopes by docs/architecture.md section 3.10 (P1 to P7).

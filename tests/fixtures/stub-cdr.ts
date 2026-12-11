@@ -49,6 +49,12 @@ export const STUB_COMPOSITION = {
   problems: "0c2e3a4b-5d6e-4f70-8a9b-0c1d2e3f4a5b::stub.example.test::1",
 } as const;
 
+/**
+ * A stored query whose versions 1.9.0 and 1.10.0 hold an EHR to `$ehr_id`, and whose latest
+ * version 2.0.0 reads every EHR.
+ */
+export const STUB_HELD_QUERY = "org.example::held";
+
 /** The template of each stub composition, and of the third template the stub lists. */
 export const STUB_TEMPLATE = {
   vitals: "Vital signs",
@@ -168,7 +174,22 @@ const STORED_QUERIES = [
     saved: "2026-12-11T00:00:00Z",
     q: "SELECT e/ehr_id/value FROM EHR e",
   },
+  ...["1.9.0", "1.10.0", "2.0.0"].map((version) => ({
+    name: STUB_HELD_QUERY,
+    type: "AQL",
+    version,
+    saved: "2026-12-11T00:00:00Z",
+    q:
+      version === "2.0.0"
+        ? "SELECT e/ehr_id/value FROM EHR e"
+        : "SELECT c/name/value FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c",
+  })),
 ];
+
+function semverOrder(version: string): number {
+  const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
+  return major * 1_000_000 + minor * 1_000 + patch;
+}
 
 function compositionOf(uid: string) {
   const key = Object.entries(STUB_COMPOSITION).find(
@@ -268,10 +289,17 @@ export function createStubCdr(
       const definition = /^\/definition\/query\/([^/]+)(\/[^/]+)?$/.exec(path);
       if (definition !== null) {
         const name = definition[1] ?? "";
-        const matching = STORED_QUERIES.filter((q) => q.name.startsWith(name));
         if (method === "PUT") return { status: 200 };
-        if (matching.length === 0) return notFound();
-        return json(200, definition[2] === undefined ? matching : matching[0]);
+        const wanted = definition[2]?.slice(1);
+        if (wanted === undefined) {
+          const matching = STORED_QUERIES.filter((q) => q.name.startsWith(name));
+          return matching.length === 0 ? notFound() : json(200, matching);
+        }
+        const versions = STORED_QUERIES.filter(
+          (q) => q.name === name && (q.version === wanted || q.version.startsWith(`${wanted}.`)),
+        ).sort((a, b) => semverOrder(a.version) - semverOrder(b.version));
+        const found = versions.at(-1);
+        return found === undefined ? notFound() : json(200, found);
       }
       if (path.startsWith("/query/")) {
         if (method === "POST" && path === "/query/aql") {

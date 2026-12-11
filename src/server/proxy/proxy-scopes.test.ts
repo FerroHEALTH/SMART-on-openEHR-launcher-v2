@@ -349,7 +349,7 @@ describe("patient/ scopes reach only the EHR in context", () => {
     expect((await harness.call("GET", OTHER, { token })).status).toBe(403);
   });
 
-  it("refuses patient/ AQL until the EHR check lands, naming user/aql-*.s", async () => {
+  it("refuses patient/ AQL that does not parse (A1), naming user/aql-*.s", async () => {
     const token = await harness.token({ scope: "patient/aql-*.rs", ehrId: STUB_EHR.active });
     const before = harness.stub.received.length;
     const response = await harness.call("GET", "/query/aql?q=SELECT%201", { token });
@@ -360,7 +360,7 @@ describe("patient/ scopes reach only the EHR in context", () => {
     expect(harness.stub.received.length).toBe(before);
   });
 
-  it("refuses a patient/ stored query run the same way", async () => {
+  it("refuses a patient/ stored query run whose text reads every EHR (A3)", async () => {
     const token = await harness.token({
       scope: "patient/aql-org.example::vitals.s",
       ehrId: STUB_EHR.active,

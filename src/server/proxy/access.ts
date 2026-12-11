@@ -13,6 +13,8 @@ import {
 } from "../../lib/scopes";
 import type { ProxyEndpoint } from "./endpoints";
 import { insufficientScope, type ProxyFailure } from "./errors";
+import { type AqlCall, type HeldAql, holdPatientAql } from "./patient-aql";
+import type { StoredQueryText } from "./stored-query";
 import type { ProxyToken } from "./token";
 
 /** Who the token acts for, beyond its claims. */
@@ -40,6 +42,10 @@ export interface AccessFacts {
   sentTemplates(): SentTemplates;
   /** Whether a stored query of the exact name exists (a pre-flight list). */
   storedQueryExists(): Promise<Result<boolean, ProxyFailure>>;
+  /** The request as the AQL hold reads it: method, raw query string, headers and body. */
+  readonly call: AqlCall;
+  /** The definition a stored query run would execute (a pre-flight read, A7). */
+  storedQuery(): Promise<Result<StoredQueryText, ProxyFailure>>;
 }
 
 /** How the proxy relays an answer it may forward. */
@@ -49,6 +55,8 @@ export interface AccessPlan {
     readonly field: "template_id" | "name";
     readonly keep: (id: string) => boolean;
   };
+  /** For patient-context AQL: what the proxy forwards in place of the app's request (A5 to A7). */
+  readonly held?: HeldAql;
 }
 
 type Target = ResourceRequest["target"];
@@ -220,28 +228,67 @@ async function checkComposition(
   return ok({});
 }
 
-function checkAql(
+/**
+ * Refuses a path-based EHR call whose `openehr-ehr-id` header or `ehr_id` query parameter (any
+ * case) names another EHR than its path, since a CDR may act on either.
+ */
+function holdPathEhr(ehrId: string, facts: AccessFacts): Result<void, ProxyFailure> {
+  // NOTE: ITS-REST 1.1.0 docs/query/Request.md, "About the ehr_id parameter", lets a backend
+  // route by these; for a path call no specification governs this: our own design.
+  const header = facts.call.headers.get("openehr-ehr-id");
+  const named = [
+    ...(header === null ? [] : [{ where: "the openehr-ehr-id header", value: header }]),
+    ...[...facts.query.entries()]
+      .filter(([name]) => name.toLowerCase() === "ehr_id")
+      .map(([name, value]) => ({ where: `the query parameter ${name}`, value })),
+  ];
+  const other = named.find((entry) => entry.value !== ehrId);
+  return other === undefined
+    ? ok(undefined)
+    : err({
+        kind: "invalid_request",
+        description: `${other.where} names another EHR than the path, which names EHR ${ehrId}; send none, or the EHR of the path`,
+      });
+}
+
+async function checkAql(
+  endpoint: Extract<ProxyEndpoint, { kind: "stored-query-run" | "adhoc-aql" }>,
   subject: AccessSubject,
-  target: Target,
-  label: string,
-): Result<AccessPlan, ProxyFailure> {
+  facts: AccessFacts,
+): Promise<Result<AccessPlan, ProxyFailure>> {
   const { token } = subject;
-  // NOTE: P6: a patient user's user/ scopes reach only their own EHR, which an AQL query is not
-  // yet checked to keep to, so they do not run AQL.
+  const target: Target =
+    endpoint.kind === "adhoc-aql" ? { kind: "ad-hoc-aql" } : { kind: "id", id: endpoint.name };
+  const label =
+    endpoint.kind === "adhoc-aql" ? "an ad hoc AQL query" : `running stored query ${endpoint.name}`;
+  // NOTE: P6, our own design: a patient user's user/ scopes reach only their own EHR, and the
+  // AQL hold binds a query to the EHR in context only, so they run no AQL.
   const contexts: ScopeContext[] =
     subject.patientUser === undefined ? ["system", "user"] : ["system"];
   if (covers(token, contexts, "aql", "s", target)) return ok({});
   const id = target.kind === "id" ? encodeScopeId(target.id) : "*";
-  if (covers(token, ["patient"], "aql", "s", target)) {
-    // TODO(#23): check patient/ AQL against the EHR in context (A1 to A7) instead of refusing it.
+  if (!covers(token, ["patient"], "aql", "s", target)) {
+    return refuse(subject, contexts, (c) => scopeText(c, "aql", id, "s"), label);
+  }
+  const scope = `user/aql-${id}.s`;
+  if (token.ehrId === undefined) {
     return err(
       insufficientScope(
-        `${label} under a patient/ scope is refused: the proxy does not yet check that a query reads only the EHR in context, so run it with user/aql-${id}.s`,
-        `user/aql-${id}.s`,
+        `${label} under a patient/ scope needs an EHR in context, and the token has none; or run it with ${scope}`,
+        scope,
       ),
     );
   }
-  return refuse(subject, contexts, (c) => scopeText(c, "aql", id, "s"), label);
+  // NOTE: docs/architecture.md section 3.10, P2 and A1 to A7; SMART on openEHR grants
+  // patient/aql-<name>.s for the EHR in context only, so the query must provably read only it.
+  const held = await holdPatientAql(
+    facts.call,
+    endpoint.kind === "adhoc-aql"
+      ? { kind: "ad-hoc" }
+      : { kind: "stored", name: endpoint.name, version: endpoint.version },
+    { ehrId: token.ehrId, scope, label, readStored: () => facts.storedQuery() },
+  );
+  return held.ok ? ok({ held: held.value }) : held;
 }
 
 /**
@@ -259,6 +306,10 @@ export async function checkAccess(
 ): Promise<Result<AccessPlan, ProxyFailure>> {
   const { token } = subject;
   const definitions: ScopeContext[] = ["system", "user"];
+  if ("ehrId" in endpoint) {
+    const path = holdPathEhr(endpoint.ehrId, facts);
+    if (!path.ok) return path;
+  }
   switch (endpoint.kind) {
     case "system-options":
       // NOTE: P5: OPTIONS / returns capability data, no record data, so any valid token may call it.
@@ -374,13 +425,8 @@ export async function checkAccess(
       );
     }
     case "stored-query-run":
-      return checkAql(
-        subject,
-        { kind: "id", id: endpoint.name },
-        `running stored query ${endpoint.name}`,
-      );
     case "adhoc-aql":
-      return checkAql(subject, { kind: "ad-hoc-aql" }, "an ad hoc AQL query");
+      return checkAql(endpoint, subject, facts);
     default: {
       const unreachable: never = endpoint;
       return unreachable;
