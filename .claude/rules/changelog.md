@@ -45,10 +45,10 @@ and the release cut assembles the fragments into the new version's section
 
 ## The release cut
 
-- **The cut sets the version in one step** through a release script under
-  `scripts/release/` (the version step is planned), which writes
-  `package.json` `version` and any other file that carries it. Never edit a
-  version by hand.
+- **The cut sets the version in one step** with
+  `scripts/release/version.sh <version>`, which writes `package.json`
+  `version`, beside `changelog.sh --assemble`; the release `plan` job checks
+  both against the tag (`docs/release.md`). Never edit a version by hand.
 - The image tag is the version; the image of a release is never retagged
   (`ci-cd.md`).
 

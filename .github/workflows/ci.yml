@@ -466,6 +466,9 @@ jobs:
           bash scripts/checks/conflict-markers.sh
           bash scripts/checks/image-secrets.sh --self-test
           bash scripts/release/changelog.sh --self-test
+          bash scripts/release/milestone.sh --self-test
+          bash scripts/release/version.sh --self-test
+          bash scripts/release/plan.sh --self-test
 
   # The vendored specifications under docs/specs/ still hash to the pins of
   # docs/VERSIONS.md and their PROVENANCE.md files, offline, and the guard

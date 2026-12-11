@@ -1447,6 +1447,13 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
   (fixable HIGH and CRITICAL findings, and secrets). Trivy reads the Debian
   packages and the bundled npm packages; it does not see the copied `node`
   binary, whose fixes arrive with the `node` image bumps.
+- **Release.** A signed `vX.Y.Z` tag on `main` starts `release.yml`: it
+  checks the release facts and the milestone, builds the image for
+  linux/amd64 in the reusable `release-image.yml` (SLSA Build L3), pushes it
+  by digest with provenance and SPDX SBOM attestations, scans it with the
+  same Trivy gate as CI, and only then tags it `X.Y.Z` (never `latest`) and
+  publishes the draft release with the SBOMs, the provenance bundle and the
+  scan report (`docs/release.md`).
 - **The seeded CDR of the local stack** waits for the proxy (#22) and the
   compose test stack of #30: the launcher reads no `CDR_*` variable yet. The
   box file already sets them as section 4 names them.

@@ -1,0 +1,388 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# The release pipeline, dormant until the owner pushes a signed `vX.Y.Z` tag.
+# Every ordering is a `needs` edge:
+#
+#   plan ── github-release (draft) ── image ── scan ── tag ── finalize-release (publish) ── milestone
+#
+# plan runs scripts/release/plan.sh at the tagged commit: the tag is
+# annotated, signed and on main; package.json carries its version; every
+# changelog fragment is assembled into the CHANGELOG.md section that becomes
+# the notes; and the milestone titled as the tag holds no open item. The draft
+# waits for approval in the `release` environment, so nothing is pushed until
+# the owner says so.
+#
+# image (release-image.yml) is a reusable-workflow call and nothing else:
+# SLSA Build L3 keeps the signing identity out of reach of this file's steps.
+# It pushes the image by digest with no tag, with provenance and SBOM
+# attestations. scan refuses a fixable HIGH or CRITICAL finding, and only then
+# does tag make the digest referencable as <version>. The release page is
+# published last, after its asset set and the image tag are checked, because
+# release immutability freezes it from that moment: a bad cut ships forward as
+# a new patch version, never a retag. No specification governs the lane: our
+# own design, the Ferro family's (docs/release.md).
+#
+# workflow_dispatch re-runs the pipeline for an existing tag and must be
+# dispatched at that tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing vX.Y.Z tag to (re)publish; dispatch this workflow at that tag"
+        required: true
+        type: string
+
+# A release is never cancelled part-way through publishing: a second run for
+# the same ref queues behind the first.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/ferrohealth/smart-on-openehr-launcher
+  # The one Trivy version of the repository, the same as ci.yml's `image` job;
+  # scripts/ci/install-trivy.sh pins its sha256.
+  TRIVY_VERSION: "0.77.0"
+
+jobs:
+  # ── plan: every release fact, verified before anything is built ───────────
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # the tag object and its verification
+      issues: read # the milestone titled as the tag
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      is-prerelease: ${{ steps.tag.outputs.is_prerelease }}
+    steps:
+      - id: tag
+        name: Resolve the release tag
+        # The dispatch input reaches the shell through env, and the ref must
+        # be that tag, so github.sha is the tagged commit on both triggers.
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            tag="$INPUT_TAG"
+            if [ "${GITHUB_REF}" != "refs/tags/${tag}" ]; then
+              echo "::error::dispatched at '${GITHUB_REF}', not at refs/tags/${tag}. Run: gh workflow run Release --ref ${tag} -f tag=${tag}" >&2
+              exit 1
+            fi
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          if ! printf '%s\n' "$tag" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::'$tag' is not a vX.Y.Z tag" >&2
+            exit 1
+          fi
+          case "$tag" in
+            *-*) is_prerelease=true ;;
+            *) is_prerelease=false ;;
+          esac
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "is_prerelease=$is_prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      # The full history, so origin/main is there for the branch check.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      # The same list scripts/release/preflight.sh runs before the tag is
+      # pushed. A missing or empty changelog section fails the release rather
+      # than falling back to notes generated from the commit range.
+      - name: Every release fact holds at the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: bash scripts/release/plan.sh checks "$TAG" --notes release-notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  # ── github-release: the draft, after approval ─────────────────────────────
+  github-release:
+    name: github release (draft)
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The required reviewer of this environment pauses the release here.
+    environment: release
+    permissions:
+      contents: write # create the draft release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+      # A draft stays mutable, which the legs below need to attach their
+      # assets. A re-run for the same tag finds its draft and updates it.
+      - name: Create the release as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          IS_PRERELEASE: ${{ needs.plan.outputs.is-prerelease }}
+        run: |
+          set -euo pipefail
+          title="SMART on openEHR launcher ${VERSION}"
+          state="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo missing)"
+          case "$state" in
+            missing)
+              args=(--repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$title" --notes-file release-notes.md)
+              if [ "$IS_PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+              gh release create "$TAG" "${args[@]}"
+              ;;
+            true) gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file release-notes.md ;;
+            *)
+              echo "::error::${TAG} is already published, and a published release is immutable. Cut a new patch version." >&2
+              exit 1
+              ;;
+          esac
+
+  # ── image: build, push by digest, attest (SLSA Build L3) ──────────────────
+  image:
+    name: image (build and attest)
+    needs: [plan, github-release]
+    # Declared on both sides: a reusable workflow receives at most the
+    # caller's grant, and GitHub's Build L3 guide asks for the same set.
+    permissions:
+      contents: read
+      packages: write # push the image and its attestations to GHCR
+      id-token: write # Sigstore
+      attestations: write
+      artifact-metadata: write # the linked artifacts page
+    uses: ./.github/workflows/release-image.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      sha: ${{ github.sha }}
+
+  # ── scan: the gate before the image gets a tag ────────────────────────────
+  # The same gate as ci.yml's `image` job: a fixable HIGH or CRITICAL finding,
+  # or a secret, stops the release. The full report of every severity is a
+  # release asset.
+  scan:
+    name: scan (fixable HIGH and CRITICAL)
+    needs: [plan, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # attach the scan report and the image assets to the draft
+      packages: read # pull the pushed digest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      # No cache: this job decides whether a published image is safe.
+      - name: Install Trivy from its GitHub release, checked by sha256
+        run: bash scripts/ci/install-trivy.sh "$TRIVY_VERSION" "$RUNNER_TEMP/trivy-bin"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Record every finding, then refuse a fixable HIGH or CRITICAL one
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          case "$DIGEST" in
+            sha256:*) ;;
+            *) echo "::error::the image job reported no digest" >&2; exit 1 ;;
+          esac
+          mkdir -p assets
+          trivy image --scanners vuln,secret --format json \
+            --output "assets/smart-on-openehr-launcher-${VERSION}-image.trivy.json" "${IMAGE}@${DIGEST}"
+          if ! trivy image --scanners vuln,secret --severity HIGH,CRITICAL \
+            --ignore-unfixed --exit-code 1 --format table "${IMAGE}@${DIGEST}"; then
+            echo "::error::${IMAGE}@${DIGEST} carries a fixable HIGH or CRITICAL finding or a secret; fix it and cut a new patch version" >&2
+            exit 1
+          fi
+      # Kept for a refused run too, so the findings are one download away.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: scan-report
+          path: assets/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-assets
+          path: assets
+      - name: Attach the image assets and the scan report to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ls -l assets
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber assets/*
+
+  # ── tag: make the scanned digest referencable as <version> ────────────────
+  # NOTE: no specification governs the tag set: our own design. Only the
+  # version, never `latest` or <major>.<minor>, so a tag names one digest for
+  # good and the deploy lane pins the digest.
+  tag:
+    name: tag the image (after the scan)
+    needs: [plan, image, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # the attestations API, to verify the tagged image
+      packages: write # tag the pushed digest
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # `--prefer-index=false` copies the single manifest as it is, so the tag
+      # names the digest the attestations bind. A version tag that already
+      # names another digest is never moved.
+      - name: Tag the digest and verify the tag as a consumer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          ref="${IMAGE}:${VERSION}"
+          if found="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>"$RUNNER_TEMP/inspect.err")"; then
+            found="$(jq -r .digest <<<"$found")"
+            if [ "$found" != "$DIGEST" ]; then
+              echo "::error::${ref} already names ${found}, not ${DIGEST}; a version tag is never moved. Cut a new patch version." >&2
+              exit 1
+            fi
+            echo "${ref} already names ${DIGEST}"
+          elif grep -qi 'not found' "$RUNNER_TEMP/inspect.err"; then
+            docker buildx imagetools create --prefer-index=false -t "$ref" "${IMAGE}@${DIGEST}"
+          else
+            cat "$RUNNER_TEMP/inspect.err" >&2
+            echo "::error::could not read ${ref}" >&2
+            exit 1
+          fi
+          gh attestation verify "oci://${ref}" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-image.yml"
+          echo "tagged ${ref} -> ${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+
+  # ── finalize-release: check the asset set and the tag, then publish ───────
+  finalize-release:
+    name: github release (publish)
+    needs: [plan, github-release, image, scan, tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # publish the release
+      packages: read # resolve the image tag
+    steps:
+      - name: The draft carries every asset this version promises
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          printf '%s\n' "$assets"
+          missing=""
+          # Every asset image and scan attach, each matched whole-line.
+          for suffix in .digest .spdx.json .cdx.json .provenance.sigstore.json .trivy.json; do
+            name="smart-on-openehr-launcher-${VERSION}-image${suffix}"
+            printf '%s\n' "$assets" | grep -Fxq "$name" || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::the draft is missing assets, so it will not be published:$missing" >&2
+            exit 1
+          fi
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: The image tag names the digest the image job pushed
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          found="$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)"
+          if [ "$found" != "$DIGEST" ]; then
+            echo "::error::${IMAGE}:${VERSION} names ${found:-nothing}, not ${DIGEST}, so the release will not be published" >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+      # The notes gain the pull reference and the verify command, then the
+      # release is published in the same edit.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          IS_PRERELEASE: ${{ needs.plan.outputs.is-prerelease }}
+        run: |
+          set -euo pipefail
+          {
+            echo
+            echo "### Image"
+            echo
+            echo '```sh'
+            echo "docker pull ${IMAGE}@${DIGEST}"
+            echo "gh attestation verify oci://${IMAGE}@${DIGEST} \\"
+            echo "  --repo ${GITHUB_REPOSITORY} \\"
+            echo "  --signer-workflow ${GITHUB_REPOSITORY}/.github/workflows/release-image.yml"
+            echo '```'
+            echo
+            echo "The tag \`${IMAGE}:${VERSION}\` names the same digest."
+          } >> release-notes.md
+          latest=--latest
+          if [ "$IS_PRERELEASE" = "true" ]; then latest=--latest=false; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md --draft=false "$latest"
+
+  # ── milestone: close the release's milestone ──────────────────────────────
+  # `always()` keeps the job in the graph when a leg fails, so its log names
+  # that leg and the milestone stays open; a re-run of the failed jobs closes
+  # it. An already-closed milestone counts as done.
+  milestone:
+    name: close the milestone
+    needs: [plan, github-release, image, scan, tag, finalize-release]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out the script
+      issues: write # close the milestone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Close the milestone titled as the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: bash scripts/release/milestone.sh close "$TAG"

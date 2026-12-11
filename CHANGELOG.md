@@ -9,3 +9,5 @@ and the project uses [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.
 Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 
 ## [Unreleased]
+
+[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/commits/main
