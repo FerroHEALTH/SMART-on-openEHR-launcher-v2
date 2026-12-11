@@ -183,6 +183,52 @@ describe("redirect_uri (RFC 6749 §3.1.2.4; RFC 9700 §4.1.3: never redirected)"
     await expectReason(request, "redirect_uri", { kind: "plain" });
   });
 
+  it.each([
+    ["http on a public host", "http://app.example.test/callback"],
+    ["a custom scheme", "com.example.app:/callback"],
+    ["javascript", "javascript:alert(1)"],
+    ["data", "data:text/html,x"],
+  ])("refuses an open client's redirect_uri with %s (owner decision on #16)", async (_, uri) => {
+    const response = await h.run(
+      getRequest(plainUrl, params({ redirect_uri: uri, aud: AUTH_ORIGIN })),
+      { kind: "plain" },
+    );
+    await expectPage(response, 400, "must be https, or http on a loopback host");
+  });
+
+  it.each([
+    "https://app.example.test/callback",
+    "http://localhost:8080/callback",
+    "http://127.0.0.1/callback",
+    "http://[::1]:3000/callback",
+  ])("binds an open client's redirect_uri %s and goes on", async (uri) => {
+    const request = getRequest(plainUrl, params({ redirect_uri: uri, aud: AUTH_ORIGIN }));
+    expect(await h.outcome(request, { kind: "plain" })).toMatchObject({ kind: "interaction" });
+  });
+
+  it("refuses launch options that give an open client a confidential credential", async () => {
+    const code = await seal(
+      h.sealing,
+      {
+        typ: "sim+jwe",
+        claims: {
+          opt: {
+            ...directStandaloneInput(),
+            client: {
+              mode: "open",
+              auth: { type: "confidential-symmetric", secret: TEST_CLIENT_SECRET },
+            },
+          },
+        },
+        lifetimeSeconds: 60,
+      },
+      fixedClock(T0),
+    );
+    const response = await h.run(getRequest(plainUrl, params()), { kind: "sim", code });
+    const html = await expectPage(response, 400, "auth");
+    expect(html).not.toContain(TEST_CLIENT_SECRET);
+  });
+
   it("refuses an open client without a redirect_uri", async () => {
     const { redirect_uri: _dropped, ...rest } = params();
     await expectReason(getRequest(plainUrl, rest), "redirect_uri", { kind: "plain" });

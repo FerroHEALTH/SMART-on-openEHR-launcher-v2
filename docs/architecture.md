@@ -577,15 +577,20 @@ switch happens without a page.
   credential (a secret, a JWKS or a JWKS URL). `redirect_uri` must match a
   registered value exactly, and a mismatch is shown on a launcher page and
   never redirected (`rfc6749 §3.1.2.4`; `rfc9700 §4.1.3`). In open mode the
-  options carry no registration: the launcher accepts the presented
+  options carry no registration: the launcher accepts any presented
   `client_id` as a public client and binds the presented `redirect_uri` into
   the code, which the token endpoint compares exactly (`rfc6749 §4.1.3`).
+  That `redirect_uri` must be an absolute URI without a fragment
+  (`rfc6749 §3.1.2`), `https` or `http` on a loopback host (`localhost`,
+  `127.0.0.1`, `[::1]`); anything else is shown on a launcher page and never
+  redirected. Open mode is public-client only: an open client carries no
+  credential, so a symmetric or asymmetric client is tested in registered
+  mode, and options that give an open client a credential are refused.
   Open mode stands in for the out-of-band registration `sal app-launch`,
   "Register App with EHR", describes; `rfc6749 §3.1.2.2` asks servers to
   require registration for public clients, so open mode is a sandbox
-  tolerance. #16 builds both modes, and the owner confirms open mode
-  (section 7). A remote CDR credential requires registered mode (section
-  3.12).
+  tolerance (owner decision on #16, 2026-12-11). A remote CDR credential
+  requires registered mode (section 3.12).
 - **PKCE (D8).** Required for every client by default: "All SMART apps SHALL
   support" PKCE, and the server "SHALL support the `S256`
   `code_challenge_method` and SHALL NOT support the `plain` method" (`sal
@@ -1350,7 +1355,7 @@ asserted negative test.
 | `response_type` other than `code` | `unsupported_response_type` | `soe master06` | 3.4 |
 | a repeated parameter, a missing `state` or `aud`, a `response_mode` other than `query` | `invalid_request` | `rfc6749 §3.1`; `sal app-launch` | 3.4 |
 | the `launch` parameter without the `launch` scope | `invalid_scope` | `soe master07` | 3.4 |
-| a missing, malformed or unregistered `client_id`, or a `launch` value that does not decode | error page, no redirect | `rfc6749 §4.1.2.1`; `rfc9700 §4.11.2` | 3.4 |
+| a missing, malformed or unregistered `client_id`, an open client's `redirect_uri` that is not `https` or loopback `http`, or a `launch` value that does not decode | error page, no redirect | `rfc6749 §4.1.2.1`; `rfc9700 §4.11.2` | 3.4 |
 | `request` or `request_uri` with `openid` | `request_not_supported`, `request_uri_not_supported` | `oidc core §6` | 3.4 |
 | a redirect URI that does not match the registration | error page, no redirect | `rfc6749 §3.1.2.4`; `rfc9700 §4.1.3` | 3.4 |
 | a missing PKCE challenge (unless the confidential-client option is set), `plain`, a wrong verifier, a verifier for a code issued without a challenge | `invalid_request`, `invalid_grant` | `sal app-launch`; `rfc7636`; `rfc9700 §4.8.2` | 3.4 |
@@ -1372,9 +1377,6 @@ asserted negative test.
 
 Open points:
 
-- **Open-mode clients.** Section 3.4 describes open mode as a sandbox
-  tolerance next to `rfc6749 §3.1.2.2`; #16 builds it and the owner confirms
-  it there.
 - **The `scope` claim of the access token.** It carries the whole granted
   string, as the token response does. `rfc9068 §2.2.3` says each scope in it
   "MUST have meaning for the resources indicated in the `aud` claim", which
@@ -1444,6 +1446,7 @@ corrected D6, S4 and S7 and changed P1.
 | D8: PKCE (`S256`) is required for every client; a launch option relaxes it for confidential clients | `sal app-launch`; `soe master06` (the conflict); `rfc9700 §2.1.1` | none |
 | D9: `aud` is accepted as the issuer or the `org.openehr.rest` base; the token's `aud` is the base | `sal app-launch`; `rfc9068 §3`, `§4`; `rfc9700 §2.3`; our own design | none |
 | D10: one `launch` format, base64url JSON with a sealed `__launch` member; `launch-base64-json` always advertised | `soe master09`; `rfc7515 §2`; `sal scopes-and-launch-context` (Extensibility) | none |
+| D11: two client modes: registered (exact `redirect_uri`, the registered credential, granting narrowed to the registration) and open (any `client_id` as a public client, the presented `https` or loopback `http` `redirect_uri` bound into the code) | `rfc6749 §3.1.2`, `§3.1.2.2`, `§4.1.3`; `rfc9700 §4.1.3`; no specification governs open mode: our own design | decided 2026-12-11 on #16 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |

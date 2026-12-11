@@ -7,6 +7,7 @@ import { type ClientId, clientIdSchema } from "../../lib/launch/ids";
 import type { LaunchOptions } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
 import type { Clock } from "../clock";
+import { LOOPBACK_HOSTS } from "../config/origin";
 import type { SealingKeys } from "../keys/key-ring";
 import { type DecodedLaunch, decodeLaunchValue } from "../launch/codec";
 import { type AuthorizeOutcome, page } from "./outcome";
@@ -110,9 +111,19 @@ export async function trustClient(
       if (!uri.success) {
         return err(page(400, "redirect_uri", `redirect_uri ${firstIssue(uri.error.issues)}`));
       }
-      // TODO(#16): the owner confirms open mode, which takes the presented redirect_uri as the
-      // sandbox's stand-in for registration (RFC 6749 §3.1.2.2 asks for registration).
-      // NOTE: no specification governs this: our own design, a sandbox tolerance.
+      // NOTE: no specification governs open mode: our own design (owner decision on #16,
+      // 2026-12-11): the presented redirect_uri is bound into the code, https or loopback http.
+      const { protocol, hostname } = new URL(uri.data);
+      const loopbackHttp = protocol === "http:" && LOOPBACK_HOSTS.has(hostname);
+      if (protocol !== "https:" && !loopbackHttp) {
+        return err(
+          page(
+            400,
+            "redirect_uri",
+            "redirect_uri of an open client must be https, or http on a loopback host (localhost, 127.0.0.1, [::1])",
+          ),
+        );
+      }
       return ok(trusted(clientId.data, uri.data, options, launch));
     }
     default: {
