@@ -41,6 +41,7 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
   launch form starts with the first fixture EHR, so an EHR launch works with no
   input. A standalone launch offers "Open the sample app" beside its issuer (#28).
 - A developer can launch against a CDR of their own: with `REMOTE_CDR_MODE` set to `open` or `session`, the launch form takes an https ITS-REST base URL and an optional Basic or Bearer login, runs a compatibility check before launch, and the pickers, authorize, token and the proxy then use that CDR with the same scope and EHR-in-context checks, under the SSRF rules of the architecture (section 3.12). The login stays sealed in an `HttpOnly` cookie of the browser and in the tokens, never in a URL; `REMOTE_CDR_MODE` stays `off` by default, and the proxy now relays only ITS-REST media types and marks every answer `Content-Security-Policy: sandbox; default-src 'none'`. A launch with a login is bound to the browser that checked the CDR, so a shared launch-form link carries neither the check nor the login; `open` and `session` need `REMOTE_CDR_DENY_CIDRS`, and `REMOTE_CDR_TRUST_PROXY=true` keys the rate limits on the reverse proxy's `X-Forwarded-For` (#42).
+- `GET /version` answers the running build as `{"version":"X.Y.Z","revision":"<commit>"}`, and a stable release now deploys itself to `https://launch.ferrohealth.eu` and waits until that origin names the release. To run it, the box needs the bootstrap of `deploy/hosted/README.md` and the `hosted` environment with `LAUNCHER_SSH_KEY` and `LAUNCHER_KNOWN_HOSTS`. (#34)
 
 ### Changed
 
@@ -56,6 +57,7 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
   accent and the ok, warn, bad and info status colours) in light mode and, when the system asks
   for it, dark mode; every text and control colour pair meets WCAG 2.2 AA (#186).
 - The sample app is laid out as a developer tool: a strip with the launch status, the EHR, the signed-in user, the token expiry and the token actions; a side menu (a select on a phone) with Overview, Try the API, Tokens, Context and Server; and one page at a time, named in the URL by `?page=`, so a link to a page can be shared and the back button works. Each detail page shows its fields with a one-line meaning and the specification section, or the raw JSON; the JSON, AQL and JWT views are coloured with FerroUI's syntax colours, and Try the API shows the token's scopes and expiry beside the answers on wide screens (#204).
+- The public instance reaches its CDR at `http://ferroehr-cdr:8080` on the internal network `ferroehr-launcher-cdr`, which only the launcher and the CDR join, so no other container on the shared network can read the CDR Basic credential (RFC 7617 section 4). A deploy of `deploy/hosted/compose.yml` needs that network on the box first (FerroHEALTH/FerroEHR#7522). (#192)
 
 ### Fixed
 
