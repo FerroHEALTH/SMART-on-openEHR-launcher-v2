@@ -14,9 +14,13 @@ export interface PersonName {
 
 /** The synthetic display data the fixture holds for one EHR. */
 export interface PatientDisplay {
+  /** The patient's user id in the fixture, the `sub` when the patient signs in. */
+  readonly userId: string;
   readonly name: PersonName;
   /** `YYYY-MM-DD`. */
   readonly birthDate: string;
+  /** Whole years on the server's day, computed when the list was read. */
+  readonly age: number;
   readonly sex: PatientSex;
   readonly note: string | null;
 }
@@ -139,3 +143,11 @@ export type EpisodeCheckResult =
 export function formatPersonName(name: PersonName): string {
   return [...name.given, name.family].join(" ");
 }
+
+/**
+ * The episode choice of a launch: none, ask the user during the launch, or one episode.
+ */
+export type EpisodeChoice =
+  | { readonly kind: "none" }
+  | { readonly kind: "ask" }
+  | { readonly kind: "episode"; readonly episodeId: EpisodeId };

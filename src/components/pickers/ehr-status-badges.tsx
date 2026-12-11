@@ -1,101 +1,92 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-  CircleCheckIcon,
-  CircleHelpIcon,
-  EyeOffIcon,
-  KeyboardIcon,
-  LockIcon,
-  PencilIcon,
-  SearchIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { EyeOffIcon, KeyboardIcon, LockIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { EhrSource, EhrState } from "@/lib/pickers/types";
 
-function StatusBadge({
-  icon,
-  variant,
-  children,
-}: Readonly<{
-  icon: ReactNode;
-  variant: "secondary" | "outline" | "destructive";
-  children: ReactNode;
-}>) {
-  return (
-    <Badge variant={variant}>
-      {icon}
-      {children}
-    </Badge>
-  );
+interface Exception {
+  readonly key: string;
+  readonly icon: ReactNode;
+  readonly variant: "outline" | "destructive";
+  readonly text: string;
+}
+
+function exceptionsOf(state: EhrState, source: EhrSource): Exception[] {
+  const found: Exception[] = [];
+  if (state.kind === "missing") {
+    found.push({
+      key: "missing",
+      icon: <TriangleAlertIcon aria-hidden="true" />,
+      variant: "destructive",
+      text: "Missing on the CDR",
+    });
+  } else {
+    if (state.isQueryable === false) {
+      found.push({
+        key: "queryable",
+        icon: <EyeOffIcon aria-hidden="true" />,
+        variant: "outline",
+        text: "Not queryable",
+      });
+    }
+    if (state.isModifiable === false) {
+      found.push({
+        key: "modifiable",
+        icon: <LockIcon aria-hidden="true" />,
+        variant: "outline",
+        text: "Not modifiable",
+      });
+    }
+  }
+  if (source === "aql") {
+    found.push({
+      key: "aql",
+      icon: <SearchIcon aria-hidden="true" />,
+      variant: "outline",
+      text: "Found by AQL",
+    });
+  }
+  if (source === "typed") {
+    found.push({
+      key: "typed",
+      icon: <KeyboardIcon aria-hidden="true" />,
+      variant: "outline",
+      text: "Added by ehr_id",
+    });
+  }
+  return found;
 }
 
 /**
- * Shows what the CDR said about an EHR, each flag as an icon and text (WCAG 1.4.1): queryable
- * or not, modifiable or not, a flag the launcher did not read, or missing from the CDR.
+ * Shows only what sets an EHR apart, each as an icon and text (WCAG 1.4.1): not queryable, not
+ * modifiable, missing on the CDR with the CDR's answer, found by AQL, or added by `ehr_id`. A
+ * normal EHR shows nothing.
  */
 export function EhrStatusBadges({
   state,
   source,
 }: Readonly<{ state: EhrState; source: EhrSource }>) {
+  const exceptions = exceptionsOf(state, source);
+  if (exceptions.length === 0) {
+    return null;
+  }
   return (
-    <ul className="flex flex-wrap gap-1" aria-label="Status">
+    <div className="flex flex-col gap-1">
+      <ul className="flex flex-wrap gap-1">
+        {exceptions.map((exception) => (
+          <li key={exception.key}>
+            <Badge variant={exception.variant}>
+              {exception.icon}
+              {exception.text}
+            </Badge>
+          </li>
+        ))}
+      </ul>
       {state.kind === "missing" ? (
-        <li>
-          <StatusBadge icon={<TriangleAlertIcon aria-hidden="true" />} variant="destructive">
-            Missing from the CDR
-          </StatusBadge>
-        </li>
-      ) : (
-        <>
-          <li>
-            {state.isQueryable === null ? (
-              <StatusBadge icon={<CircleHelpIcon aria-hidden="true" />} variant="outline">
-                Queryable: not read
-              </StatusBadge>
-            ) : state.isQueryable ? (
-              <StatusBadge icon={<CircleCheckIcon aria-hidden="true" />} variant="secondary">
-                Queryable
-              </StatusBadge>
-            ) : (
-              <StatusBadge icon={<EyeOffIcon aria-hidden="true" />} variant="outline">
-                Not queryable
-              </StatusBadge>
-            )}
-          </li>
-          <li>
-            {state.isModifiable === null ? (
-              <StatusBadge icon={<CircleHelpIcon aria-hidden="true" />} variant="outline">
-                Modifiable: not read
-              </StatusBadge>
-            ) : state.isModifiable ? (
-              <StatusBadge icon={<PencilIcon aria-hidden="true" />} variant="secondary">
-                Modifiable
-              </StatusBadge>
-            ) : (
-              <StatusBadge icon={<LockIcon aria-hidden="true" />} variant="outline">
-                Not modifiable
-              </StatusBadge>
-            )}
-          </li>
-        </>
-      )}
-      {source === "aql" ? (
-        <li>
-          <StatusBadge icon={<SearchIcon aria-hidden="true" />} variant="outline">
-            Found by AQL
-          </StatusBadge>
-        </li>
+        <p className="text-xs text-muted-foreground">{state.detail}</p>
       ) : null}
-      {source === "typed" ? (
-        <li>
-          <StatusBadge icon={<KeyboardIcon aria-hidden="true" />} variant="outline">
-            Typed by hand
-          </StatusBadge>
-        </li>
-      ) : null}
-    </ul>
+    </div>
   );
 }

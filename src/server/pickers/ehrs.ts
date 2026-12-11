@@ -3,6 +3,7 @@
 
 import type { z } from "zod";
 import { type EhrId, ehrIdSchema } from "../../lib/launch/ids";
+import { ageOn } from "../../lib/pickers/ehr-browse";
 import type {
   EhrCheckResult,
   EhrDiscovery,
@@ -13,6 +14,7 @@ import type {
 } from "../../lib/pickers/types";
 import { ehrAnswerSchema, ehrStatusAnswerSchema, resultSetAnswerSchema } from "../cdr/answers";
 import { type CdrAnswer, type CdrClient, CdrError, malformedAnswer } from "../cdr/client";
+import { type Clock, systemClock } from "../clock";
 import type { LaunchFixture } from "../fixture/schema";
 
 /** The most EHRs AQL discovery lists; a developer types any other `ehr_id` by hand. */
@@ -32,14 +34,21 @@ function parseAnswer<T>(answer: CdrAnswer, schema: z.ZodType<T>, request: string
   return parsed.data;
 }
 
-function displayOf(fixture: LaunchFixture, ehrId: EhrId): PatientDisplay | null {
+/** Returns the server clock's day as `YYYY-MM-DD` (UTC). */
+export function serverDay(clock: Clock): string {
+  return new Date(clock.now() * 1000).toISOString().slice(0, 10);
+}
+
+function displayOf(fixture: LaunchFixture, ehrId: EhrId, today: string): PatientDisplay | null {
   const patient = fixture.patients.find((entry) => entry.ehrId === ehrId);
   if (patient === undefined) {
     return null;
   }
   return {
+    userId: patient.id,
     name: patient.name,
     birthDate: patient.birthDate,
+    age: ageOn(patient.birthDate, today),
     sex: patient.sex,
     note: patient.note ?? null,
   };
@@ -116,8 +125,13 @@ async function discover(
  * discovery is reported beside the fixture EHRs; any other CDR failure fails the whole list, so
  * an unreachable CDR is never shown as an empty one.
  */
-export async function listEhrs(client: CdrClient, fixture: LaunchFixture): Promise<EhrListResult> {
+export async function listEhrs(
+  client: CdrClient,
+  fixture: LaunchFixture,
+  clock: Clock = systemClock,
+): Promise<EhrListResult> {
   const mode = fixture.cdr.ehrDiscovery;
+  const today = serverDay(clock);
   try {
     const listed: PickerEhr[] =
       mode === "aql"
@@ -126,7 +140,7 @@ export async function listEhrs(client: CdrClient, fixture: LaunchFixture): Promi
             fixture.patients.map(async (patient) => ({
               ehrId: patient.ehrId,
               source: "fixture" as const,
-              display: displayOf(fixture, patient.ehrId),
+              display: displayOf(fixture, patient.ehrId, today),
               state: await readEhrState(client, patient.ehrId),
             })),
           );
@@ -152,7 +166,7 @@ export async function listEhrs(client: CdrClient, fixture: LaunchFixture): Promi
       .map((ehr) => ({
         ehrId: ehr.ehrId,
         source: "aql",
-        display: displayOf(fixture, ehr.ehrId),
+        display: displayOf(fixture, ehr.ehrId, today),
         // NOTE: RM EHR IM §4.8.5: a population query only includes EHRs whose is_queryable is true.
         state: {
           kind: "present",
@@ -184,6 +198,7 @@ export async function checkEhr(
   client: CdrClient,
   fixture: LaunchFixture,
   ehrId: EhrId,
+  clock: Clock = systemClock,
 ): Promise<EhrCheckResult> {
   try {
     const state = await readEhrState(client, ehrId);
@@ -196,7 +211,10 @@ export async function checkEhr(
         },
       };
     }
-    return { ok: true, ehr: { ehrId, source: "typed", display: displayOf(fixture, ehrId), state } };
+    return {
+      ok: true,
+      ehr: { ehrId, source: "typed", display: displayOf(fixture, ehrId, serverDay(clock)), state },
+    };
   } catch (error) {
     if (error instanceof CdrError) {
       return { ok: false, problem: error.toProblem() };

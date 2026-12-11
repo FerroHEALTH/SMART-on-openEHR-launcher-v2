@@ -4,28 +4,32 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FlaskConicalIcon, TriangleAlertIcon } from "lucide-react";
 import { z } from "zod";
-import { EhrPicker, EpisodePicker, PractitionerPicker } from "@/components/pickers";
+import { EhrField, EpisodePicker, PractitionerCombobox } from "@/components/pickers";
 import { PickerSkeleton } from "@/components/pickers/picker-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   type EhrId,
-  type EpisodeId,
   ehrIdSchema,
   episodeIdSchema,
   type PractitionerId,
   practitionerIdSchema,
 } from "@/lib/launch/ids";
 import { pageTitle } from "@/lib/page-title";
+import type { EpisodeChoice } from "@/lib/pickers/types";
 import { pickerQueries } from "@/server/pickers/queries";
 
 const PAGE_NAME = "Pick the EHR, practitioner and episode";
 
 const searchSchema = z.object({
+  launch: z.enum(["ehr", "standalone"]).optional(),
   ehr: z.array(ehrIdSchema).optional(),
   practitioner: z.array(practitionerIdSchema).optional(),
   episode: episodeIdSchema.optional(),
+  askEpisode: z.literal(true).optional(),
 });
 
 export const Route = createFileRoute("/launch-context")({
@@ -90,19 +94,30 @@ function Pending() {
   );
 }
 
+function describeEpisode(choice: EpisodeChoice): string {
+  switch (choice.kind) {
+    case "none":
+      return "none";
+    case "ask":
+      return "asked during the launch";
+    case "episode":
+      return choice.episodeId;
+  }
+}
+
 function ContextSummary({
   ehrIds,
   practitionerIds,
-  episodeId,
+  episode,
 }: Readonly<{
   ehrIds: readonly EhrId[];
   practitionerIds: readonly PractitionerId[];
-  episodeId: EpisodeId | undefined;
+  episode: EpisodeChoice;
 }>) {
   const rows: [string, string][] = [
     ["ehrIds", ehrIds.length === 0 ? "none" : ehrIds.join(", ")],
-    ["practitionerIds", practitionerIds.length === 0 ? "none" : practitionerIds.join(", ")],
-    ["episodeId", episodeId ?? "none"],
+    ["practitionerIds", practitionerIds.length === 0 ? "any" : practitionerIds.join(", ")],
+    ["episodeId", describeEpisode(episode)],
   ];
   return (
     <Card>
@@ -128,49 +143,92 @@ function ContextSummary({
   );
 }
 
+type Search = z.infer<typeof searchSchema>;
+
 function LaunchContextPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const launch = search.launch ?? "standalone";
   const ehrIds = search.ehr ?? [];
   const practitionerIds = search.practitioner ?? [];
   const onlyEhr = ehrIds.length === 1 ? ehrIds[0] : undefined;
+  const episode: EpisodeChoice =
+    search.episode !== undefined
+      ? { kind: "episode", episodeId: search.episode }
+      : search.askEpisode
+        ? { kind: "ask" }
+        : { kind: "none" };
 
-  function setEhrs(next: EhrId[]) {
+  function update(change: (previous: Search) => Search) {
+    void navigate({ search: change, replace: true, resetScroll: false });
+  }
+
+  function setEhrs(next: readonly EhrId[]) {
     const sameOnly = next.length === 1 && next[0] === onlyEhr;
-    void navigate({
-      search: (previous) => ({
-        ...previous,
-        ehr: next.length === 0 ? undefined : next,
-        episode: sameOnly ? previous.episode : undefined,
-      }),
-      replace: true,
-      resetScroll: false,
-    });
+    update((previous) => ({
+      ...previous,
+      ehr: next.length === 0 ? undefined : [...next],
+      episode: sameOnly ? previous.episode : undefined,
+    }));
+  }
+
+  function setEpisode(next: EpisodeChoice) {
+    update((previous) => ({
+      ...previous,
+      episode: next.kind === "episode" ? next.episodeId : undefined,
+      askEpisode: next.kind === "ask" ? true : undefined,
+    }));
   }
 
   return (
     <Shell>
+      <FieldSet>
+        <FieldLegend variant="label">Launch type</FieldLegend>
+        <RadioGroup
+          value={launch}
+          onValueChange={(next) => {
+            const type = next === "ehr" ? "ehr" : "standalone";
+            update((previous) => ({
+              ...previous,
+              launch: type === "ehr" ? "ehr" : undefined,
+              ehr: type === "ehr" ? previous.ehr?.slice(0, 1) : previous.ehr,
+            }));
+          }}
+          className="flex flex-wrap gap-4"
+        >
+          <Field orientation="horizontal" className="w-auto">
+            <RadioGroupItem value="standalone" id="launch-standalone" />
+            <FieldLabel htmlFor="launch-standalone">
+              Standalone launch: any number of EHRs
+            </FieldLabel>
+          </Field>
+          <Field orientation="horizontal" className="w-auto">
+            <RadioGroupItem value="ehr" id="launch-ehr" />
+            <FieldLabel htmlFor="launch-ehr">EHR launch: exactly one EHR</FieldLabel>
+          </Field>
+        </RadioGroup>
+      </FieldSet>
       <section aria-labelledby="ehr-heading" className="flex flex-col gap-4">
         <h2 id="ehr-heading" className="font-heading text-xl font-semibold">
           EHR
         </h2>
-        <EhrPicker value={ehrIds} onChange={setEhrs} />
+        <EhrField
+          mode={launch === "ehr" ? "single" : "multiple"}
+          value={ehrIds}
+          onChange={setEhrs}
+        />
       </section>
       <section aria-labelledby="practitioner-heading" className="flex flex-col gap-4">
         <h2 id="practitioner-heading" className="font-heading text-xl font-semibold">
           Practitioner
         </h2>
-        <PractitionerPicker
+        <PractitionerCombobox
           value={practitionerIds}
           onChange={(next) =>
-            void navigate({
-              search: (previous) => ({
-                ...previous,
-                practitioner: next.length === 0 ? undefined : next,
-              }),
-              replace: true,
-              resetScroll: false,
-            })
+            update((previous) => ({
+              ...previous,
+              practitioner: next.length === 0 ? undefined : next,
+            }))
           }
         />
       </section>
@@ -178,23 +236,9 @@ function LaunchContextPage() {
         <h2 id="episode-heading" className="font-heading text-xl font-semibold">
           Episode
         </h2>
-        <EpisodePicker
-          ehrId={onlyEhr}
-          value={search.episode}
-          onChange={(next) =>
-            void navigate({
-              search: (previous) => ({ ...previous, episode: next }),
-              replace: true,
-              resetScroll: false,
-            })
-          }
-        />
+        <EpisodePicker ehrId={onlyEhr} value={episode} onChange={setEpisode} />
       </section>
-      <ContextSummary
-        ehrIds={ehrIds}
-        practitionerIds={practitionerIds}
-        episodeId={search.episode}
-      />
+      <ContextSummary ehrIds={ehrIds} practitionerIds={practitionerIds} episode={episode} />
     </Shell>
   );
 }

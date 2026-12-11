@@ -14,6 +14,7 @@ import {
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
 import { buildInfoQueryOptions } from "@/server/build-info/queries";
 import { pageMethodMiddleware } from "@/server/http/page-methods";
@@ -61,6 +62,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
         {children}
         {/* In the shell, so the not-found and error pages carry the footer as well. */}
         <SiteFooter />
+        <Toaster />
         <Scripts />
       </body>
     </html>

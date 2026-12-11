@@ -13,8 +13,9 @@ import {
 import { type EhrId, ehrIdSchema } from "../../lib/launch/ids";
 import { type CdrClient, createCdrClient, type Fetch } from "../cdr/client";
 import { CdrCredential } from "../cdr/config";
+import { fixedClock } from "../clock";
 import { type LaunchFixture, launchFixtureSchema } from "../fixture/schema";
-import { checkEhr, DISCOVERY_LIMIT, listEhrs } from "./ehrs";
+import { checkEhr, DISCOVERY_LIMIT, listEhrs, serverDay } from "./ehrs";
 
 const BASE = "http://cdr.example.test/rest/openehr/v1";
 const AUTH = basicAuthorization("launcher", "pw");
@@ -40,7 +41,26 @@ const fetchAnswering = (body: unknown): CdrClient =>
     (async () => new Response(JSON.stringify(body), { status: 200 })) satisfies Fetch,
   );
 
+describe("serverDay", () => {
+  it("is the UTC day of the server clock", () => {
+    expect(serverDay(fixedClock(Date.UTC(2026, 3, 17, 23, 59, 59) / 1000))).toBe("2026-04-17");
+  });
+});
+
 describe("listEhrs", () => {
+  it("gives each patient an age in whole years on the server's day and the fixture's user id", async () => {
+    const onBirthday = fixedClock(Date.UTC(2026, 3, 17) / 1000);
+    const dayBefore = fixedClock(Date.UTC(2026, 3, 16) / 1000);
+    const [on, before] = await Promise.all([
+      listEhrs(stubClient(), withMode("fixture"), onBirthday),
+      listEhrs(stubClient(), withMode("fixture"), dayBefore),
+    ]);
+    if (!on.ok || !before.ok) throw new Error("the list failed");
+    expect(on.ehrs[0]?.display).toMatchObject({ birthDate: "1961-04-17", age: 65 });
+    expect(before.ehrs[0]?.display?.age).toBe(64);
+    expect(on.ehrs[0]?.display?.userId).toMatch(/^patient-/);
+  });
+
   it("lists the fixture's EHRs with their EHR_STATUS flags, then the EHRs AQL found", async () => {
     const result = await listEhrs(stubClient(), withMode("both"));
     if (!result.ok) throw new Error(result.problem.message);

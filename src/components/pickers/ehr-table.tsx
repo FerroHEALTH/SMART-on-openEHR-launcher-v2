@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useQuery } from "@tanstack/react-query";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -14,122 +17,265 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { EhrId } from "@/lib/launch/ids";
+import { type EhrSort, type EhrSortKey, shortEhrId } from "@/lib/pickers/ehr-browse";
 import { formatPersonName, type PickerEhr } from "@/lib/pickers/types";
-import { pickerQueries } from "@/server/pickers/queries";
+import { CopyButton } from "./copy-button";
 import { EhrStatusBadges } from "./ehr-status-badges";
+import type { UnresolvedEhr } from "./use-ehr-rows";
 
-const SEX_LABEL = { female: "Female", male: "Male", other: "Other", unknown: "Sex unknown" };
+const SEX_LABEL = { female: "Female", male: "Male", other: "Other", unknown: "Unknown" };
 
-/** Names an EHR for a control's accessible name: the synthetic name, or its `ehr_id`. */
+/** Names an EHR for a control: the synthetic name and the short `ehr_id`. */
 export function ehrLabel(ehr: Pick<PickerEhr, "ehrId" | "display">): string {
   return ehr.display === null
     ? `EHR ${ehr.ehrId}`
-    : `${formatPersonName(ehr.display.name)} (EHR ${ehr.ehrId})`;
+    : `${formatPersonName(ehr.display.name)}, EHR ${shortEhrId(ehr.ehrId)}`;
 }
 
-function PatientCell({ ehr }: Readonly<{ ehr: PickerEhr }>) {
-  if (ehr.display === null) {
-    return <span className="text-muted-foreground">No display data</span>;
-  }
-  const { display } = ehr;
+/** Whether the picker takes one EHR (an EHR launch) or any number (a standalone launch). */
+export type EhrSelectMode = "single" | "multiple";
+
+interface EhrTableProps {
+  readonly mode: EhrSelectMode;
+  readonly rows: readonly PickerEhr[];
+  readonly unresolved: readonly UnresolvedEhr[];
+  readonly selected: ReadonlySet<string>;
+  readonly onToggle: (ehrId: EhrId, on: boolean) => void;
+  /** Picks exactly this EHR, for the single mode. */
+  readonly onPickOnly: (ehrId: EhrId) => void;
+  /** Sets the selection of every selectable row shown, for the header checkbox. */
+  readonly onToggleShown: (on: boolean) => void;
+  readonly sort: EhrSort;
+  readonly onSort: (key: EhrSortKey) => void;
+}
+
+function isSelectable(ehr: PickerEhr, selected: ReadonlySet<string>): boolean {
+  return ehr.state.kind !== "missing" || selected.has(ehr.ehrId);
+}
+
+function SortHeader({
+  sortKey,
+  sort,
+  onSort,
+  children,
+}: Readonly<{
+  sortKey: EhrSortKey;
+  sort: EhrSort;
+  onSort: (key: EhrSortKey) => void;
+  children: ReactNode;
+}>) {
+  const active = sort.key === sortKey;
+  const Icon = !active
+    ? ArrowUpDownIcon
+    : sort.direction === "ascending"
+      ? ArrowUpIcon
+      : ArrowDownIcon;
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="font-medium">{formatPersonName(display.name)}</span>
-      <span className="text-muted-foreground">
-        Born {display.birthDate}, {SEX_LABEL[display.sex]}
-      </span>
-      {display.note === null ? null : <span className="text-muted-foreground">{display.note}</span>}
-    </div>
+    <TableHead aria-sort={active ? sort.direction : "none"}>
+      <Button type="button" variant="ghost" size="sm" onClick={() => onSort(sortKey)}>
+        {children}
+        <Icon aria-hidden="true" />
+      </Button>
+    </TableHead>
   );
+}
+
+// NOTE: no specification governs this: our own design (#26). A pointer click on a row toggles
+// it; the keyboard uses the row's own checkbox or radio, so the row is not a control.
+function onRowClick(event: MouseEvent<HTMLTableRowElement>, toggle: () => void) {
+  const target = event.target;
+  if (
+    target instanceof Element &&
+    target.closest("button, a, input, label, [role=radio], [role=checkbox]")
+  ) {
+    return;
+  }
+  toggle();
 }
 
 function EhrRow({
   ehr,
+  mode,
   selected,
   onToggle,
-}: Readonly<{ ehr: PickerEhr; selected: boolean; onToggle: (ehrId: EhrId, on: boolean) => void }>) {
-  const missing = ehr.state.kind === "missing";
+  onPickOnly,
+}: Readonly<{
+  ehr: PickerEhr;
+  mode: EhrSelectMode;
+  selected: ReadonlySet<string>;
+  onToggle: (ehrId: EhrId, on: boolean) => void;
+  onPickOnly: (ehrId: EhrId) => void;
+}>) {
+  const picked = selected.has(ehr.ehrId);
+  const selectable = isSelectable(ehr, selected);
+  const label = `Select ${ehrLabel(ehr)}`;
+  const toggle = () => {
+    if (!selectable) return;
+    if (mode === "single") onPickOnly(ehr.ehrId);
+    else onToggle(ehr.ehrId, !picked);
+  };
+  const name = ehr.display === null ? null : formatPersonName(ehr.display.name);
   return (
-    <TableRow data-state={selected ? "selected" : undefined}>
+    <TableRow
+      data-state={picked ? "selected" : undefined}
+      className={selectable ? "cursor-pointer" : undefined}
+      onClick={(event) => onRowClick(event, toggle)}
+    >
       <TableCell>
-        <Checkbox
-          checked={selected}
-          disabled={missing && !selected}
-          onCheckedChange={(checked) => onToggle(ehr.ehrId, checked === true)}
-          aria-label={`Select ${ehrLabel(ehr)}`}
-        />
+        {mode === "single" ? (
+          <RadioGroupItem value={ehr.ehrId} disabled={!selectable} aria-label={label} />
+        ) : (
+          <Checkbox
+            checked={picked}
+            disabled={!selectable}
+            onCheckedChange={(checked) => onToggle(ehr.ehrId, checked === true)}
+            aria-label={label}
+          />
+        )}
       </TableCell>
       <TableCell className="whitespace-normal">
-        <PatientCell ehr={ehr} />
+        {name === null ? (
+          <span className="text-muted-foreground">No display data</span>
+        ) : (
+          <div className="flex flex-col">
+            <span className="font-medium">{name}</span>
+            {ehr.display?.note ? (
+              <span className="text-xs text-muted-foreground">{ehr.display.note}</span>
+            ) : null}
+          </div>
+        )}
       </TableCell>
-      <TableCell className="whitespace-normal">
-        <code className="font-mono text-xs break-all">{ehr.ehrId}</code>
+      <TableCell>{ehr.display === null ? null : SEX_LABEL[ehr.display.sex]}</TableCell>
+      <TableCell>
+        {ehr.display === null ? null : (
+          <div className="flex flex-col">
+            <span>
+              {ehr.display.age}
+              <span className="sr-only">, born {ehr.display.birthDate}</span>
+            </span>
+            <span aria-hidden="true" className="hidden text-xs text-muted-foreground md:inline">
+              {ehr.display.birthDate}
+            </span>
+          </div>
+        )}
+      </TableCell>
+      <TableCell>
+        <span className="inline-flex items-center gap-1">
+          <code className="font-mono text-xs">
+            <span aria-hidden="true">{shortEhrId(ehr.ehrId)}</span>
+            <span className="sr-only">{ehr.ehrId}</span>
+          </code>
+          <CopyButton
+            value={ehr.ehrId}
+            label={`Copy the ehr_id of ${name ?? `EHR ${ehr.ehrId}`}`}
+            done="ehr_id copied"
+          />
+        </span>
       </TableCell>
       <TableCell className="whitespace-normal">
         <EhrStatusBadges state={ehr.state} source={ehr.source} />
-        {ehr.state.kind === "missing" ? (
-          <p className="mt-1 text-muted-foreground">{ehr.state.detail}</p>
-        ) : null}
       </TableCell>
     </TableRow>
   );
 }
 
-function TypedEhrRow({
-  ehrId,
+function UnresolvedRow({
+  entry,
+  mode,
   onToggle,
-}: Readonly<{ ehrId: EhrId; onToggle: (ehrId: EhrId, on: boolean) => void }>) {
-  const check = useQuery(pickerQueries.ehrCheck(ehrId));
-  if (check.data?.ok === true) {
-    return <EhrRow ehr={check.data.ehr} selected onToggle={onToggle} />;
-  }
+}: Readonly<{
+  entry: UnresolvedEhr;
+  mode: EhrSelectMode;
+  onToggle: (ehrId: EhrId, on: boolean) => void;
+}>) {
+  const label = `Select EHR ${entry.ehrId}`;
   return (
     <TableRow data-state="selected">
       <TableCell>
-        <Checkbox
-          checked
-          onCheckedChange={(checked) => onToggle(ehrId, checked === true)}
-          aria-label={`Select EHR ${ehrId}`}
-        />
+        {mode === "single" ? (
+          <RadioGroupItem value={entry.ehrId} aria-label={label} />
+        ) : (
+          <Checkbox
+            checked
+            onCheckedChange={(checked) => onToggle(entry.ehrId, checked === true)}
+            aria-label={label}
+          />
+        )}
       </TableCell>
-      <TableCell className="text-muted-foreground">Typed by hand</TableCell>
-      <TableCell className="whitespace-normal">
-        <code className="font-mono text-xs break-all">{ehrId}</code>
+      <TableCell colSpan={3} className="text-muted-foreground">
+        Added by ehr_id
+      </TableCell>
+      <TableCell>
+        <code className="font-mono text-xs break-all">{entry.ehrId}</code>
       </TableCell>
       <TableCell className="whitespace-normal">
-        {check.data === undefined ? (
+        {entry.problem === null ? (
           <span className="inline-flex items-center gap-1 text-muted-foreground">
             <Spinner aria-hidden="true" /> Checking the CDR
           </span>
         ) : (
-          <span className="text-destructive">{check.data.problem.message}</span>
+          <span className="text-destructive">{entry.problem.message}</span>
         )}
       </TableCell>
     </TableRow>
   );
 }
 
-interface EhrTableProps {
-  readonly rows: readonly PickerEhr[];
-  /** Selected ids that are not in the list: `ehr_id`s typed by hand. */
-  readonly typed: readonly EhrId[];
-  readonly selected: ReadonlySet<string>;
-  readonly onToggle: (ehrId: EhrId, on: boolean) => void;
+function HeaderSelect({
+  mode,
+  rows,
+  selected,
+  onToggleShown,
+}: Readonly<{
+  mode: EhrSelectMode;
+  rows: readonly PickerEhr[];
+  selected: ReadonlySet<string>;
+  onToggleShown: (on: boolean) => void;
+}>) {
+  if (mode === "single") {
+    return <span className="sr-only">Select</span>;
+  }
+  const selectable = rows.filter((ehr) => isSelectable(ehr, selected));
+  const picked = selectable.filter((ehr) => selected.has(ehr.ehrId)).length;
+  const state = picked === 0 ? false : picked === selectable.length ? true : "indeterminate";
+  return (
+    <Checkbox
+      checked={state}
+      disabled={selectable.length === 0}
+      onCheckedChange={() => onToggleShown(state !== true)}
+      aria-label="Select all shown"
+    />
+  );
 }
 
-/** Lists EHRs as rows with a checkbox each, so one or several can be picked. */
-export function EhrTable({ rows, typed, selected, onToggle }: EhrTableProps) {
-  return (
+/**
+ * Lists EHRs as table rows with a radio (single mode) or a checkbox (multiple mode) each, sortable
+ * by name and age. The caller filters, sorts and pages the rows.
+ */
+export function EhrTable(props: EhrTableProps) {
+  const { mode, rows, unresolved, selected, onToggle, onPickOnly, sort, onSort } = props;
+  const table = (
     <Table>
       <TableCaption className="sr-only">EHRs of the configured CDR</TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead>
-            <span className="sr-only">Select</span>
+          <TableHead className="w-10">
+            <HeaderSelect
+              mode={mode}
+              rows={rows}
+              selected={selected}
+              onToggleShown={props.onToggleShown}
+            />
           </TableHead>
-          <TableHead>Patient (synthetic)</TableHead>
+          <SortHeader sortKey="name" sort={sort} onSort={onSort}>
+            Name
+          </SortHeader>
+          <TableHead>Sex</TableHead>
+          <SortHeader sortKey="age" sort={sort} onSort={onSort}>
+            Age
+          </SortHeader>
           <TableHead>ehr_id</TableHead>
-          <TableHead>Status on the CDR</TableHead>
+          <TableHead>Status</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -137,14 +283,32 @@ export function EhrTable({ rows, typed, selected, onToggle }: EhrTableProps) {
           <EhrRow
             key={ehr.ehrId}
             ehr={ehr}
-            selected={selected.has(ehr.ehrId)}
+            mode={mode}
+            selected={selected}
             onToggle={onToggle}
+            onPickOnly={onPickOnly}
           />
         ))}
-        {typed.map((ehrId) => (
-          <TypedEhrRow key={ehrId} ehrId={ehrId} onToggle={onToggle} />
+        {unresolved.map((entry) => (
+          <UnresolvedRow key={entry.ehrId} entry={entry} mode={mode} onToggle={onToggle} />
         ))}
       </TableBody>
     </Table>
+  );
+  if (mode === "multiple") {
+    return table;
+  }
+  const [only] = selected;
+  return (
+    <RadioGroup
+      aria-label="EHR"
+      value={only ?? ""}
+      onValueChange={(next) => {
+        const row = rows.find((ehr) => ehr.ehrId === next);
+        if (row !== undefined) onPickOnly(row.ehrId);
+      }}
+    >
+      {table}
+    </RadioGroup>
   );
 }

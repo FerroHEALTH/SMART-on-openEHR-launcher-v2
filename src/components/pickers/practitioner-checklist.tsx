@@ -18,8 +18,8 @@ import { formatPersonName } from "@/lib/pickers/types";
 import { pickerQueries } from "@/server/pickers/queries";
 import { PickerSkeleton } from "./picker-skeleton";
 
-/** The props of {@link PractitionerPicker}: a controlled list of picked practitioner ids. */
-export interface PractitionerPickerProps {
+/** The props of {@link PractitionerChecklist}: a controlled list of picked practitioner ids. */
+export interface PractitionerChecklistProps {
   /** The picked practitioners, in the order they were picked. */
   readonly value: readonly PractitionerId[];
   /** Receives the whole new list after each change. */
@@ -35,7 +35,7 @@ function PractitionerPickerBody({
   onChange,
   legend = "Practitioners",
   disabled = false,
-}: PractitionerPickerProps) {
+}: PractitionerChecklistProps) {
   const { data: practitioners } = useSuspenseQuery(pickerQueries.practitioners());
   const baseId = useId();
   const selected = new Set<string>(value);
@@ -82,7 +82,7 @@ function PractitionerPickerBody({
  * Picks one or several practitioners from the launch fixture, each with its role and id. The
  * CDR holds no practitioner registry, so the list does not depend on the CDR.
  */
-export function PractitionerPicker(props: PractitionerPickerProps) {
+export function PractitionerChecklist(props: PractitionerChecklistProps) {
   return (
     <Suspense fallback={<PickerSkeleton label="Loading the practitioners" rows={3} />}>
       <PractitionerPickerBody {...props} />
