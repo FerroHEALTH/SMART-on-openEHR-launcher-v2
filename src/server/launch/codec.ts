@@ -287,22 +287,22 @@ function visibleMembers(value: string): Result<Record<string, unknown>, LaunchDe
   // NOTE: RFC 7515 §2, "Base64url Encoding": the URL-safe alphabet with every `=` omitted; any
   // other form (standard base64, padding, non-canonical trailing bits) is refused, never repaired.
   if (!BASE64URL.test(value)) {
-    return malformed("launch must be base64url without padding (RFC 7515 §2)");
+    return malformed("launch must be base64url without padding (RFC 7515 section 2)");
   }
   let bytes: Uint8Array;
   try {
     bytes = base64url.decode(value);
   } catch (cause) {
-    return malformed("launch is not valid base64url (RFC 7515 §2)", cause);
+    return malformed("launch is not valid base64url (RFC 7515 section 2)", cause);
   }
   if (base64url.encode(bytes) !== value) {
-    return malformed("launch is not canonical base64url (RFC 7515 §2)");
+    return malformed("launch is not canonical base64url (RFC 7515 section 2)");
   }
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch (cause) {
-    return malformed("launch does not decode to UTF-8 (RFC 8259 §8.1)", cause);
+    return malformed("launch does not decode to UTF-8 (RFC 8259 section 8.1)", cause);
   }
   // NOTE: RFC 8259 §4 leaves a repeated member name unpredictable and RFC 7515 §4 has a JOSE
   // parser reject one; the launcher is strict, so a repeated name is refused at any depth.
@@ -311,7 +311,7 @@ function visibleMembers(value: string): Result<Record<string, unknown>, LaunchDe
     const { error } = parsed;
     switch (error.kind) {
       case "syntax":
-        return malformed("launch does not decode to JSON (RFC 8259 §2)", error.cause);
+        return malformed("launch does not decode to JSON (RFC 8259 section 2)", error.cause);
       case "duplicate-member":
         return err({
           kind: "duplicate-member",
@@ -320,7 +320,7 @@ function visibleMembers(value: string): Result<Record<string, unknown>, LaunchDe
           path: error.path,
           description: `launch repeats the member \`${error.member}\` in ${
             error.path === "" ? "its top-level object" : `the object at \`${error.path}\``
-          } (RFC 8259 §4)`,
+          } (RFC 8259 section 4)`,
         });
       default: {
         const unhandled: never = error;

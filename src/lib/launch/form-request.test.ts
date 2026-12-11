@@ -161,7 +161,7 @@ describe("toLaunchRequest for the client", () => {
         registered({ redirectUris: "https://a.example.test/cb\nhttps://b.example.test/cb#x" }),
         "redirectUris",
       ),
-    ).toEqual(["Redirect URI 2 must not include a fragment component (RFC 6749 §3.1.2)"]);
+    ).toEqual(["Redirect URI 2 must not include a fragment component (RFC 6749 section 3.1.2)"]);
   });
 
   it("asks for the secret of a symmetric client", () => {

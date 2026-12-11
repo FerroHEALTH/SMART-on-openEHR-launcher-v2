@@ -173,7 +173,7 @@ describe("verifyClientAssertion refuses the request parameters", () => {
       kind: "oauth",
       error: "invalid_client",
       basicChallenge: false,
-      description: `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 §4.2, RFC 7523 §2.2)`,
+      description: `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 section 4.2, RFC 7523 section 2.2)`,
     });
   });
 
@@ -321,7 +321,7 @@ describe("verifyClientAssertion checks aud by the launch's audience rule (decisi
   ])("%s refuses an aud array of %j", async (rule, aud, n) => {
     expect(await verdict(rule, aud)).toEqual(
       refused(
-        `client_assertion aud holds ${n} values; it must hold exactly one (RFC 10070 §4; SMART App Launch 2.2)`,
+        `client_assertion aud holds ${n} values; it must hold exactly one (RFC 10070 section 4; SMART App Launch 2.2)`,
       ),
     );
   });
@@ -329,7 +329,7 @@ describe("verifyClientAssertion checks aud by the launch's audience rule (decisi
   it("either refuses another value, naming both", async () => {
     expect(await verdict("either", `${ISSUER}/`)).toEqual(
       refused(
-        `client_assertion aud is ${ISSUER}/; it must be the issuer ${ISSUER} (RFC 10070 §4) or the token endpoint ${TOKEN_URL} (SMART App Launch 2.2, client-confidential-asymmetric)`,
+        `client_assertion aud is ${ISSUER}/; it must be the issuer ${ISSUER} (RFC 10070 section 4) or the token endpoint ${TOKEN_URL} (SMART App Launch 2.2, client-confidential-asymmetric)`,
       ),
     );
   });
@@ -341,7 +341,7 @@ describe("verifyClientAssertion checks aud by the launch's audience rule (decisi
   it("rfc10070 refuses the token URL (RFC 10070 §4: MUST NOT)", async () => {
     expect(await verdict("rfc10070", TOKEN_URL)).toEqual(
       refused(
-        `client_assertion aud is the token endpoint ${TOKEN_URL}; this launch follows RFC 10070 §4, which requires the issuer ${ISSUER} as the sole audience and forbids the token endpoint URL`,
+        `client_assertion aud is the token endpoint ${TOKEN_URL}; this launch follows RFC 10070 section 4, which requires the issuer ${ISSUER} as the sole audience and forbids the token endpoint URL`,
       ),
     );
   });
@@ -349,7 +349,7 @@ describe("verifyClientAssertion checks aud by the launch's audience rule (decisi
   it("rfc10070 refuses another value", async () => {
     expect(await verdict("rfc10070", "https://other.example.test")).toEqual(
       refused(
-        `client_assertion aud is https://other.example.test; this launch follows RFC 10070 §4, which requires the issuer ${ISSUER} as the sole audience`,
+        `client_assertion aud is https://other.example.test; this launch follows RFC 10070 section 4, which requires the issuer ${ISSUER} as the sole audience`,
       ),
     );
   });
@@ -377,7 +377,7 @@ describe("verifyClientAssertion checks aud by the launch's audience rule (decisi
   ])("%s refuses typ %s with the token URL as aud", async (rule, typ) => {
     expect(await verdict(rule, TOKEN_URL, typ)).toEqual(
       refused(
-        `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${ISSUER}, not the token endpoint ${TOKEN_URL} (RFC 10070 §4)`,
+        `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${ISSUER}, not the token endpoint ${TOKEN_URL} (RFC 10070 section 4)`,
       ),
     );
   });

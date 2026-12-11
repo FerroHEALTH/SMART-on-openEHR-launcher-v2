@@ -158,7 +158,7 @@ describe("loadCdrConfig", () => {
     });
     expect(error.problems).toEqual([
       "CDR_BASE_URL uses ftp; it must use https or http",
-      "CDR_USERNAME must not contain a colon (RFC 7617 §2)",
+      "CDR_USERNAME must not contain a colon (RFC 7617 section 2)",
       "CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required",
     ]);
   });

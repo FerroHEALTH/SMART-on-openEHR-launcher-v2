@@ -126,7 +126,7 @@ export function checkRequest(
   if (repeated !== undefined) {
     return err({
       error: "invalid_request",
-      description: `${repeated} is sent more than once (RFC 6749 §3.1)`,
+      description: `${repeated} is sent more than once (RFC 6749 section 3.1)`,
     });
   }
   const { values: v } = values;
@@ -195,7 +195,7 @@ export function checkRequest(
       error: "invalid_scope",
       description: simulatedDescription(
         "authorize-invalid-scope",
-        "scope is invalid, unknown or malformed (RFC 6749 §4.1.2.1)",
+        "scope is invalid, unknown or malformed (RFC 6749 section 4.1.2.1)",
       ),
     });
   }

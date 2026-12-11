@@ -73,7 +73,7 @@ describe("loadFixture", () => {
       { LAUNCHER_FIXTURE_FILE: "/f.json" },
       { "/f.json": '{"version":1,"version":1}' },
     );
-    expect(error.message).toBe('LAUNCHER_FIXTURE_FILE (/f.json) repeats the member "version"');
+    expect(error.message).toBe("LAUNCHER_FIXTURE_FILE (/f.json) repeats the member `version`");
   });
 
   it("refuses a file that fails the schema, naming each problem", async () => {

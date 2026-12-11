@@ -383,14 +383,14 @@ describe("the launch value", () => {
     expect(error).toMatchObject({ kind: "malformed" });
     expect(failure(await decodeLaunchValue(sealing, "e31", at(0)))).toMatchObject({
       kind: "malformed",
-      description: "launch is not canonical base64url (RFC 7515 §2)",
+      description: "launch is not canonical base64url (RFC 7515 section 2)",
     });
   });
 
   it("is refused when its length is impossible for base64url (RFC 4648 §5)", async () => {
     expect(failure(await decodeLaunchValue(sealing, "e30ab", at(0)))).toMatchObject({
       kind: "malformed",
-      description: "launch is not valid base64url (RFC 7515 §2)",
+      description: "launch is not valid base64url (RFC 7515 section 2)",
     });
   });
 
@@ -418,7 +418,8 @@ describe("the launch value", () => {
         artefact: "launch",
         member: "ehrId",
         path: "",
-        description: "launch repeats the member `ehrId` in its top-level object (RFC 8259 §4)",
+        description:
+          "launch repeats the member `ehrId` in its top-level object (RFC 8259 section 4)",
       });
     });
 
@@ -446,7 +447,7 @@ describe("the launch value", () => {
         artefact: "launch",
         member: "a",
         path: "/ehrId",
-        description: "launch repeats the member `a` in the object at `/ehrId` (RFC 8259 §4)",
+        description: "launch repeats the member `a` in the object at `/ehrId` (RFC 8259 section 4)",
       });
     });
   });

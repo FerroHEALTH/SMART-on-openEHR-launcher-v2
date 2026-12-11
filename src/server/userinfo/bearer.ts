@@ -16,7 +16,7 @@ const BEARER = /^bearer +([A-Za-z0-9\-._~+/]+=*)$/i;
 const SCHEME = /^([!#$%&'*+\-.^_`|~0-9A-Za-z]+)(?: |$)/;
 
 const ACCESS_TOKEN_PARAMETER =
-  "the access_token parameter is not accepted: send the token in the Authorization header as Bearer (RFC 6750 §2.1)";
+  "the access_token parameter is not accepted: send the token in the Authorization header as Bearer (RFC 6750 section 2.1)";
 
 async function formHasAccessToken(request: Request): Promise<Result<boolean, UserInfoFailure>> {
   const mediaType = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
@@ -52,7 +52,7 @@ export async function readBearerToken(request: Request): Promise<Result<string, 
       description:
         header === null
           ? ACCESS_TOKEN_PARAMETER
-          : "the access token is sent in more than one way: send it in the Authorization header only (RFC 6750 §2)",
+          : "the access token is sent in more than one way: send it in the Authorization header only (RFC 6750 section 2)",
     });
   }
   if (header === null) {
@@ -70,7 +70,7 @@ export async function readBearerToken(request: Request): Promise<Result<string, 
     return err({
       kind: "invalid_request",
       description:
-        "the Authorization header is not `Bearer <token>` with one token of the b64token characters (RFC 6750 §2.1)",
+        "the Authorization header is not `Bearer <token>` with one token of the b64token characters (RFC 6750 section 2.1)",
     });
   }
   return ok(token);

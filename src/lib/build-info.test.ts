@@ -75,13 +75,13 @@ describe("parseBuildInfo", () => {
 describe("describeBuildInfoProblem", () => {
   it("names LAUNCHER_VERSION for a refused version", () => {
     expect(describeBuildInfoProblem({ kind: "version", value: "1.2" })).toContain(
-      'LAUNCHER_VERSION "1.2"',
+      "LAUNCHER_VERSION `1.2`",
     );
   });
 
   it("names LAUNCHER_REVISION for a refused revision", () => {
     expect(describeBuildInfoProblem({ kind: "revision", value: "HEAD" })).toContain(
-      'LAUNCHER_REVISION "HEAD"',
+      "LAUNCHER_REVISION `HEAD`",
     );
   });
 });

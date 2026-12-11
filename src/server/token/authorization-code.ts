@@ -37,7 +37,7 @@ function refuseReusedCode(jti: string, context: TokenContext): TokenFailure {
   context.spent.spend("family", jti, toNumericDate(now + OFFLINE_REFRESH_LIFETIME_SECONDS), now);
   return oauthError(
     "invalid_grant",
-    "code was already used; the refresh tokens issued from it are revoked (RFC 6749 §4.1.2)",
+    "code was already used; the refresh tokens issued from it are revoked (RFC 6749 section 4.1.2)",
   );
 }
 
@@ -54,11 +54,11 @@ export async function exchangeCode(
   context: TokenContext,
 ): Promise<Result<TokenResponseBody, TokenFailure>> {
   if (parameters.code === undefined) {
-    return err(oauthError("invalid_request", "code is required (RFC 6749 §4.1.3)"));
+    return err(oauthError("invalid_request", "code is required (RFC 6749 section 4.1.3)"));
   }
   if (parameters.redirect_uri === undefined) {
     // NOTE: SMART App Launch 2.2, "Obtain access token": redirect_uri is required.
-    return err(oauthError("invalid_request", "redirect_uri is required (RFC 6749 §4.1.3)"));
+    return err(oauthError("invalid_request", "redirect_uri is required (RFC 6749 section 4.1.3)"));
   }
   const decoded = await decodeAuthorizationCode(context.sealing, parameters.code, context.clock);
   if (!decoded.ok) {
@@ -90,7 +90,7 @@ export async function exchangeCode(
     return err(
       oauthError(
         "invalid_grant",
-        "redirect_uri does not match the redirect_uri of the authorization request, character for character (RFC 6749 §4.1.3)",
+        "redirect_uri does not match the redirect_uri of the authorization request, character for character (RFC 6749 section 4.1.3)",
       ),
     );
   }

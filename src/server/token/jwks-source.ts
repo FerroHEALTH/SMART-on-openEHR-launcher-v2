@@ -91,7 +91,9 @@ export function createJwksSource(options: JwksSourceOptions): JwksSource {
       if (!json.ok) return err(`the JWKS URL ${url} answered ${json.error.description}`);
       const set = fetchedJwkSetSchema.safeParse(json.value);
       if (!set.success) {
-        return err(`the JWKS URL ${url} answered no JWK Set with a keys array (RFC 7517 §5)`);
+        return err(
+          `the JWKS URL ${url} answered no JWK Set with a keys array (RFC 7517 section 5)`,
+        );
       }
       const seconds = cacheSeconds(cacheControl);
       if (seconds > 0) {

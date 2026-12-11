@@ -52,7 +52,7 @@ export function toArtefactError(error: unknown, what: string): ArtefactError {
   if (error instanceof errors.JWTClaimValidationFailed) {
     return error.claim === "typ"
       ? new ArtefactError("wrong-typ", `${what} has the wrong typ header`, { cause: error })
-      : new ArtefactError("claim", `${what} has a ${error.reason} "${error.claim}" claim`, {
+      : new ArtefactError("claim", `${what} has a ${error.reason} \`${error.claim}\` claim`, {
           cause: error,
         });
   }

@@ -109,7 +109,7 @@ export async function verifyJwt(
 function issuedAt(token: string): number {
   const { iat } = decodeJwt(token);
   if (typeof iat !== "number") {
-    throw new ArtefactError("claim", 'the token has a missing "iat" claim');
+    throw new ArtefactError("claim", "the token has a missing `iat` claim");
   }
   return iat;
 }

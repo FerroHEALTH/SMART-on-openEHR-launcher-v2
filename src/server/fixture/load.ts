@@ -36,7 +36,7 @@ export async function loadFixture(
   const json = parseStrictJson(text);
   if (!json.ok) {
     const problem =
-      json.error.kind === "syntax" ? "is not JSON" : `repeats the member "${json.error.member}"`;
+      json.error.kind === "syntax" ? "is not JSON" : `repeats the member \`${json.error.member}\``;
     throw new ConfigError("invalid-fixture", `${source} ${problem}`);
   }
   return parseFixture(json.value, source);

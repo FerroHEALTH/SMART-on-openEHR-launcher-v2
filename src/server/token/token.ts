@@ -53,7 +53,7 @@ export async function token(
   if (!parameters.ok) return parameters;
   const grantType = parameters.value.grant_type;
   if (grantType === undefined) {
-    return err(oauthError("invalid_request", "grant_type is required (RFC 6749 §4.1.3)"));
+    return err(oauthError("invalid_request", "grant_type is required (RFC 6749 section 4.1.3)"));
   }
   const presented = readPresentedClient(request.headers, parameters.value);
   if (!presented.ok) return presented;
@@ -70,7 +70,7 @@ export async function token(
       return err(
         oauthError(
           "unsupported_grant_type",
-          `grant_type ${JWT_BEARER} is not supported; authenticate with client_assertion instead (RFC 7523 §2.2)`,
+          `grant_type ${JWT_BEARER} is not supported; authenticate with client_assertion instead (RFC 7523 section 2.2)`,
         ),
       );
     default:

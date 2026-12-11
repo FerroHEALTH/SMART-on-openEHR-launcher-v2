@@ -87,7 +87,7 @@ async function refuseInteractive(
       registration.mode === "open"
         ? "an open-mode client, which is public"
         : `client ${registration.clientId}, which is public`;
-    const description = `client_credentials is for confidential clients only (RFC 6749 §4.4); the launch options of this issuer register ${who}; ${advice}`;
+    const description = `client_credentials is for confidential clients only (RFC 6749 section 4.4); the launch options of this issuer register ${who}; ${advice}`;
     // NOTE: RFC 6749 §5.2: a client that tried HTTP Basic gets the 401 with a Basic challenge.
     return presented.method === "client_secret_basic"
       ? basicClientError(description)

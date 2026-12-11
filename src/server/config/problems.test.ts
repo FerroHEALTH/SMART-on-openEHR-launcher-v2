@@ -71,7 +71,7 @@ describe("collectConfigProblems", () => {
 
   it("names a refused LAUNCHER_VERSION", async () => {
     const problems = await collectConfigProblems(inputs({ ...valid(), LAUNCHER_VERSION: "1.2" }));
-    expect(problems).toEqual([expect.stringContaining('LAUNCHER_VERSION "1.2"')]);
+    expect(problems).toEqual([expect.stringContaining("LAUNCHER_VERSION `1.2`")]);
   });
 
   it("names a refused LAUNCHER_FIXTURE_FILE", async () => {
