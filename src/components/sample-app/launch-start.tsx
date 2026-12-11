@@ -58,7 +58,7 @@ export function IssuerForm() {
       </h2>
       <p className="text-sm text-muted-foreground">
         An EHR launch opens the sample app with iss and launch already set. For a standalone launch,
-        choose a standalone launch type in the launcher and paste its issuer here, or use Open the
+        choose a standalone launch type in the launcher and paste its issuer here, or use Launch the
         sample app there.
       </p>
       <RequestSummary standalone />

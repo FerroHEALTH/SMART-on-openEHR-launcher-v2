@@ -34,29 +34,20 @@ export function PatientNameLines({ display }: Readonly<{ display: PatientDisplay
 }
 
 /**
- * The patient's age as the EHR tables show it, with the birth date, and for a deceased patient
- * the age at death and the death date.
+ * The patient's age as the EHR tables show it, with the birth date once, and for a deceased
+ * patient the age at death and the death date. The space between the two lines keeps a copy of
+ * the cell readable ("46 born 1980-01-01").
  */
 export function PatientAge({ display }: Readonly<{ display: PatientDisplay }>) {
   const { birthDate, deceasedDate } = display;
   const age = ageText(display);
   return (
     <div className="flex flex-col">
-      <span>
-        {deceasedDate === null ? age : `Died aged ${age}`}
-        <span className="sr-only">
-          , born {birthDate}
-          {deceasedDate === null ? null : `, died ${deceasedDate}`}
-        </span>
+      <span>{deceasedDate === null ? age : `Died aged ${age}`}</span>{" "}
+      <span className="text-xs text-muted-foreground">
+        born {birthDate}
+        {deceasedDate === null ? null : `, died ${deceasedDate}`}
       </span>
-      <span aria-hidden="true" className="hidden text-xs text-muted-foreground md:inline">
-        {birthDate}
-      </span>
-      {deceasedDate === null ? null : (
-        <span aria-hidden="true" className="hidden text-xs text-muted-foreground md:inline">
-          died {deceasedDate}
-        </span>
-      )}
     </div>
   );
 }

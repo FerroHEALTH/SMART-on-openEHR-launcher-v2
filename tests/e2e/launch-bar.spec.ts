@@ -8,7 +8,7 @@ import { expect, test } from "../e2e-support/hydration";
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const APP_LAUNCH_URL = "https://app.example.test/launch";
-const MISSING_URL = "Enter your app’s launch URL to use Launch, or launch the sample app.";
+const MISSING_URL = "Launch needs your app’s launch URL.";
 const WIDTHS = [320, 390, 768, 1440] as const;
 
 async function expectNoAxeViolations(page: Page) {

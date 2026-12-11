@@ -1,0 +1,1 @@
+- The EHR browser shows each patient's birth date once, its rows read as words when copied or read by a screen reader ("46 born 1980-01-01", "33333333 (full ehr_id …)"), and its intro says which EHRs are listed, that the list stops at 200 and why an EHR you expect can be missing, without the launcher's internal terms.

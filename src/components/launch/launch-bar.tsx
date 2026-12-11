@@ -140,7 +140,7 @@ function StatusLine({
     return (
       <>
         <InfoIcon aria-hidden="true" className={cn(icon, "text-info")} />
-        Enter your app&rsquo;s launch URL to use Launch, or launch the sample app. {summary}
+        Launch needs your app&rsquo;s launch URL. {summary}
       </>
     );
   }
@@ -204,7 +204,7 @@ export const LaunchBar = withForm({
             {(field) => (
               <field.TextField
                 label="Your app's launch URL"
-                description="An absolute https URL, or http on a loopback address. Launch opens it with iss and launch; Launch the sample app opens the app this launcher bundles with the same options."
+                description="An absolute https URL, or an http URL on a loopback address. Launch opens it with iss and launch."
                 type="url"
                 autoComplete="url"
                 spellCheck={false}

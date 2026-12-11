@@ -160,10 +160,8 @@ function EhrRow({
       <TableCell>{ehr.display === null ? null : <PatientAge display={ehr.display} />}</TableCell>
       <TableCell>
         <span className="inline-flex items-center gap-1">
-          <code className="font-mono text-xs">
-            <span aria-hidden="true">{shortEhrId(ehr.ehrId)}</span>
-            <span className="sr-only">{ehr.ehrId}</span>
-          </code>
+          <code className="font-mono text-xs">{shortEhrId(ehr.ehrId)}</code>{" "}
+          <span className="sr-only">(full ehr_id {ehr.ehrId})</span>
           <CopyButton
             value={ehr.ehrId}
             label={`Copy the ehr_id of ${name ?? `EHR ${ehr.ehrId}`}`}

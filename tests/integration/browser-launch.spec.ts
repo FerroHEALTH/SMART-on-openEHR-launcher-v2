@@ -30,7 +30,7 @@ test.describe("the bundled sample app against the seeded CDR (SMART App Launch 2
   }) => {
     await page.goto("/?simulateEhrFrame=true&practitionerIds=practitioner-01");
     await expect(page.getByRole("region", { name: "Launch" }).getByRole("status")).toContainText(
-      "Enter your app’s launch URL to use Launch, or launch the sample app. Practitioner EHR launch, open client.",
+      "Launch needs your app’s launch URL. Practitioner EHR launch, open client.",
     );
     await expectNoAxeViolations(page);
     const opened = page.context().waitForEvent("page");
