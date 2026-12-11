@@ -28,6 +28,7 @@ describe("buildOpenIdConfiguration", () => {
       userinfo_endpoint: "https://launch.ferrohealth.eu/auth/userinfo",
       jwks_uri: "https://launch.ferrohealth.eu/.well-known/jwks.json",
       response_types_supported: ["code"],
+      response_modes_supported: ["query"],
       subject_types_supported: ["public"],
       id_token_signing_alg_values_supported: ["RS256"],
       claims_supported: [
@@ -76,6 +77,16 @@ describe("buildOpenIdConfiguration", () => {
 
 describe("openIdConfigurationSchema refuses", () => {
   const complete = buildOpenIdConfiguration(ISSUER, ALL_FEATURES);
+
+  it.each([
+    ["an omitted response_modes_supported, which means query and fragment", undefined],
+    ["fragment, which the authorize endpoint refuses", ["query", "fragment"]],
+    ["form_post", ["form_post"]],
+  ])("%s (OIDC Discovery 1.0 §3, response_modes_supported)", (_, modes) => {
+    expect(
+      openIdConfigurationSchema.safeParse({ ...complete, response_modes_supported: modes }).success,
+    ).toBe(false);
+  });
 
   it("a document without RS256 for the id_token (OIDC Discovery 1.0 §3)", () => {
     expect(

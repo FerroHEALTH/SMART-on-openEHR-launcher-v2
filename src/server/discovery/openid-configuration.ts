@@ -25,6 +25,9 @@ export const openIdConfigurationSchema = z.strictObject({
     "must list openid (OpenID Connect Discovery 1.0 §3, scopes_supported)",
   ),
   response_types_supported: nonEmpty(z.literal("code")),
+  // NOTE: OpenID Connect Discovery 1.0 §3: an omitted list means ["query", "fragment"], and the
+  // authorize endpoint answers in the query only.
+  response_modes_supported: z.tuple([z.literal("query")]),
   grant_types_supported: nonEmpty(z.enum(["authorization_code", "client_credentials"])),
   token_endpoint_auth_methods_supported: nonEmpty(
     z.enum(["client_secret_basic", "private_key_jwt"]),
@@ -74,6 +77,7 @@ export function buildOpenIdConfiguration(
     jwks_uri: smart.jwks_uri,
     scopes_supported: smart.scopes_supported,
     response_types_supported: smart.response_types_supported,
+    response_modes_supported: ["query"],
     grant_types_supported: smart.grant_types_supported,
     token_endpoint_auth_methods_supported: smart.token_endpoint_auth_methods_supported,
     code_challenge_methods_supported: smart.code_challenge_methods_supported,

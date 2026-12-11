@@ -4,10 +4,9 @@
 import { err, ok, type Result } from "../../lib/result";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
-import { ArtefactError, type ArtefactErrorKind } from "../jose/artefact-error";
-import { unseal } from "../jose/seal";
 import { jwksResponse } from "../keys/jwks-response";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
+import { decodeOptionsCode, type LaunchDecodeError } from "../launch/codec";
 import type { Feature } from "./features";
 import { type Issuer, plainIssuer, simCodeSchema, simIssuer } from "./issuer";
 import { buildOpenIdConfiguration } from "./openid-configuration";
@@ -30,12 +29,13 @@ export interface DiscoveryContext {
 }
 
 /**
- * Why a `/sim/{code}` issuer was refused: the segment is not a launch options code, or the
- * sealed code does not open (altered, expired, sealed with another key, another `typ`).
+ * Why a `/sim/{code}` issuer was refused: the segment is not a launch options code, or the code
+ * does not decode (altered, expired, sealed with another key, another `typ`, or options the
+ * launch options schema refuses).
  */
 export type SimIssuerProblem =
   | { readonly kind: "shape"; readonly message: string }
-  | { readonly kind: "artefact"; readonly artefact: ArtefactErrorKind; readonly message: string };
+  | { readonly kind: "code"; readonly error: LaunchDecodeError; readonly message: string };
 
 /** The media type of both documents (SMART App Launch 2.2, Conformance; RFC 8414 §3.2). */
 export const DISCOVERY_MEDIA_TYPE = "application/json";
@@ -45,7 +45,8 @@ export const DISCOVERY_MAX_AGE_SECONDS = 300;
 
 /**
  * Resolves the issuer of a request: the launcher's origin, or `{origin}/sim/{code}` when the
- * code is a launch options code this launcher sealed and that has not expired.
+ * code is a launch options code this launcher sealed, that has not expired and whose options
+ * parse.
  */
 export async function resolveIssuer(
   path: IssuerPath,
@@ -61,14 +62,9 @@ export async function resolveIssuer(
       message: shape.error.issues.map((issue) => issue.message).join("; "),
     });
   }
-  try {
-    // TODO(#10): parse the opened claims with the launch options schema of the codec.
-    await unseal(context.sealing, shape.data, "sim+jwe", context.clock);
-  } catch (error) {
-    if (error instanceof ArtefactError) {
-      return err({ kind: "artefact", artefact: error.kind, message: error.message });
-    }
-    throw error;
+  const decoded = await decodeOptionsCode(context.sealing, shape.data, context.clock);
+  if (!decoded.ok) {
+    return err({ kind: "code", error: decoded.error, message: decoded.error.description });
   }
   return ok(simIssuer(context.origin, shape.data));
 }
