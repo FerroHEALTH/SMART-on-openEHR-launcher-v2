@@ -5,11 +5,12 @@ import { describe, expect, it } from "vitest";
 import { s256, VERIFIER } from "../../../tests/fixtures/authorize";
 import { clientIdSchema } from "../../lib/launch/ids";
 import { toNumericDate } from "../clock";
+import { answerOptions } from "../http/method-policy";
 import { SpentIdStore } from "../spent-ids";
 import { SMART_STYLE, smartStyleResponse } from "../style/smart-style";
 import { authenticateClient, type GrantClient, readPresentedClient } from "./client-auth";
 import { verifyPkce } from "./pkce";
-import { tokenPreflightResponse } from "./response";
+import { TOKEN_CROSS_ORIGIN } from "./response";
 
 const basic = (text: string) => `Basic ${Buffer.from(text).toString("base64")}`;
 
@@ -191,9 +192,10 @@ describe("the SMART Style document (SMART App Launch 2.2, SMART App Styling)", (
 
 describe("the token endpoint preflight", () => {
   it("lets an app on another origin POST a form with an Authorization header", () => {
-    const response = tokenPreflightResponse();
+    const response = answerOptions({ declared: ["POST"], crossOrigin: TOKEN_CROSS_ORIGIN });
     expect(response.status).toBe(204);
-    expect(response.headers.get("access-control-allow-methods")).toBe("POST");
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    expect(response.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
     expect(response.headers.get("access-control-allow-headers")).toBe(
       "Authorization, Content-Type",
     );

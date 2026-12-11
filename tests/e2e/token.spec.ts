@@ -84,7 +84,9 @@ test.describe("the token endpoint", () => {
     expect((await reused.json()).error).toBe("invalid_grant");
   });
 
-  test("answers a GET with 405 and a JSON error", async ({ request }) => {
+  test("answers a GET with 405 and Allow: POST, OPTIONS (RFC 6749 §3.2, RFC 9110 §15.5.6)", async ({
+    request,
+  }) => {
     const response = await request.get("/auth/token");
     expect(response.status()).toBe(405);
     expect(response.headers()["allow"]).toBe("POST, OPTIONS");
