@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { ehrLaunchInput } from "../../../tests/fixtures/launch-options";
 import { testOrigin } from "../../../tests/fixtures/origin";
 import { testSealText } from "../../../tests/fixtures/test-keys";
 import { fixedClock } from "../clock";
@@ -38,8 +39,12 @@ const context = (features: ReadonlySet<Feature> = new Set(), at = T0): Discovery
   features,
 });
 
-const simCode = (typ: SealedTyp = "sim+jwe", keys = sealing, lifetimeSeconds = 30 * 86_400) =>
-  seal(keys, { typ, claims: {}, lifetimeSeconds }, fixedClock(T0));
+const simCode = (
+  typ: SealedTyp = "sim+jwe",
+  keys = sealing,
+  lifetimeSeconds = 30 * 86_400,
+  claims: Record<string, unknown> = { opt: ehrLaunchInput() },
+) => seal(keys, { typ, claims, lifetimeSeconds }, fixedClock(T0));
 
 async function expectNotFound(response: Response, problem: string) {
   expect(response.status).toBe(404);
@@ -133,6 +138,28 @@ describe("serveDiscovery under a /sim/{code} issuer", () => {
     const code = await simCode("code+jwe");
     const response = await serveDiscovery("smart-configuration", { kind: "sim", code }, context());
     await expectNotFound(response, "wrong typ");
+  });
+
+  it("refuses a code whose sealed options the launch options schema refuses", async () => {
+    const code = await simCode("sim+jwe", sealing, 60, {
+      opt: { ...ehrLaunchInput(), launchType: "patient-portal" },
+    });
+    const response = await serveDiscovery("smart-configuration", { kind: "sim", code }, context());
+    await expectNotFound(response, "launch options refused: launchType");
+  });
+
+  it("refuses a code sealed before its options failed the schema, never repairing it", async () => {
+    const input = ehrLaunchInput();
+    const client = { ...(input["client"] as object), redirectUris: ["javascript:alert(1)"] };
+    const code = await simCode("sim+jwe", sealing, 60, { opt: { ...input, client } });
+    const response = await serveDiscovery("smart-configuration", { kind: "sim", code }, context());
+    await expectNotFound(response, "client.redirectUris.0: `javascript:alert(1)` uses the");
+  });
+
+  it("refuses a code whose sealed claims the launcher does not issue", async () => {
+    const code = await simCode("sim+jwe", sealing, 60, { opt: ehrLaunchInput(), sub: "x" });
+    const response = await serveDiscovery("smart-configuration", { kind: "sim", code }, context());
+    await expectNotFound(response, "holds claims the launcher does not issue");
   });
 
   it("refuses an expired code at its exp and serves it one second before (RFC 7519 §4.1.4)", async () => {

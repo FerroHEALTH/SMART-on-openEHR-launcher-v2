@@ -194,6 +194,10 @@ describe("the served document", () => {
     "services",
   ]);
 
+  it("advertises launch-base64-json (SMART on openEHR, Experimental Features)", () => {
+    expect(live.capabilities).toContain("launch-base64-json");
+  });
+
   it("fails the schema only for REQUIRED fields whose features are still pending", () => {
     const result = smartConfigurationSchema.safeParse(live);
     if (pending.length === 0) {

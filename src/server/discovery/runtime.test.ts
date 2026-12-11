@@ -4,15 +4,25 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { testSealText } from "../../../tests/fixtures/test-keys";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { testRsaPem, testSealText } from "../../../tests/fixtures/test-keys";
+
+// NOTE: no specification governs this: our own design. One RSA key per file, written to a file,
+// so no test generates a key inside its own time limit.
+let signingPem: string;
+
+beforeAll(async () => {
+  signingPem = await testRsaPem();
+});
 
 beforeEach(async () => {
   const dir = await mkdtemp(join(tmpdir(), "launcher-discovery-"));
   const sealPath = join(dir, "seal-key");
+  const signPath = join(dir, "signing-key.pem");
   await writeFile(sealPath, testSealText(), { mode: 0o600 });
+  await writeFile(signPath, signingPem, { mode: 0o600 });
   vi.stubEnv("LAUNCHER_SEAL_KEY_FILE", sealPath);
-  vi.stubEnv("LAUNCHER_SIGNING_KEY_FILE", "");
+  vi.stubEnv("LAUNCHER_SIGNING_KEY_FILE", signPath);
   vi.stubEnv("LAUNCHER_ORIGIN", "https://launch.example.org");
 });
 

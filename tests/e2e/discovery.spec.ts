@@ -6,6 +6,7 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { fixedClock } from "../../src/server/clock";
 import { seal } from "../../src/server/jose/seal";
 import { importSealingKey } from "../../src/server/keys/sealing-key";
+import { ehrLaunchInput } from "../fixtures/launch-options";
 
 // The method each advertised endpoint must answer; a 404 or 405 means it is listed and not served.
 const ENDPOINT_METHODS: Record<string, "GET" | "POST"> = {
@@ -74,7 +75,7 @@ test.describe("the discovery documents", () => {
     const now = Math.floor(Date.now() / 1000);
     const code = await seal(
       sealing,
-      { typ: "sim+jwe", claims: {}, lifetimeSeconds: 3600 },
+      { typ: "sim+jwe", claims: { opt: ehrLaunchInput() }, lifetimeSeconds: 3600 },
       fixedClock(now),
     );
     const issuer = `${baseURL}/sim/${code}`;
