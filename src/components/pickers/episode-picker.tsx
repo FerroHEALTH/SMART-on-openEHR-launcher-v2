@@ -21,6 +21,7 @@ import { err, ok } from "@/lib/result";
 import { pickerQueries } from "@/server/pickers/queries";
 import { CdrProblemAlert } from "./cdr-problem-alert";
 import { IdEntry } from "./id-entry";
+import { usePickerCdr } from "./picker-cdr";
 
 // Item values no episode id can take: episode ids are printable ASCII only.
 const NONE = "none—";
@@ -100,7 +101,8 @@ function describeList(list: Extract<EpisodeListResult, { ok: true }>): string {
 
 function EpisodePickerBody({ ehrId, value, onChange }: EpisodePickerProps & { ehrId: EhrId }) {
   const queryClient = useQueryClient();
-  const list = useSuspenseQuery(pickerQueries.episodeList(ehrId));
+  const cdr = usePickerCdr();
+  const list = useSuspenseQuery(pickerQueries.episodeList(ehrId, cdr));
 
   if (!list.data.ok) {
     return (
@@ -119,7 +121,7 @@ function EpisodePickerBody({ ehrId, value, onChange }: EpisodePickerProps & { eh
       : null;
 
   async function checkTyped(episodeId: EpisodeId): Promise<string | null> {
-    const result = await queryClient.fetchQuery(pickerQueries.episodeCheck(ehrId, episodeId));
+    const result = await queryClient.fetchQuery(pickerQueries.episodeCheck(ehrId, episodeId, cdr));
     return result.ok ? null : result.problem.message;
   }
 

@@ -13,7 +13,7 @@ import type {
 import { type FolderAnswer, folderAnswerSchema } from "../cdr/answers";
 import { type CdrClient, CdrError, malformedAnswer } from "../cdr/client";
 import type { LaunchFixture } from "../fixture/schema";
-import { readEhrState } from "./ehrs";
+import { type RemoteRead, readEhrState } from "./ehrs";
 
 function noEhr(ehrId: EhrId): CdrProblem {
   return {
@@ -31,8 +31,9 @@ function noEhr(ehrId: EhrId): CdrProblem {
 async function readDirectory(
   client: CdrClient,
   ehrId: EhrId,
+  remote: RemoteRead | undefined,
 ): Promise<FolderAnswer | null | "no-ehr"> {
-  const state = await readEhrState(client, ehrId);
+  const state = await readEhrState(client, ehrId, remote);
   if (state.kind === "missing") {
     return "no-ehr";
   }
@@ -76,10 +77,11 @@ export async function listEpisodes(
   client: CdrClient,
   fixture: LaunchFixture,
   ehrId: EhrId,
+  remote?: RemoteRead,
 ): Promise<EpisodeListResult> {
   const episodesPath = fixture.cdr.episodesPath;
   try {
-    const root = await readDirectory(client, ehrId);
+    const root = await readDirectory(client, ehrId, remote);
     if (root === "no-ehr") {
       return { ok: false, problem: noEhr(ehrId) };
     }
@@ -127,9 +129,10 @@ export async function checkEpisode(
   client: CdrClient,
   ehrId: EhrId,
   episodeId: EpisodeId,
+  remote?: RemoteRead,
 ): Promise<EpisodeCheckResult> {
   try {
-    const root = await readDirectory(client, ehrId);
+    const root = await readDirectory(client, ehrId, remote);
     if (root === "no-ehr") {
       return { ok: false, problem: noEhr(ehrId) };
     }

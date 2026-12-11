@@ -23,4 +23,6 @@ export const STALE_TIME = {
   ehrFrame: Number.POSITIVE_INFINITY,
   /** The sample app's copy of the issuer's key set: the sandbox keys rotate rarely. */
   sampleAppKeySet: 5 * 60 * 1000,
+  /** `REMOTE_CDR_MODE` is read once at startup and fixed for the life of the process. */
+  remoteCdrMode: Number.POSITIVE_INFINITY,
 } as const;

@@ -34,6 +34,18 @@ function parseAnswer<T>(answer: CdrAnswer, schema: z.ZodType<T>, request: string
   return parsed.data;
 }
 
+/**
+ * How the pickers read a CDR the developer named (docs/architecture.md section 3.12): no
+ * EHR_STATUS, which could hold real patient data, no fixture display, and one page of AQL
+ * discovery.
+ */
+export interface RemoteRead {
+  readonly discoveryLimit: number;
+}
+
+/** The rows of one page of AQL discovery on a CDR the developer named. */
+export const REMOTE_DISCOVERY_LIMIT = 50;
+
 /** Returns the server clock's day as `YYYY-MM-DD` (UTC). */
 export function serverDay(clock: Clock): string {
   return new Date(clock.now() * 1000).toISOString().slice(0, 10);
@@ -90,7 +102,11 @@ export function patientDisplayOf(
  *
  * @throws {@link CdrError} when the CDR cannot be read or answers outside ITS-REST.
  */
-export async function readEhrState(client: CdrClient, ehrId: EhrId): Promise<EhrState> {
+export async function readEhrState(
+  client: CdrClient,
+  ehrId: EhrId,
+  remote?: RemoteRead,
+): Promise<EhrState> {
   let ehr: z.output<typeof ehrAnswerSchema>;
   try {
     ehr = parseAnswer(
@@ -104,6 +120,16 @@ export async function readEhrState(client: CdrClient, ehrId: EhrId): Promise<Ehr
       return { kind: "missing", detail: `The CDR answered 404 Not Found to GET /ehr/${ehrId}.` };
     }
     throw error;
+  }
+  if (remote !== undefined) {
+    // NOTE: docs/architecture.md section 3.12: a remote CDR's EHR_STATUS.subject could be real
+    // patient data, so the launcher never reads EHR_STATUS there.
+    return {
+      kind: "present",
+      isQueryable: null,
+      isModifiable: null,
+      timeCreated: ehr.time_created?.value ?? null,
+    };
   }
   const statusRequest = `GET /ehr/${ehrId}/ehr_status`;
   const status = parseAnswer(
@@ -122,10 +148,11 @@ export async function readEhrState(client: CdrClient, ehrId: EhrId): Promise<Ehr
 
 async function discover(
   client: CdrClient,
+  limit: number,
 ): Promise<{ ehrs: { ehrId: EhrId; timeCreated: string | null }[]; truncated: boolean }> {
   const request = "POST /query/aql";
   const resultSet = parseAnswer(
-    await client.queryAql(DISCOVERY_QUERY, DISCOVERY_LIMIT + 1),
+    await client.queryAql(DISCOVERY_QUERY, limit + 1),
     resultSetAnswerSchema,
     request,
     "an AQL result set",
@@ -138,10 +165,7 @@ async function discover(
     const timeCreated = typeof row[1] === "string" ? row[1] : null;
     return { ehrId: ehrId.data, timeCreated };
   });
-  return {
-    ehrs: ehrs.slice(0, DISCOVERY_LIMIT),
-    truncated: ehrs.length > DISCOVERY_LIMIT,
-  };
+  return { ehrs: ehrs.slice(0, limit), truncated: ehrs.length > limit };
 }
 
 /**
@@ -157,6 +181,7 @@ export async function listEhrs(
   client: CdrClient,
   fixture: LaunchFixture,
   clock: Clock = systemClock,
+  remote?: RemoteRead,
 ): Promise<EhrListResult> {
   const mode = fixture.cdr.ehrDiscovery;
   const today = serverDay(clock);
@@ -169,15 +194,16 @@ export async function listEhrs(
               ehrId: patient.ehrId,
               source: "fixture" as const,
               display: patientDisplayOf(fixture, patient.ehrId, today),
-              state: await readEhrState(client, patient.ehrId),
+              state: await readEhrState(client, patient.ehrId, remote),
             })),
           );
     if (mode === "fixture") {
       return { ok: true, ehrs: listed, discovery: { mode } };
     }
     let found: Awaited<ReturnType<typeof discover>>;
+    const limit = remote?.discoveryLimit ?? DISCOVERY_LIMIT;
     try {
-      found = await discover(client);
+      found = await discover(client, limit);
     } catch (error) {
       if (mode === "both" && error instanceof CdrError) {
         const discovery: EhrDiscovery = {
@@ -208,7 +234,7 @@ export async function listEhrs(
       ehrs: [...listed, ...added],
       discovery: {
         mode,
-        outcome: { ok: true, found: found.ehrs.length, truncated: found.truncated },
+        outcome: { ok: true, found: found.ehrs.length, limit, truncated: found.truncated },
       },
     };
   } catch (error) {
@@ -229,6 +255,7 @@ export async function readNamedEhrs(
   fixture: LaunchFixture,
   ehrIds: readonly EhrId[],
   clock: Clock = systemClock,
+  remote?: RemoteRead,
 ): Promise<EhrListResult> {
   const today = serverDay(clock);
   try {
@@ -237,7 +264,7 @@ export async function readNamedEhrs(
         ehrId,
         source: "named" as const,
         display: patientDisplayOf(fixture, ehrId, today),
-        state: await readEhrState(client, ehrId),
+        state: await readEhrState(client, ehrId, remote),
       })),
     );
     return { ok: true, ehrs, discovery: { mode: "fixture" } };
@@ -257,15 +284,16 @@ export async function checkEhr(
   fixture: LaunchFixture,
   ehrId: EhrId,
   clock: Clock = systemClock,
+  remote?: RemoteRead,
 ): Promise<EhrCheckResult> {
   try {
-    const state = await readEhrState(client, ehrId);
+    const state = await readEhrState(client, ehrId, remote);
     if (state.kind === "missing") {
       return {
         ok: false,
         problem: {
           kind: "not-found",
-          message: `The configured CDR holds no EHR with ehr_id ${ehrId}. Check the id, or pick an EHR from the list.`,
+          message: `${remote === undefined ? "The configured CDR" : "The CDR"} holds no EHR with ehr_id ${ehrId}. Check the id, or pick an EHR from the list.`,
         },
       };
     }

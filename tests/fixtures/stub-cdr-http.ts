@@ -4,6 +4,7 @@
 // Serves a stub CDR over HTTP below a base path, for the proxy's unit tests and the e2e server.
 // Node runs tests/stub-cdr/server.ts directly, so this file imports with the .ts extension.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import type { StubCdr } from "./stub-cdr.ts";
 
 /** Answers the stub's own control and health paths; returns whether it answered. */
@@ -13,13 +14,17 @@ export type ControlHandler = (
   response: ServerResponse,
 ) => boolean;
 
-/** Creates an HTTP server that answers below `basePath` with the stub, and 404 elsewhere. */
+/**
+ * Creates a server that answers below `basePath` with the stub, and 404 elsewhere: HTTP, or https
+ * with `tls`, as a CDR the developer names is reached.
+ */
 export function createStubCdrServer(
   stub: StubCdr,
   basePath: string,
   control: ControlHandler = () => false,
+  tls?: { readonly cert: string; readonly key: string },
 ): Server {
-  return createServer((request, response) => {
+  const listener = (request: IncomingMessage, response: ServerResponse) => {
     const url = new URL(request.url ?? "/", "http://stub.invalid");
     if (control(url, request, response)) return;
     if (!url.pathname.startsWith(basePath)) {
@@ -62,5 +67,6 @@ export function createStubCdrServer(
       if (answer.delayMs === undefined) send();
       else setTimeout(send, answer.delayMs).unref();
     });
-  });
+  };
+  return tls === undefined ? createServer(listener) : createHttpsServer(tls, listener);
 }

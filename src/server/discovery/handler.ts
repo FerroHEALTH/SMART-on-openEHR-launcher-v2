@@ -9,6 +9,7 @@ import type { LauncherOrigin } from "../config/origin";
 import { jwksResponse } from "../keys/jwks-response";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
 import { decodeOptionsCode, type LaunchDecodeError } from "../launch/codec";
+import { cdrTargetOf, type RemoteContext } from "../remote-cdr/context";
 import type { Feature } from "./features";
 import { type Issuer, plainIssuer, simCodeSchema, simIssuer } from "./issuer";
 import { buildOpenIdConfiguration } from "./openid-configuration";
@@ -28,6 +29,8 @@ export interface DiscoveryContext {
   readonly sealing: SealingKeys;
   readonly clock: Clock;
   readonly features: ReadonlySet<Feature>;
+  /** A CDR the developer named; absent means `REMOTE_CDR_MODE=off` (SSRF R1). */
+  readonly remote?: RemoteContext | undefined;
 }
 
 /**
@@ -101,14 +104,25 @@ export async function serveDiscovery(
   path: IssuerPath,
   context: DiscoveryContext,
 ): Promise<Response> {
-  const issuer = await resolveIssuer(path, context);
-  if (!issuer.ok) {
-    return notFound(`no issuer at this URL: ${issuer.error.message}`);
+  const resolved = await resolveIssuerOptions(path, context);
+  if (!resolved.ok) {
+    return notFound(`no issuer at this URL: ${resolved.error.message}`);
   }
+  const { issuer, options } = resolved.value;
+  const target = await cdrTargetOf(options, context.remote, context.sealing, context.clock);
+  if (!target.ok) {
+    // NOTE: docs/architecture.md section 3.12 (SSRF R1, R5): an issuer whose CDR is off or whose
+    // check expired is no issuer, as an expired code is not.
+    return notFound(`no issuer at this URL: ${target.error.description}`);
+  }
+  const remote =
+    target.value.kind === "remote"
+      ? { baseUrl: target.value.descriptor.url, version: target.value.descriptor.version }
+      : undefined;
   const body =
     document === "smart-configuration"
-      ? buildSmartConfiguration(issuer.value, context.features)
-      : buildOpenIdConfiguration(issuer.value, context.features);
+      ? buildSmartConfiguration(issuer, context.features, remote)
+      : buildOpenIdConfiguration(issuer, context.features);
   if (body === undefined) {
     return notFound(
       "the launcher issues no id_token yet, so it publishes no OpenID Provider metadata",

@@ -34,6 +34,8 @@ const grantSchema = z.strictObject({
   nonce: z.string().optional(),
   /** The launch options, so the token endpoint authenticates the client the launch registered. */
   opt: z.unknown(),
+  /** The sealed credential of a CDR the developer named, still sealed with the remote CDR key. */
+  cdr: z.string().optional(),
 });
 
 /** What an authorization code carries (section 3.5 of the design: the code's grant). */

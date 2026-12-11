@@ -17,7 +17,10 @@ export type SealedTyp =
   | "code+jwe"
   | "refresh+jwe"
   | "session+jwe"
-  | "step+jwe";
+  | "step+jwe"
+  | "cdr+jwe"
+  | "cdr-credential+jwe"
+  | "cdr-token+jwe";
 
 /** Claims a caller seals; `iat` and `exp` come from the clock, never from the caller. */
 export type SealedClaims = JWTPayload & { readonly iat?: never; readonly exp?: never };

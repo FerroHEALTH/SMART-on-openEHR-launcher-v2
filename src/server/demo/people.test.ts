@@ -116,3 +116,27 @@ describe("isPatient (P6)", () => {
     expect(testPeople.isPatient(unlistedPractitionerSub("p9"))).toBe(false);
   });
 });
+
+describe("the sub of a patient on a CDR the developer named (E10, #42)", () => {
+  const CDR_A = "https://cdr.example.test/openehr/rest/v1";
+  const CDR_B = "https://other.example.org/openehr/rest/v1";
+
+  it("includes the CDR's identity, so one ehr_id on two CDRs is two subjects", () => {
+    const a = testPeople.subject("patient", EHR_1, CDR_A);
+    const b = testPeople.subject("patient", EHR_1, CDR_B);
+    expect(a).not.toBe(b);
+    expect(a).toBe(unlistedPatientSub(EHR_1, CDR_A));
+  });
+
+  it("never maps an ehr_id of a remote CDR to a fixture patient", () => {
+    expect(testPeople.subject("patient", EHR_1)).toBe("patient-01");
+    expect(testPeople.subject("patient", EHR_1, CDR_A)).not.toBe("patient-01");
+    expect(testPeople.subject("patient", EHR_1, CDR_A)).not.toBe(unlistedPatientSub(EHR_1));
+  });
+
+  it("is stable for the same CDR and ehr_id, and reads as a patient", () => {
+    const sub = testPeople.subject("patient", EHR_2, CDR_A);
+    expect(testPeople.subject("patient", EHR_2, CDR_A)).toBe(sub);
+    expect(testPeople.isPatient(sub)).toBe(true);
+  });
+});

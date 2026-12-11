@@ -21,6 +21,7 @@ import {
   DISCOVERY_LIMIT,
   listEhrs,
   patientBirthDate,
+  REMOTE_DISCOVERY_LIMIT,
   readNamedEhrs,
   serverDay,
 } from "./ehrs";
@@ -162,7 +163,7 @@ describe("listEhrs", () => {
     expect(result.ehrs[0]?.display?.name.family).toBe("Brandsma");
     expect(result.discovery).toEqual({
       mode: "both",
-      outcome: { ok: true, found: 7, truncated: false },
+      outcome: { ok: true, found: 7, limit: DISCOVERY_LIMIT, truncated: false },
     });
   });
 
@@ -268,9 +269,34 @@ describe("listEhrs", () => {
     expect(result.ehrs).toHaveLength(DISCOVERY_LIMIT);
     expect(result.discovery).toEqual({
       mode: "aql",
-      outcome: { ok: true, found: DISCOVERY_LIMIT, truncated: true },
+      outcome: { ok: true, found: DISCOVERY_LIMIT, limit: DISCOVERY_LIMIT, truncated: true },
     });
     expect(result.ehrs[0]?.state).toMatchObject({ timeCreated: null });
+  });
+
+  it(`lists at most ${REMOTE_DISCOVERY_LIMIT} EHRs of a remote CDR and says so (docs/architecture.md 3.12, R13)`, async () => {
+    const rows = Array.from({ length: REMOTE_DISCOVERY_LIMIT + 1 }, (_, index) => [
+      `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    ]);
+    const result = await listEhrs(
+      fetchAnswering({ rows }),
+      withMode("aql"),
+      fixedClock(1_800_000_000),
+      {
+        discoveryLimit: REMOTE_DISCOVERY_LIMIT,
+      },
+    );
+    if (!result.ok) throw new Error(result.problem.message);
+    expect(result.ehrs).toHaveLength(REMOTE_DISCOVERY_LIMIT);
+    expect(result.discovery).toEqual({
+      mode: "aql",
+      outcome: {
+        ok: true,
+        found: REMOTE_DISCOVERY_LIMIT,
+        limit: REMOTE_DISCOVERY_LIMIT,
+        truncated: true,
+      },
+    });
   });
 });
 

@@ -17,10 +17,12 @@ import {
   formValuesOf,
   type LaunchSearch,
   launchSearchSchema,
+  pickerCdrOf,
 } from "@/lib/launch/form-values";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 import { pickerQueries } from "@/server/pickers/queries";
+import { remoteCdrQueries } from "@/server/remote-cdr/queries";
 
 const DOCS_URL = "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/";
 
@@ -39,14 +41,16 @@ export const Route = createFileRoute("/")({
   search: { middlewares: [stripSearchParams({ ...DEFAULT_LAUNCH_SEARCH, tab: "launch" })] },
   loaderDeps: ({ search }) => valuesOf(search),
   loader: async ({ context: { queryClient }, deps }) => {
+    const cdr = pickerCdrOf(deps);
     const [ehrs] = await Promise.all([
-      queryClient.ensureQueryData(pickerQueries.ehrList()),
+      queryClient.ensureQueryData(pickerQueries.ehrList(cdr)),
+      queryClient.ensureQueryData(remoteCdrQueries.mode()),
       queryClient.ensureQueryData(pickerQueries.practitioners()),
     ]);
     const values = withDefaultEhr(deps, ehrs);
     const only = onlyEhrId(values.ehrIds);
     // The episodes stream in behind the picker's own Suspense boundary.
-    if (only !== undefined) void queryClient.prefetchQuery(pickerQueries.episodeList(only));
+    if (only !== undefined) void queryClient.prefetchQuery(pickerQueries.episodeList(only, cdr));
     // Values with a problem are shown in the form; only valid ones are encoded.
     if (toLaunchRequest(values).ok) {
       await queryClient.ensureQueryData(launchOutputQueryOptions(values));
@@ -63,7 +67,7 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const search = Route.useSearch();
-  const { data: ehrs } = useSuspenseQuery(pickerQueries.ehrList());
+  const { data: ehrs } = useSuspenseQuery(pickerQueries.ehrList(pickerCdrOf(valuesOf(search))));
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">

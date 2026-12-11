@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
 import type { ProxyFailure } from "./errors";
-import { type ForwardContext, preflightJson } from "./forward";
+import { cdrName, type ForwardContext, preflightJson } from "./forward";
 
 /** The definition of one stored query at one exact version, as the CDR holds it. */
 export interface StoredQueryText {
@@ -36,26 +36,23 @@ function badGateway(description: string): Result<never, ProxyFailure> {
 function definitionOf(
   value: unknown,
   name: string,
+  who: string,
 ): Result<StoredQueryText & { readonly order: readonly number[] }, ProxyFailure> {
   const parsed = storedQuerySchema.safeParse(value);
   if (!parsed.success) {
-    return badGateway(
-      `the configured CDR answered stored query ${name} without name, type, version and q`,
-    );
+    return badGateway(`${who} answered stored query ${name} without name, type, version and q`);
   }
   if (parsed.data.name !== name) {
-    return badGateway(`the configured CDR answered the definition of another query than ${name}`);
+    return badGateway(`${who} answered the definition of another query than ${name}`);
   }
   const order = semver(parsed.data.version);
   if (order === undefined) {
     return badGateway(
-      `the configured CDR answered stored query ${name} with a version that is not SEMVER major.minor.patch`,
+      `${who} answered stored query ${name} with a version that is not SEMVER major.minor.patch`,
     );
   }
   if (parsed.data.type.toUpperCase() !== "AQL") {
-    return badGateway(
-      `the configured CDR answered stored query ${name} with a type other than AQL`,
-    );
+    return badGateway(`${who} answered stored query ${name} with a type other than AQL`);
   }
   return ok({ version: parsed.data.version, q: parsed.data.q, order });
 }
@@ -73,34 +70,35 @@ export async function readStoredQuery(
   name: string,
   version: string | undefined,
 ): Promise<Result<StoredQueryText, ProxyFailure>> {
+  const who = cdrName(context.cdr);
   const segments = ["definition", "query", name, ...(version === undefined ? [] : [version])];
   const read = await preflightJson(context, segments);
   if (!read.ok) {
     return read.error.kind === "not-found"
       ? err({
           kind: "not-found",
-          description: `the configured CDR holds no stored query ${name}${version === undefined ? "" : ` at version ${version}`}`,
+          description: `${who} holds no stored query ${name}${version === undefined ? "" : ` at version ${version}`}`,
         })
       : read;
   }
   if (version !== undefined) {
-    const definition = definitionOf(read.value, name);
+    const definition = definitionOf(read.value, name, who);
     if (!definition.ok) return definition;
     const { value } = definition;
     if (value.version !== version && !value.version.startsWith(`${version}.`)) {
       return badGateway(
-        `the configured CDR answered version ${value.version} of stored query ${name}, which does not match ${version}`,
+        `${who} answered version ${value.version} of stored query ${name}, which does not match ${version}`,
       );
     }
     return ok({ version: value.version, q: value.q });
   }
   if (!Array.isArray(read.value)) {
-    return badGateway(`the configured CDR answered the list of stored query ${name} with no array`);
+    return badGateway(`${who} answered the list of stored query ${name} with no array`);
   }
   let latest: (StoredQueryText & { readonly order: readonly number[] }) | undefined;
   for (const entry of read.value) {
     if (Reflect.get(Object(entry), "name") !== name) continue;
-    const definition = definitionOf(entry, name);
+    const definition = definitionOf(entry, name, who);
     if (!definition.ok) return definition;
     if (latest === undefined || compare(definition.value.order, latest.order) > 0) {
       latest = definition.value;
@@ -109,7 +107,7 @@ export async function readStoredQuery(
   if (latest === undefined) {
     return err({
       kind: "not-found",
-      description: `the configured CDR holds no stored query ${name}`,
+      description: `${who} holds no stored query ${name}`,
     });
   }
   return ok({ version: latest.version, q: latest.q });

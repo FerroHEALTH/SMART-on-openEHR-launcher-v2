@@ -35,6 +35,7 @@ import { EhrFilters } from "./ehr-filters";
 import { ehrLabel } from "./ehr-labels";
 import { type EhrSelectMode, EhrTable } from "./ehr-table";
 import { IdEntry } from "./id-entry";
+import { usePickerCdr } from "./picker-cdr";
 import { useEhrRows } from "./use-ehr-rows";
 
 /** Rows on one page of the EHR picker. */
@@ -78,8 +79,11 @@ function DiscoveryNote({ discovery }: Readonly<{ discovery: EhrDiscovery }>) {
     <Collapsible className="text-sm text-muted-foreground">
       <p className="flex flex-wrap items-center gap-x-1">
         <InfoIcon aria-hidden="true" className="size-4" />
-        This list includes EHRs found by AQL. A not-queryable EHR shows only when the fixture names
-        it.
+        This list includes EHRs found by AQL. It shows at most {outcome.limit}. A not-queryable EHR
+        shows only when the fixture names it.
+        {outcome.truncated
+          ? ` The CDR holds more than ${outcome.limit}; add another by its ehr_id.`
+          : null}
         <CollapsibleTrigger asChild>
           <Button type="button" variant="link" size="sm" className="group h-6 px-1">
             Why
@@ -90,9 +94,6 @@ function DiscoveryNote({ discovery }: Readonly<{ discovery: EhrDiscovery }>) {
       <CollapsibleContent className="pt-1">
         AQL discovery runs a population query over every EHR of the CDR, and a CDR leaves out an EHR
         whose EHR_STATUS says it is not queryable. Add such an EHR by its ehr_id.
-        {outcome.truncated
-          ? ` The query found more than ${outcome.found} EHRs; the list shows the first ${outcome.found}.`
-          : null}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -113,6 +114,7 @@ export function EhrBrowser({
   searchRef,
 }: EhrBrowserProps) {
   const queryClient = useQueryClient();
+  const cdr = usePickerCdr();
   const { list, data } = useEhrRows(value);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState<EhrSort>(DEFAULT_SORT);
@@ -184,7 +186,7 @@ export function EhrBrowser({
       // accept shows a picked EHR that has a row; one the CDR has not confirmed has none to show.
       return rows.some((row) => row.ehrId === ehrId) ? null : `The EHR ${ehrId} is already picked.`;
     }
-    const result = await queryClient.fetchQuery(pickerQueries.ehrCheck(ehrId));
+    const result = await queryClient.fetchQuery(pickerQueries.ehrCheck(ehrId, cdr));
     return result.ok ? null : result.problem.message;
   }
   // NOTE: no specification governs this: our own design (#165). An EHR typed by ehr_id is shown,

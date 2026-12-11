@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useStore } from "@tanstack/react-form";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { withForm } from "@/components/form/app-form";
+import { PickerCdrProvider } from "@/components/pickers/picker-cdr";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
 import { splitList } from "@/lib/launch/form-request";
+import type { RemoteCdrChoice } from "@/lib/launch/options";
+import { remoteCdrQueries } from "@/server/remote-cdr/queries";
+import { CdrSection } from "./cdr-section";
 import {
   LAUNCH_KIND_CHOICES,
   type LaunchKind,
@@ -51,6 +56,17 @@ export const LaunchTab = withForm({
       (state) => (state.fieldMeta.accessTokenLifetime?.errors.length ?? 0) > 0,
     );
     const framed = useStore(form.store, (state) => state.values.simulateEhrFrame);
+    const cdrDescriptor = useStore(form.store, (state) => state.values.cdrDescriptor);
+    const cdrAuth = useStore(form.store, (state) => state.values.cdrAuth);
+    const cdrNamed = useStore(form.store, (state) => state.values.cdrUrl !== "");
+    const { data: remote } = useSuspenseQuery(remoteCdrQueries.mode());
+    const pickerCdr: RemoteCdrChoice | undefined = useMemo(
+      () =>
+        cdrDescriptor === ""
+          ? undefined
+          : { kind: "remote", auth: cdrAuth, descriptor: cdrDescriptor },
+      [cdrDescriptor, cdrAuth],
+    );
     const [moreOpen, setMoreOpen] = useState(false);
     const kind = launchKindOf(launchType, userType);
     const backend = launchType === "backend-service";
@@ -87,27 +103,32 @@ export const LaunchTab = withForm({
           </form.AppField>
         </FieldGroup>
         {backend ? null : (
-          <FieldGroup className="gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <form.AppField name="ehrIds">
-              {() => (
-                <EhrPickerField single={ehr} onPicked={() => form.setFieldValue("episodeId", "")} />
-              )}
-            </form.AppField>
-            {patient ? null : (
-              <form.AppField name="practitionerIds">
-                {() => <PractitionerPickerField />}
+          <PickerCdrProvider value={pickerCdr}>
+            <FieldGroup className="gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              <form.AppField name="ehrIds">
+                {() => (
+                  <EhrPickerField
+                    single={ehr}
+                    onPicked={() => form.setFieldValue("episodeId", "")}
+                  />
+                )}
               </form.AppField>
-            )}
-            <form.AppField name="episodeId">
-              {() => (
-                <EpisodePickerField
-                  ehrId={onlyEhr}
-                  mode={episodeMode}
-                  onModeChange={(next) => form.setFieldValue("episodeMode", next)}
-                />
+              {patient ? null : (
+                <form.AppField name="practitionerIds">
+                  {() => <PractitionerPickerField />}
+                </form.AppField>
               )}
-            </form.AppField>
-          </FieldGroup>
+              <form.AppField name="episodeId">
+                {() => (
+                  <EpisodePickerField
+                    ehrId={onlyEhr}
+                    mode={episodeMode}
+                    onModeChange={(next) => form.setFieldValue("episodeMode", next)}
+                  />
+                )}
+              </form.AppField>
+            </FieldGroup>
+          </PickerCdrProvider>
         )}
         <FieldGroup className="gap-6 lg:col-start-1">
           <form.AppField name="simulatedError">
@@ -156,7 +177,10 @@ export const LaunchTab = withForm({
               </FieldGroup>
             </FieldSet>
           )}
-          <Collapsible open={moreOpen || lifetimeSet || lifetimeInvalid} onOpenChange={setMoreOpen}>
+          <Collapsible
+            open={moreOpen || lifetimeSet || lifetimeInvalid || cdrNamed}
+            onOpenChange={setMoreOpen}
+          >
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" className="group -ml-2.5 h-9">
                 <ChevronDownIcon
@@ -177,11 +201,14 @@ export const LaunchTab = withForm({
                   />
                 )}
               </form.AppField>
-              {/* TODO(#42): offer a CDR the developer names beside the configured one. */}
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium">CDR</p>
-                <FieldDescription>The CDR this launcher is configured with.</FieldDescription>
-              </div>
+              {remote.mode === "off" ? (
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium">CDR</p>
+                  <FieldDescription>The CDR this launcher is configured with.</FieldDescription>
+                </div>
+              ) : (
+                <CdrSection form={form} sessionMode={remote.mode === "session"} />
+              )}
             </CollapsibleContent>
           </Collapsible>
         </FieldGroup>

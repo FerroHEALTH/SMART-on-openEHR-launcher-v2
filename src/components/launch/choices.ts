@@ -197,6 +197,9 @@ export const FIELD_NAMES: Readonly<Record<LaunchFormField | "form", string>> = {
   simulatedError: "Simulated error",
   accessTokenLifetime: "Access token lifetime",
   launchUrl: "Launch URL",
+  cdrUrl: "CDR base URL",
+  cdrAuth: "CDR login",
+  cdrDescriptor: "CDR check",
   form: "Launch options",
 };
 

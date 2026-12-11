@@ -7,6 +7,7 @@ import { getLauncherOrigin } from "../config/runtime";
 import { getPeople } from "../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../discovery/features";
 import { getKeyRing } from "../keys/runtime";
+import { getRemoteContext } from "../remote-cdr/runtime";
 import { type AuthorizePath, authorize } from "./authorize";
 import { toResponse } from "./response";
 
@@ -19,6 +20,7 @@ export async function serveAuthorizeNow(request: Request, path: AuthorizePath): 
     signing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
+    remote: await getRemoteContext(),
     people: await getPeople(),
   });
   return toResponse(outcome, request.method);

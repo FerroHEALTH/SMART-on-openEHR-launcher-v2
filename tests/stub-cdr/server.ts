@@ -3,6 +3,7 @@
 
 // The stub CDR the e2e journeys run the launcher against, so no journey reaches a real CDR:
 // `node tests/stub-cdr/server.ts`, with STUB_CDR_PORT and STUB_CDR_AUTHORIZATION set.
+import { readFileSync } from "node:fs";
 import { createStubCdr } from "../fixtures/stub-cdr.ts";
 import { createStubCdrServer } from "../fixtures/stub-cdr-http.ts";
 
@@ -24,3 +25,16 @@ createStubCdrServer(stub, BASE, (url, _request, response) => {
   }
   return false;
 }).listen(port, "127.0.0.1");
+
+// A second stub over https stands in for a CDR the developer names (the remote CDR journey).
+const remotePort = process.env["STUB_REMOTE_CDR_PORT"];
+const remoteAuthorization = process.env["STUB_REMOTE_CDR_AUTHORIZATION"];
+const tlsDir = process.env["STUB_REMOTE_CDR_TLS_DIR"];
+if (remotePort !== undefined && remoteAuthorization !== undefined && tlsDir !== undefined) {
+  const tls = {
+    cert: readFileSync(`${tlsDir}/cert.pem`, "utf8"),
+    key: readFileSync(`${tlsDir}/key.pem`, "utf8"),
+  };
+  const remote = createStubCdr(remoteAuthorization, BASE);
+  createStubCdrServer(remote, BASE, () => false, tls).listen(Number(remotePort), "127.0.0.1");
+}

@@ -8,6 +8,7 @@ import { toNumericDate } from "../clock";
 import type { Issuer } from "../discovery/issuer";
 import { simulatedDescription, simulates } from "../launch/simulated";
 import { sealedScope } from "./authorization-code";
+import { grantCdr } from "./cdr";
 import { assertionContextOf } from "./client-assertion";
 import { authenticateClient, type PresentedClient } from "./client-auth";
 import { oauthError, type TokenFailure } from "./errors";
@@ -95,6 +96,8 @@ export async function refresh(
       oauthError("invalid_grant", "refresh_token holds no offline_access or online_access"),
     );
   }
+  const cdr = await grantCdr(options, grant.cdr, context, { from: "refresh", fam: grant.fam });
+  if (!cdr.ok) return cdr;
   if (!context.spent.spend("refresh", grant.jti, exp, now)) {
     return err(revokeFamily(grant.fam, context));
   }
@@ -116,6 +119,7 @@ export async function refresh(
         // NOTE: OpenID Connect Core 1.0 §12.2: a refresh response "might not contain an
         // id_token"; the launcher issues one at the code exchange only.
         idToken: undefined,
+        cdr: cdr.value,
       },
       context,
     ),

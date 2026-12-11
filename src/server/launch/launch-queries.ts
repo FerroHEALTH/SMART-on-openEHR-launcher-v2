@@ -9,7 +9,10 @@ import type { LaunchFormValues } from "../../lib/launch/form-values";
 import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
 import { getKeyRing } from "../keys/runtime";
-import { buildLaunchOutput } from "./launch-output";
+import { bindLaunchToBrowser } from "../remote-cdr/bind-launch";
+import { browserRequest } from "../remote-cdr/request";
+import { getRemoteContext } from "../remote-cdr/runtime";
+import { buildLaunchOutput, type LaunchOutput } from "./launch-output";
 
 /**
  * Encodes the launch form values into the launch URL, the issuer and the `launch` value.
@@ -19,9 +22,17 @@ import { buildLaunchOutput } from "./launch-output";
  */
 export const encodeLaunch = createServerFn({ method: "POST" })
   .validator(launchRequestSchema)
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<LaunchOutput> => {
     const { sealing } = await getKeyRing();
-    return buildLaunchOutput(data, { origin: getLauncherOrigin(), sealing, clock: systemClock });
+    const origin = getLauncherOrigin();
+    const bound = await bindLaunchToBrowser(data, await browserRequest(), {
+      remote: await getRemoteContext(),
+      sealing,
+      clock: systemClock,
+      launcherOrigin: origin,
+    });
+    if (!bound.ok) return { kind: "refused", ...bound.error };
+    return buildLaunchOutput(bound.value, { origin, sealing, clock: systemClock });
   });
 
 /** The query keys of the launch area. */

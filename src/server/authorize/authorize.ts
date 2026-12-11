@@ -13,6 +13,7 @@ import {
   scopeErrorCode,
   serializeScopeSet,
 } from "../../lib/scopes";
+import type { CdrConfig } from "../cdr/config";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
 import type { PeopleDirectory } from "../demo/people";
@@ -23,6 +24,15 @@ import { verifyJwt } from "../jose/jwt";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
 import { decodeOptionsCode } from "../launch/codec";
 import { simulatedDescription, simulates } from "../launch/simulated";
+import { REMOTE_PICKER_MAX_BYTES } from "../pickers/remote";
+import {
+  cdrTargetOf,
+  credentialFor,
+  type RemoteContext,
+  remoteCdrConfig,
+} from "../remote-cdr/context";
+import { CREDENTIAL_COOKIE } from "../remote-cdr/credential";
+import type { CdrTarget } from "../remote-cdr/descriptor";
 import {
   checkAudience,
   checkNonce,
@@ -42,7 +52,7 @@ import {
   page,
 } from "./outcome";
 import { collectParameters, readParameters } from "./parameters";
-import { readSession } from "./session";
+import { cookieValue, readSession } from "./session";
 
 /** The issuer an authorize request was made under. */
 export type AuthorizePath =
@@ -58,6 +68,8 @@ export interface AuthorizeContext {
   readonly features: ReadonlySet<Feature>;
   /** The simulated users, which give a signed-in account its `sub`. */
   readonly people: PeopleDirectory;
+  /** A CDR the developer named; absent means `REMOTE_CDR_MODE=off` (SSRF R1). */
+  readonly remote?: RemoteContext | undefined;
 }
 
 /** The path of the simulated sign-in, consent and picker pages under an issuer. */
@@ -232,7 +244,9 @@ async function hintNamesUser(
       { typ: "JWT", issuer, audience: client.clientId, acceptExpired: true },
       context.clock,
     );
-    return payload.sub === context.people.subject(client.options.userType, user.account);
+    const cdr = await cdrTargetOf(client.options, context.remote, context.sealing, context.clock);
+    const identity = cdr.ok ? cdrIdentity(cdr.value) : undefined;
+    return payload.sub === context.people.subject(client.options.userType, user.account, identity);
   } catch (error) {
     // NOTE: OpenID Connect Core 1.0 §3.1.2.1: a hint that does not verify names no signed-in
     // user, which the caller answers with login_required.
@@ -248,6 +262,17 @@ export interface PreparedRequest {
   readonly checked: CheckedRequest;
   /** The request's parameters, as the steps pages carry them. */
   readonly search: URLSearchParams;
+  /** The CDR of the launch. */
+  readonly cdr: CdrTarget;
+  /** The sealed credential of a remote CDR, copied from the cookie into the code (R1). */
+  readonly cdrCredential: string | undefined;
+  /** How the step pages reach a remote CDR; `undefined` for the configured CDR. */
+  readonly cdrConfig: CdrConfig | undefined;
+}
+
+/** Returns the base URL that scopes a patient's `sub` to a CDR the developer named. */
+export function cdrIdentity(cdr: CdrTarget): string | undefined {
+  return cdr.kind === "remote" ? cdr.descriptor.url : undefined;
 }
 
 /**
@@ -261,6 +286,7 @@ export async function prepareRequest(
   search: URLSearchParams,
   path: AuthorizePath,
   context: AuthorizeContext,
+  cookieHeader: string | null,
 ): Promise<Result<PreparedRequest, AuthorizeOutcome>> {
   const resolved = await resolveIssuer(path, context);
   if (!resolved.ok) return resolved;
@@ -279,7 +305,52 @@ export async function prepareRequest(
   if (!checked.ok) {
     return err(redirectError(client, state, checked.error.error, checked.error.description));
   }
-  return ok({ issuer, client, checked: checked.value, search });
+  const cdr = await cdrTargetOf(client.options, context.remote, context.sealing, context.clock);
+  // NOTE: docs/architecture.md section 3.12, SSRF R1: a launch whose CDR is off, expired or
+  // refused is invalid_request (RFC 6749 §4.1.2.1), sent once the redirect URI is trusted.
+  if (!cdr.ok) return err(redirectError(client, state, "invalid_request", cdr.error.description));
+  let cdrCredential: string | undefined;
+  let cdrConfig: CdrConfig | undefined;
+  if (cdr.value.kind === "remote" && context.remote !== undefined) {
+    const sealed = cookieValue(cookieHeader, CREDENTIAL_COOKIE);
+    const opened = await credentialFor(
+      cdr.value.descriptor,
+      cdr.value.descriptor.auth === "none" ? undefined : sealed,
+      context.remote,
+      context.clock,
+      {
+        form: "cookie",
+        sid: client.options.cdr.kind === "remote" ? client.options.cdr.sid : undefined,
+      },
+    );
+    if (!opened.ok) {
+      return err(
+        redirectError(
+          client,
+          state,
+          "invalid_request",
+          `${opened.error}; check the CDR in the launch form in this browser, then launch again`,
+        ),
+      );
+    }
+    cdrCredential = opened.value === undefined ? undefined : sealed;
+    cdrConfig = remoteCdrConfig(
+      cdr.value.descriptor,
+      opened.value,
+      context.remote,
+      { maxRequestBytes: 0 },
+      REMOTE_PICKER_MAX_BYTES,
+    );
+  }
+  return ok({
+    issuer,
+    client,
+    checked: checked.value,
+    search,
+    cdr: cdr.value,
+    cdrCredential,
+    cdrConfig,
+  });
 }
 
 /** Returns the launch context of an embedded launch, from its `launch` value. */
@@ -309,11 +380,12 @@ export async function issueCode(
       scope: serializeScopeSet(checked.granted),
       // NOTE: OpenID Connect Core 1.0 §2, §5.7: sub names the person and is never reassigned, so a
       // patient's is their fixture id, never the EHR id (docs/architecture.md section 3.11).
-      sub: context.people.subject(client.options.userType, user.account),
+      sub: context.people.subject(client.options.userType, user.account, cdrIdentity(prepared.cdr)),
       auth_time: user.authTime,
       ...launchContext,
       ...(checked.nonce === undefined ? {} : { nonce: checked.nonce }),
       opt: client.options,
+      ...(prepared.cdrCredential === undefined ? {} : { cdr: prepared.cdrCredential }),
     },
     context.clock,
   );
@@ -335,7 +407,7 @@ export async function authorize(
   if (!resolved.ok) return resolved.error;
   const search = await readParameters(request);
   if (!search.ok) return search.error;
-  const prepared = await prepareRequest(search.value, path, context);
+  const prepared = await prepareRequest(search.value, path, context, request.headers.get("cookie"));
   if (!prepared.ok) return prepared.error;
   const { issuer, client, checked } = prepared.value;
   const { granted, oidc } = checked;

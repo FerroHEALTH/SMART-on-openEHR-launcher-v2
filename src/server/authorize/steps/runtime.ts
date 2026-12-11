@@ -9,6 +9,8 @@ import { getPeople } from "../../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../../discovery/features";
 import { getFixture } from "../../fixture/runtime";
 import { getKeyRing } from "../../keys/runtime";
+import { remoteStepDirectory } from "../../pickers/remote";
+import { getRemoteContext } from "../../remote-cdr/runtime";
 import type { AuthorizePath } from "../authorize";
 import { cdrStepDirectory } from "./directory";
 import { toStepsResponse } from "./response";
@@ -22,11 +24,13 @@ async function stepsContext(): Promise<StepsContext> {
     signing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
+    remote: await getRemoteContext(),
     people: await getPeople(),
     directory: cdrStepDirectory(
       async () => ({ client: await getCdrClient(), fixture: await getFixture() }),
       systemClock,
     ),
+    remoteDirectory: (cdr) => remoteStepDirectory(cdr, getFixture, systemClock),
   };
 }
 

@@ -17,6 +17,7 @@ import type { Issuer } from "../discovery/issuer";
 import { signJwt } from "../jose/jwt";
 import { simulates } from "../launch/simulated";
 import { sealedScope } from "./authorization-code";
+import { grantCdr } from "./cdr";
 import { assertionContextOf } from "./client-assertion";
 import {
   type AuthenticatedClient,
@@ -62,6 +63,10 @@ export async function clientCredentials(
   }
   const scope = grantBackendScope(parameters.scope, options.client);
   if (!scope.ok) return scope;
+  // NOTE: docs/architecture.md section 3.12 (R1): a backend service reaches a remote CDR without a
+  // credential only, and never while REMOTE_CDR_MODE is off.
+  const cdr = await grantCdr(options, undefined, context, undefined);
+  if (!cdr.ok) return cdr;
   const expiresIn = options.accessTokenLifetime ?? BACKEND_ACCESS_TOKEN_LIFETIME_SECONDS;
   return ok(await issueBackendToken(issuer, client.value, scope.value, expiresIn, context));
 }

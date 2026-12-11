@@ -8,12 +8,14 @@
  * - `invalid-build-info`: the build's version or commit.
  * - `invalid-cdr`: a `CDR_*` variable or the CDR password file.
  * - `invalid-fixture`: `LAUNCHER_FIXTURE_FILE` or the fixture it names.
+ * - `invalid-remote-cdr`: a `REMOTE_CDR_*` variable or the remote CDR key it names.
  */
 export type ConfigErrorKind =
   | "invalid-origin"
   | "invalid-build-info"
   | "invalid-cdr"
-  | "invalid-fixture";
+  | "invalid-fixture"
+  | "invalid-remote-cdr";
 
 /**
  * A refused configuration value. The server does not start with one; the message names the

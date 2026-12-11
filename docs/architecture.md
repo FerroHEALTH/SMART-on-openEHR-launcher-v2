@@ -1713,16 +1713,25 @@ check returns a signed CDR descriptor for the launch options code, which
 carries no secret, only `fp`, an HMAC-SHA-256 fingerprint of the base URL and
 credential under the sealing key, truncated to 128 bits. Authorize reads the
 cookie, checks its `fp` against the descriptor, and copies the JWE into the
-code; the token endpoint copies it into the access and refresh tokens as a
-private claim; the proxy opens it per request, checks its base URL against
-the descriptor and sends the credential to that CDR. Introspection never
-returns it. A code that names a session credential must carry a registered
-`client_id` and exact `redirect_uris`, so a third party driving the
-developer's browser cannot have the code sent elsewhere; PKCE stops a stolen
-code being redeemed (`rfc7636 §1`). The credential never enters a launch URL
-or a standalone base URL (`rfc9700 §4.3`; ASVS 5.0 14.2.1). A credential
-sealed into the launch code is refused, because it would turn every shared
-launch URL into a long-lived key to the developer's CDR. A credential-free
+code. The cookie holds a random session id `sid`; the launch encoder reads
+the cookie of a request from the launch form's own origin and seals that
+`sid` into the options code, and authorize refuses a code whose `sid` is not
+the one of the cookie it receives (`invalid_request`, no code), so a code a
+third party encodes with a copied descriptor cannot spend this browser's
+cookie. The token endpoint re-seals the credential under its own `typ`
+(`cdr-token+jwe`), bound to the token family, into the access and refresh
+tokens as a private claim; the access token also names the CDR choice, which
+an EHR launch's plain issuer does not. The proxy opens the claim per
+request, checks its family and its base URL against the descriptor and sends
+the credential to that CDR. Introspection never returns it. A code that
+names a session credential must carry a registered `client_id` and exact
+`redirect_uris`; that alone does not stop a third party, who can register
+their own client, which is why the `sid` binding exists. PKCE stops a stolen
+code being redeemed (`rfc7636 §1`). The credential never enters a launch URL,
+a shared launch-form link or a standalone base URL (`rfc9700 §4.3`; ASVS 5.0
+14.2.1). A credential sealed into the launch code is refused, because it
+would turn every shared launch URL into a long-lived key to the developer's
+CDR. A credential-free
 CDR uses the same design without the cookie. Backend services have no
 browser, so they reach open CDRs only. The model is our own design.
 
@@ -1746,7 +1755,7 @@ R16 as on #41; they are distinct from the decisions R1 to R6 of section 8.
 | SSRF R12 | Connect 2 s, response headers 10 s, body 30 s; past them the proxy answers 504. |
 | SSRF R13 | 1 MiB for check and picker responses, `REMOTE_CDR_MAX_RESPONSE_BYTES` for proxied bodies; past it, 502. |
 | SSRF R14 | A proxied response keeps its `Content-Type` only from an allowlist (`application/json`, `application/problem+json`, `application/xml`, `application/openehr.wt+json` and the openEHR types section 3.10 needs), and carries `Content-Security-Policy: sandbox; default-src 'none'` and `X-Content-Type-Options: nosniff`. |
-| SSRF R15 | The check endpoint 10 per minute per client address, proxy calls 300 per minute per access token, at most 8 connections per remote origin (ASVS 5.0 2.4.1); the client address is the last hop Caddy appends. |
+| SSRF R15 | The check endpoint 10 per minute per client address, proxy calls 300 per minute per access token, at most 8 connections per remote origin and 64 in all (ASVS 5.0 2.4.1); the client address is the last hop Caddy appends when `REMOTE_CDR_TRUST_PROXY=true`, else the socket peer, and an IPv6 client counts by its /64 (R17, R18). |
 | SSRF R16 | Errors name the rule that failed, never a resolved address or a response body; logs carry the host, the status and the request id, never the credential or a body. |
 
 The ASVS 5.0 references beside these are 1.3.6 (an allowlist of protocols,
@@ -1813,6 +1822,13 @@ on `localhost` or a private network runs the image and sets `CDR_BASE_URL`
 instead.
 
 **R6.** Port 443 is the default, and the rate limits are those of SSRF R15.
+
+**As built (#42).** Where the text above left a choice open, the build took
+the strict one and records it as R7 to R14 in section 8: the descriptor is
+sealed rather than signed, `fp` uses an HKDF-derived key of the remote CDR
+key, `REMOTE_CDR_MODE=open` takes no credential, and the pickers read one
+page of 50 rows and say so. The security review of #168 added R15 to R21. The same `sub` rule as section 3.11 adds the CDR's
+canonical base URL, so one `ehr_id` on two CDRs is two subjects.
 
 ### 3.13 The launcher pages
 
@@ -2031,11 +2047,12 @@ comes from a file only. No specification governs the names: our own design.
 | `REMOTE_CDR_SEAL_KEY_PREVIOUS` | no | | the previous key, for rotation |
 | `REMOTE_CDR_SEAL_KEY_PREVIOUS_FILE` | no | | a file that holds the previous key |
 | `REMOTE_CDR_ALLOW_HOSTS` | no | | when set, only these hostnames (OWASP Case 1) |
-| `REMOTE_CDR_DENY_CIDRS` | no | `167.233.172.220/32,2a01:4f8:1c16:5d4::1/128` | extra refused ranges |
+| `REMOTE_CDR_DENY_CIDRS` | with `open` or `session` | `167.233.172.220/32,2a01:4f8:1c16:5d4::1/128` | the host's own networks, refused besides the special-purpose ranges; startup stops without it (N2) |
 | `REMOTE_CDR_ALLOWED_PORTS` | no, default `443` | `443` | |
 | `REMOTE_CDR_MAX_RESPONSE_BYTES` | no, default `16777216` | | |
 | `REMOTE_CDR_CHECKS_PER_MINUTE` | no, default `10` | | per client address |
-| `REMOTE_CDR_REQUESTS_PER_MINUTE` | no, default `300` | | per access token |
+| `REMOTE_CDR_REQUESTS_PER_MINUTE` | no, default `300` | | per access token at the proxy, and per client address for picker reads |
+| `REMOTE_CDR_TRUST_PROXY` | no, default `false` | `true` | `true` keys the rate limits on the last `X-Forwarded-For` hop, which Caddy sets; else the socket's peer (S2) |
 
 The CDR password and the two sealing keys are secrets: they come from their
 variable or a file (C1), are read under `src/server/`, and never reach a
@@ -2301,6 +2318,21 @@ corrected D6, S4 and S7 and changed P1.
 | R4: FerroEHR is asked for an egress rule for the launcher container before R2 switches on | owner decision 2026-12-10 | a FerroEHR change, made in FerroEHR |
 | R5: a remote CDR reports ITS-REST 1.0.2, 1.0.3 or 1.1.0 and answers a population AQL over `EHR`; the check holds for 24 hours | `its-rest operations/options.yaml`, `docs/query/Request.md`; the version set is our own design | none |
 | R6: remote CDRs on port 443 by default, with the rate limits of SSRF R15 | OWASP ASVS 5.0 2.4.1; our own design | none |
+| R7: the CDR descriptor is a compact JWE (`typ` `cdr+jwe`) sealed with the launcher's sealing key for 24 hours, not a JWS | section 1.1 (D1: what only the launcher reads is sealed, which authenticates it as a signature would); our own design (#42) | none |
+| R8: the descriptor's `fp` is HMAC-SHA-256 under a key derived with HKDF-SHA-256 from the remote CDR key, over the canonical URL and the credential, truncated to 128 bits, and checked against the current and previous key | our own design (#42): the remote CDR key never serves two algorithms, and the launcher's sealing key never touches a credential | none |
+| R9: `__Host-cdr` is `SameSite=Lax`, so the app's top-level navigation to authorize carries it; `Strict` would drop it on every launch from an app on another site, so the `sid` binding of R15 stops a cross-site launch instead | draft-ietf-httpbis-rfc6265bis, the `__Host-` prefix and `SameSite`; our own design (#42, #168) | none |
+| R10: `REMOTE_CDR_MODE=open` serves credential-free CDRs only, and a backend service reaches a credential-free CDR only | section 3.12 (R1: backend services have no browser); our own design (#42) | none |
+| R11: the compatibility check is a POST server function that answers 403 to a request whose `Origin` is not the launcher's, and counts checks per client address: the last `X-Forwarded-For` hop only with `REMOTE_CDR_TRUST_PROXY=true`, else the socket peer | OWASP ASVS 5.0 3.5.1; SSRF R15; our own design (#42, #168) | none |
+| R12: a relayed `Content-Type` outside the ITS-REST 1.1.0 media types (JSON, problem JSON, XML, the web template and its flat and structured forms, `text/plain`) becomes `application/octet-stream`, for both CDR kinds | SSRF R14; our own design (#42) | none |
+| R13: the pickers read one page of 50 EHRs from a remote CDR, with no `EHR_STATUS` read and no fixture patient, and say in plain view that the list shows at most 50 and that another EHR is added by its `ehr_id`; a patient's `sub` on a remote CDR hashes the canonical base URL with the `ehr_id` | section 3.11; `oidc core §5.7` (E10); our own design (#42, #168) | none |
+| R14: an end-to-end run swaps the remote network (resolver, address rule, trust anchors) through a `globalThis` symbol that only code loaded with `node --import` can set; a server that finds one says so on stderr | no specification governs this: our own design (#42) | none |
+| R15: the credential cookie holds a random 128-bit `sid`; the launch encoder seals it into the options code only for a request from the launch form's origin that carries the cookie, and authorize refuses a code whose `sid` differs from the cookie's (`invalid_request`, no code); the launch page URL never carries the descriptor | OWASP ASVS 5.0 3.5.1; `rfc6749 §4.1.2.1`; our own design (#168, B1) | none |
+| R16: the access and refresh tokens carry the credential re-sealed under `typ` `cdr-token+jwe`, bound to the token family `fam` and expiring with the cookie; the cookie reader refuses that `typ`, and the proxy refuses a claim of another family | RFC 7516; `rfc8725 §3.11` (explicit typing); our own design (#168, S1) | none |
+| R17: each rate limiter holds at most 10,000 live keys in window order, drops expired windows from the front, and refuses a new key past the cap until the oldest window ends (fail closed); an IPv6 client is keyed by its /64, an IPv4-mapped one by its IPv4 address | `rfc4291 §2.5.1`; SSRF R15; our own design (#168, S2) | none |
+| R18: the remote agent holds at most 64 connections in all (8 per origin), and an exchange past that is refused at once (proxy 503 with `Retry-After`); a picker read of a remote CDR needs the launcher's `Origin` or `Sec-Fetch-Site: same-origin` and counts against `REMOTE_CDR_REQUESTS_PER_MINUTE` per client address | `rfc9110 §15.6.4`; OWASP ASVS 5.0 3.5.1; SSRF R15; our own design (#168, S3) | none |
+| R19: startup refuses a remote CDR key equal to `LAUNCHER_SEAL_KEY` or `LAUNCHER_SEAL_KEY_PREVIOUS`, and refuses `open` or `session` without `REMOTE_CDR_DENY_CIDRS` | C1; SSRF R9; our own design (#168, N1, N2) | none |
+| R20: the compatibility check answers whether a credential opens a CDR, so it is a credential oracle for any CDR the URL rules admit; the launcher tolerates that, limited to `REMOTE_CDR_CHECKS_PER_MINUTE` (10) per client address, because a developer needs the answer and the CDR's own lockout still applies | no specification governs this: our own design (#168, N3) | none |
+| R21: the access token of a remote launch names the CDR choice (`cdr_choice`, the login kind and the sealed descriptor), so the proxy of the plain issuer serves an EHR launch's remote CDR; a token whose choice differs from its sim issuer's launch is `invalid_token` | `rfc9068 §2.2.2` (private claims); our own design (#168) | none |
 | The launcher targets openEHR ITS-REST Release 1.1.0 and AQL from QUERY Release 1.1.0 | the release ships SMART on openEHR; owner decision 2026-12-10 (#8) | none |
 | The launcher is licensed Apache-2.0, copyright Cadasto B.V., a developer tool in the FerroHEALTH organisation and not a family product | owner decision 2026-12-10 | none |
 | The mock authorization server uses no FerroHEALTH product, FerroSMART included | owner decision 2026-12-10 | none |

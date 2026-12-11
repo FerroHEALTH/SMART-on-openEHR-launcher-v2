@@ -8,7 +8,7 @@ import {
   type IncomingMessage,
   type RequestOptions,
 } from "node:http";
-import { request as httpsRequest } from "node:https";
+import { type Agent, request as httpsRequest } from "node:https";
 import { Socket } from "node:net";
 import type { Readable } from "node:stream";
 
@@ -16,10 +16,29 @@ import type { Readable } from "node:stream";
  * Why an exchange with the CDR failed before it answered.
  *
  * - `connect-timeout`: no connection within the connect timeout.
+ * - `headers-timeout`: no response headers within the headers timeout.
  * - `request-timeout`: no complete answer within the request timeout.
+ * - `refused-address`: the host name resolves to an address the launcher never reaches.
+ * - `too-large`: the answer is over the size cap of the reader.
+ * - `busy`: the agent already holds as many exchanges as its `maxTotalSockets`.
  * - `unreachable`: the connection failed or broke.
  */
-export type CdrTransportErrorKind = "connect-timeout" | "request-timeout" | "unreachable";
+export type CdrTransportErrorKind =
+  | "connect-timeout"
+  | "headers-timeout"
+  | "request-timeout"
+  | "refused-address"
+  | "too-large"
+  | "busy"
+  | "unreachable";
+
+/**
+ * Thrown by a guarded DNS lookup when a host name resolves to an address the launcher never
+ * reaches; the message names the host and the rule, never the address.
+ */
+export class AddressRefusedError extends Error {
+  override readonly name = "AddressRefusedError";
+}
 
 /** A failed exchange with the CDR; the message names neither the credential nor a body. */
 export class CdrTransportError extends Error {
@@ -59,14 +78,41 @@ export interface CdrReply {
   readonly body: Readable;
 }
 
-/** The two time limits of every exchange with the CDR (docs/architecture.md section 4). */
+/** The time limits of every exchange with the CDR (docs/architecture.md section 4). */
 export interface CdrTransportLimits {
   readonly connectTimeoutMs: number;
   readonly requestTimeoutMs: number;
+  /** The longest the launcher waits for the response headers; unset waits the request timeout. */
+  readonly headersTimeoutMs?: number | undefined;
+  /**
+   * The agent that opens every connection, with its own DNS lookup and trust anchors: the
+   * guarded agent of a remote CDR (docs/architecture.md section 3.12). Unset uses Node's default.
+   */
+  readonly agent?: Agent | undefined;
 }
 
 /** Opens the connection of one exchange; injected by tests in place of the agent's socket. */
 export type CreateConnection = NonNullable<RequestOptions["createConnection"]>;
+
+/** The exchanges open on each agent, counted from send to close. */
+const openExchanges = new WeakMap<Agent, number>();
+
+/**
+ * Takes one exchange slot of an agent, or returns `false` when it already holds
+ * `maxTotalSockets` exchanges; the caller releases the slot with the returned function.
+ */
+function takeSlot(agent: Agent | undefined): (() => void) | false {
+  if (agent === undefined || !Number.isFinite(agent.maxTotalSockets)) return () => undefined;
+  const held = openExchanges.get(agent) ?? 0;
+  if (held >= agent.maxTotalSockets) return false;
+  openExchanges.set(agent, held + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openExchanges.set(agent, (openExchanges.get(agent) ?? 1) - 1);
+  };
+}
 
 function isConnected(socket: unknown): boolean {
   return socket instanceof Socket && !socket.connecting && !socket.pending;
@@ -88,14 +134,41 @@ export function sendToCdr(
   createConnection?: CreateConnection,
 ): Promise<CdrReply> {
   return new Promise((resolve, reject) => {
+    const release = takeSlot(limits.agent);
+    if (release === false) {
+      // NOTE: docs/architecture.md section 3.12, SSRF R15 (S3): past the total cap an exchange is
+      // refused at once, never queued behind the agent's sockets.
+      reject(
+        new CdrTransportError(
+          "busy",
+          "the launcher holds as many connections to CDRs developers named as it allows; try again shortly",
+          0,
+        ),
+      );
+      return;
+    }
     const send = exchange.url.protocol === "https:" ? httpsRequest : httpRequest;
     let response: IncomingMessage | undefined;
     let connectTimer: NodeJS.Timeout | undefined;
+    let headersTimer: NodeJS.Timeout | undefined;
     const request: ClientRequest = send(exchange.url, {
       method: exchange.method,
       headers: exchange.headers,
-      ...(createConnection === undefined ? {} : { createConnection }),
+      ...(limits.agent === undefined ? {} : { agent: limits.agent }),
+      ...(createConnection === undefined || limits.agent !== undefined ? {} : { createConnection }),
     });
+    const { headersTimeoutMs } = limits;
+    if (headersTimeoutMs !== undefined) {
+      headersTimer = setTimeout(() => {
+        request.destroy(
+          new CdrTransportError(
+            "headers-timeout",
+            `the CDR sent no response headers within ${headersTimeoutMs} ms`,
+            headersTimeoutMs,
+          ),
+        );
+      }, headersTimeoutMs);
+    }
     const deadline = setTimeout(() => {
       const error = new CdrTransportError(
         "request-timeout",
@@ -108,7 +181,9 @@ export function sendToCdr(
     const stopTimers = () => {
       clearTimeout(deadline);
       clearTimeout(connectTimer);
+      clearTimeout(headersTimer);
     };
+    request.once("close", release);
     const abort = () => request.destroy(exchange.signal?.reason);
     exchange.signal?.addEventListener("abort", abort, { once: true });
     request.on("socket", (socket) => {
@@ -132,6 +207,10 @@ export function sendToCdr(
         reject(error);
         return;
       }
+      if (error instanceof AddressRefusedError) {
+        reject(new CdrTransportError("refused-address", error.message, 0, { cause: error }));
+        return;
+      }
       reject(
         new CdrTransportError("unreachable", "the connection to the CDR failed", 0, {
           cause: error,
@@ -140,6 +219,7 @@ export function sendToCdr(
     });
     request.on("response", (message) => {
       clearTimeout(connectTimer);
+      clearTimeout(headersTimer);
       response = message;
       message.on("close", () => {
         stopTimers();

@@ -151,7 +151,10 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
         description: "or: a file that holds the previous remote CDR key",
       },
       { name: "REMOTE_CDR_ALLOW_HOSTS", description: "when set, only these hostnames" },
-      { name: "REMOTE_CDR_DENY_CIDRS", description: "extra refused address ranges" },
+      {
+        name: "REMOTE_CDR_DENY_CIDRS",
+        description: "the host's own networks; required with open or session",
+      },
       {
         name: "REMOTE_CDR_ALLOWED_PORTS",
         description: "the ports a named CDR may use",
@@ -169,8 +172,13 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
       },
       {
         name: "REMOTE_CDR_REQUESTS_PER_MINUTE",
-        description: "requests per access token",
+        description: "requests per access token, and picker reads per address",
         fallback: "300",
+      },
+      {
+        name: "REMOTE_CDR_TRUST_PROXY",
+        description: "true only behind a proxy that sets X-Forwarded-For",
+        fallback: "false",
       },
     ],
   },

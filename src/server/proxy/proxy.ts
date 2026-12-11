@@ -5,13 +5,16 @@ import { err, ok, type Result } from "../../lib/result";
 import type { CdrConfig } from "../cdr/config";
 import type { CreateConnection } from "../cdr/transport";
 import type { PeopleDirectory } from "../demo/people";
-import { type DiscoveryContext, type IssuerPath, resolveIssuer } from "../discovery/handler";
+import { type DiscoveryContext, type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
 import { openehrRestBase, plainIssuer } from "../discovery/issuer";
 import { answerOptions } from "../http/method-policy";
 import type { SigningKeys } from "../keys/key-ring";
+import { cdrTargetOf, type RemoteContext } from "../remote-cdr/context";
+import type { CdrTarget } from "../remote-cdr/descriptor";
 import type { SpentIdStore } from "../spent-ids";
 import { bearerFromHeader } from "../userinfo/bearer";
 import { type AccessFacts, type AccessSubject, checkAccess } from "./access";
+import { cdrOf, routeFlags } from "./cdr-target";
 import {
   type EndpointFlags,
   type EndpointMatch,
@@ -20,7 +23,7 @@ import {
   type ProxyEndpoint,
 } from "./endpoints";
 import type { ProxyFailure } from "./errors";
-import { type ForwardContext, forward, preflightJson } from "./forward";
+import { cdrName, type ForwardContext, forward, preflightJson } from "./forward";
 import { splitProxyPath } from "./path";
 import { PROXY_CROSS_ORIGIN, toProxyResponse } from "./response";
 import { readStoredQuery } from "./stored-query";
@@ -34,6 +37,8 @@ export interface ProxyContext extends DiscoveryContext {
   readonly people: Pick<PeopleDirectory, "isPatient" | "subject">;
   /** The spent ids the token endpoint writes, for the revoked refresh families. */
   readonly spent: SpentIdStore;
+  /** A CDR the developer named; absent means `REMOTE_CDR_MODE=off` (SSRF R1). */
+  readonly remote?: RemoteContext | undefined;
   /** Opens the CDR connection in tests; the agent's socket otherwise. */
   readonly createConnection?: CreateConnection | undefined;
 }
@@ -92,7 +97,7 @@ function factsFor(
         return read.error.kind === "not-found"
           ? err({
               kind: "not-found",
-              description: `the configured CDR holds no composition ${endpoint.preflightUid} in EHR ${endpoint.ehrId}`,
+              description: `${cdrName(context.cdr)} holds no composition ${endpoint.preflightUid} in EHR ${endpoint.ehrId}`,
             })
           : read;
       }
@@ -100,7 +105,7 @@ function factsFor(
       return id === undefined
         ? err({
             kind: "bad-gateway",
-            description: `the configured CDR answered composition ${endpoint.preflightUid} without archetype_details.template_id`,
+            description: `${cdrName(context.cdr)} answered composition ${endpoint.preflightUid} without archetype_details.template_id`,
           })
         : ok(id);
     },
@@ -137,13 +142,14 @@ function factsFor(
   };
 }
 
-function subjectOf(token: ProxyToken, context: ProxyContext): AccessSubject {
+function subjectOf(token: ProxyToken, context: ProxyContext, target: CdrTarget): AccessSubject {
+  const cdr = target.kind === "remote" ? target.descriptor.url : undefined;
   return {
     token,
     // NOTE: P6, SMART App Launch 2.2, "SMART's scopes are used to delegate access": a patient
     // signed in as the user reaches only their own EHR through user/ scopes.
     patientUser: context.people.isPatient(token.sub)
-      ? { ownsEhr: (ehrId) => context.people.subject("patient", ehrId) === token.sub }
+      ? { ownsEhr: (ehrId) => context.people.subject("patient", ehrId, cdr) === token.sub }
       : undefined,
   };
 }
@@ -157,14 +163,18 @@ async function handle(
   url: URL,
 ): Promise<Result<Response, { failure: ProxyFailure; realm: string }>> {
   const plainRealm = openehrRestBase(plainIssuer(context.origin));
-  const issuer = await resolveIssuer(issuerPath, context);
-  if (!issuer.ok) {
+  const resolved = await resolveIssuerOptions(issuerPath, context);
+  if (!resolved.ok) {
     return err({
-      failure: { kind: "not-found", description: `no issuer at this URL: ${issuer.error.message}` },
+      failure: {
+        kind: "not-found",
+        description: `no issuer at this URL: ${resolved.error.message}`,
+      },
       realm: plainRealm,
     });
   }
-  const realm = openehrRestBase(issuer.value);
+  const issuer = resolved.value.issuer;
+  const realm = openehrRestBase(issuer);
   const fail = (failure: ProxyFailure) => err({ failure, realm });
   // NOTE: no specification governs this: our own design; the token is checked before a body is
   // read, so an unauthenticated request costs no buffering (docs/architecture.md section 3.10).
@@ -175,13 +185,39 @@ async function handle(
   if (!bearer.ok) return fail(bearer.error);
   const token = await verifyProxyToken(
     bearer.value,
-    issuer.value,
+    issuer,
     context.signing,
     context.clock,
     context.spent,
   );
   if (!token.ok) return fail(token.error);
-  const body = await readBody(request, context.cdr.maxRequestBytes);
+  const issuerCdr = resolved.value.options.cdr;
+  const tokenCdr = token.value.cdrChoice;
+  if (
+    tokenCdr !== undefined &&
+    issuerCdr.kind === "remote" &&
+    tokenCdr.descriptor !== issuerCdr.descriptor
+  ) {
+    return fail({
+      kind: "invalid_token",
+      description: "the access token names another CDR than its issuer's launch",
+    });
+  }
+  // NOTE: docs/architecture.md section 3.12: a sim issuer names its CDR; under the plain issuer an
+  // EHR launch's signed token does, else the configured CDR serves.
+  const target = await cdrTargetOf(
+    {
+      ...resolved.value.options,
+      cdr: issuerCdr.kind === "remote" ? issuerCdr : (tokenCdr ?? issuerCdr),
+    },
+    context.remote,
+    context.sealing,
+    context.clock,
+  );
+  if (!target.ok) return fail({ kind: "invalid_token", description: target.error.description });
+  const cdr = await cdrOf(target.value, token.value, bearer.value, context);
+  if (!cdr.ok) return fail(cdr.error);
+  const body = await readBody(request, cdr.value.maxRequestBytes);
   if (!body.ok) return fail(body.error);
   if (hasFormToken(request.headers, body.value)) {
     // NOTE: RFC 6750 §3.1, invalid_request: a request that "uses more than one method for
@@ -193,13 +229,13 @@ async function handle(
     });
   }
   const forwarding: ForwardContext = {
-    cdr: context.cdr,
+    cdr: cdr.value,
     createConnection: context.createConnection,
     signal: request.signal,
   };
   const plan = await checkAccess(
     match.endpoint,
-    subjectOf(token.value, context),
+    subjectOf(token.value, context, target.value),
     factsFor(match.endpoint, request, url, body.value, forwarding),
   );
   if (!plan.ok) return fail(plan.error);
@@ -217,8 +253,8 @@ async function handle(
     plan.value,
     {
       cdrBases: [
-        context.cdr.baseUrl,
-        ...(context.cdr.publicBaseUrl === null ? [] : [context.cdr.publicBaseUrl]),
+        cdr.value.baseUrl,
+        ...(cdr.value.publicBaseUrl === null ? [] : [cdr.value.publicBaseUrl]),
       ],
       proxyBase: realm,
     },
@@ -227,8 +263,10 @@ async function handle(
   if (!relayed.ok) {
     if (relayed.error.kind === "bad-gateway" || relayed.error.kind === "gateway-timeout") {
       // NOTE: reliability.md, logs carry ids and status codes only, never a token or a body.
+      // NOTE: SSRF R16: the host of a remote CDR is logged, never the credential or a body.
+      const host = cdr.value.label === undefined ? "" : ` (${new URL(cdr.value.baseUrl).host})`;
       console.error(
-        `proxy: ${request.method} for client ${token.value.clientId} failed: ${relayed.error.kind}`,
+        `proxy: ${request.method} for client ${token.value.clientId}${host} failed: ${relayed.error.kind}`,
       );
     }
     return fail(relayed.error);
@@ -308,7 +346,7 @@ export function routeProxyRequest(
  * Answers one request to `{iss}/openehr/rest/v1/…`: the openEHR ITS-REST and AQL proxy.
  *
  * It routes the request with {@link routeProxyRequest}, then checks the access token (401), the
- * scopes (403) and forwards to the configured CDR, below its base only (docs/architecture.md
+ * scopes (403) and forwards to the CDR of the launch, below its base only (docs/architecture.md
  * section 3.10).
  */
 export async function serveProxy(
@@ -316,7 +354,7 @@ export async function serveProxy(
   issuerPath: IssuerPath,
   context: ProxyContext,
 ): Promise<Response> {
-  const route = routeProxyRequest(request, issuerPath, context.cdr);
+  const route = routeProxyRequest(request, issuerPath, await routeFlags(issuerPath, context));
   if (route.kind === "answer") return route.response;
   const outcome = await handle(
     request,

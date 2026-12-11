@@ -59,6 +59,7 @@ export async function createTokenHarness(): Promise<TokenHarness> {
     features: new Set(),
     spent,
     jwks,
+    remote: authorize.remote(),
   });
   return {
     ...authorize,

@@ -33,6 +33,9 @@ services:
       CDR_USERNAME: ferroehr-launcher
       CDR_PASSWORD_FILE: /run/secrets/cdr-password
       REMOTE_CDR_MODE: "off"
+      # Caddy sets X-Forwarded-For to the client address it saw (Caddy docs,
+      # reverse_proxy "Defaults"), so its last hop keys the rate limits (S2).
+      REMOTE_CDR_TRUST_PROXY: "true"
       # The V8 heap stays well inside the container limit below.
       NODE_OPTIONS: --max-old-space-size=384
     # Compose bind-mounts each file at /run/secrets/<name> with the owner and

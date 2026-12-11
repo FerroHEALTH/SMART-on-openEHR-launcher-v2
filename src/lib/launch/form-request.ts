@@ -98,6 +98,11 @@ function fieldOf(path: readonly PropertyKey[]): {
     }
     return { field: "form", subject: "The client:" };
   }
+  if (head === "cdr") {
+    return third === undefined && second === "auth"
+      ? { field: "cdrAuth", subject: "The CDR login:" }
+      : { field: "cdrDescriptor", subject: "The CDR check:" };
+  }
   if (head === "ehrIds") {
     return {
       field: "ehrIds",
@@ -264,6 +269,14 @@ function checkInteractiveForm(values: LaunchFormValues, issues: LaunchFormIssue[
   }
 }
 
+/** Returns the CDR choice of the form: the configured CDR, or the checked CDR the developer named. */
+function cdrOf(values: LaunchFormValues): unknown {
+  const descriptor = values.cdrDescriptor.trim();
+  return descriptor === ""
+    ? { kind: "configured" }
+    : { kind: "remote", auth: values.cdrAuth, descriptor };
+}
+
 /** Builds the untrusted launch options the form values describe, collecting the form's problems. */
 function draftOptions(values: LaunchFormValues, issues: LaunchFormIssue[]): unknown {
   const backend = values.launchType === "backend-service";
@@ -287,7 +300,7 @@ function draftOptions(values: LaunchFormValues, issues: LaunchFormIssue[]): unkn
     }
     return {
       launchType: values.launchType,
-      cdr: { kind: "configured" },
+      cdr: cdrOf(values),
       client: client(values, true, issues),
       ...optional,
     };
@@ -296,7 +309,7 @@ function draftOptions(values: LaunchFormValues, issues: LaunchFormIssue[]): unkn
   const episodeId = values.episodeId.trim();
   return {
     launchType: values.launchType,
-    cdr: { kind: "configured" },
+    cdr: cdrOf(values),
     client: client(values, false, issues),
     ehrIds: splitList(values.ehrIds),
     ...(episodeId === "" ? {} : { episodeId }),

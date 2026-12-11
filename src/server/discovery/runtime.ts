@@ -5,6 +5,7 @@ import "@tanstack/react-start/server-only";
 import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
 import { getKeyRing } from "../keys/runtime";
+import { getRemoteContext } from "../remote-cdr/runtime";
 import { IMPLEMENTED_FEATURES } from "./features";
 import {
   type DiscoveryContext,
@@ -21,6 +22,7 @@ async function context(): Promise<DiscoveryContext> {
     sealing,
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
+    remote: await getRemoteContext(),
   };
 }
 

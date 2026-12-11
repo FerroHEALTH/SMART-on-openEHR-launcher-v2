@@ -129,6 +129,18 @@ export function toProxyResponse(failure: ProxyFailure, realm: string, method: st
       return problemResponse(502, "Bad Gateway", failure.description);
     case "gateway-timeout":
       return problemResponse(504, "Gateway Timeout", failure.description);
+    case "busy": {
+      // NOTE: RFC 9110 §15.6.4: a 503 for a temporary overload, with Retry-After (§10.2.3).
+      const answer = problemResponse(503, "Service Unavailable", failure.description);
+      answer.headers.set("Retry-After", "1");
+      return answer;
+    }
+    case "too-many-requests": {
+      // NOTE: RFC 9110 §10.2.3: Retry-After says how many seconds to wait (SSRF R15).
+      const answer = problemResponse(429, "Too Many Requests", failure.description);
+      answer.headers.set("Retry-After", String(failure.retryAfterSeconds));
+      return answer;
+    }
     default: {
       const unreachable: never = failure;
       return unreachable;

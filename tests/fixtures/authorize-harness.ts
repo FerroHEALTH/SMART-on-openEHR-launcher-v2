@@ -16,6 +16,7 @@ import type { SealingKeys, SigningKeys } from "../../src/server/keys/key-ring";
 import { importSealingKey } from "../../src/server/keys/sealing-key";
 import { generateSigningKey } from "../../src/server/keys/signing-key";
 import { encodeLaunchValue, encodeOptionsCode } from "../../src/server/launch/codec";
+import type { RemoteContext } from "../../src/server/remote-cdr/context";
 import { AUTH_ORIGIN, T0 } from "./authorize";
 import { EHR_1, EPISODE_1 } from "./launch-options";
 import { testOrigin } from "./origin";
@@ -43,6 +44,10 @@ export interface AuthorizeHarness {
   simCode(input: Record<string, unknown>): Promise<string>;
   /** Encodes a `launch` value for `EHR_1` and `EPISODE_1` at `at`. */
   launchValue(input: Record<string, unknown>, at?: number): Promise<string>;
+  /** Sets the remote CDR context every later request runs with; `undefined` is mode off. */
+  setRemote(remote: RemoteContext | undefined): void;
+  /** The remote CDR context the requests run with. */
+  remote(): RemoteContext | undefined;
 }
 
 function value<T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T {
@@ -54,6 +59,7 @@ function value<T>(result: { ok: true; value: T } | { ok: false; error: unknown }
 export async function createAuthorizeHarness(): Promise<AuthorizeHarness> {
   const sealing: SealingKeys = { current: await importSealingKey(testSealText(), "test") };
   const signing: SigningKeys = { current: await generateSigningKey() };
+  let remote: RemoteContext | undefined;
   const context = (at = T0, features: ReadonlySet<Feature> = new Set()): AuthorizeContext => ({
     origin: testOrigin(AUTH_ORIGIN),
     sealing,
@@ -61,6 +67,7 @@ export async function createAuthorizeHarness(): Promise<AuthorizeHarness> {
     clock: fixedClock(at),
     features,
     people: testPeople,
+    remote,
   });
   const outcome = (
     request: Request,
@@ -75,6 +82,10 @@ export async function createAuthorizeHarness(): Promise<AuthorizeHarness> {
     outcome,
     run: async (request, path, at, features) =>
       toResponse(await outcome(request, path, at, features), request.method),
+    setRemote: (next) => {
+      remote = next;
+    },
+    remote: () => remote,
     simCode: async (input) =>
       value(await encodeOptionsCode(sealing, value(parseLaunchOptions(input)), fixedClock(T0))),
     launchValue: async (input, at = T0) =>

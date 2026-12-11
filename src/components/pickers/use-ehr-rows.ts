@@ -5,6 +5,7 @@ import { useQueries, useSuspenseQuery } from "@tanstack/react-query";
 import type { EhrId } from "@/lib/launch/ids";
 import type { CdrProblem, EhrDiscovery, PickerEhr } from "@/lib/pickers/types";
 import { pickerQueries } from "@/server/pickers/queries";
+import { usePickerCdr } from "./picker-cdr";
 
 /** A picked `ehr_id` that is not in the list and whose CDR read has not given a row. */
 export interface UnresolvedEhr {
@@ -30,11 +31,12 @@ export type EhrRows =
  * every picked EHR.
  */
 export function useEhrRows(picked: readonly EhrId[]) {
-  const list = useSuspenseQuery(pickerQueries.ehrList());
+  const cdr = usePickerCdr();
+  const list = useSuspenseQuery(pickerQueries.ehrList(cdr));
   const listed = list.data.ok ? list.data.ehrs : [];
   const listedIds = new Set<string>(listed.map((ehr) => ehr.ehrId));
   const extra = picked.filter((ehrId) => !listedIds.has(ehrId));
-  const checks = useQueries({ queries: extra.map((ehrId) => pickerQueries.ehrCheck(ehrId)) });
+  const checks = useQueries({ queries: extra.map((ehrId) => pickerQueries.ehrCheck(ehrId, cdr)) });
 
   if (!list.data.ok) {
     return { list, data: { ok: false, problem: list.data.problem } satisfies EhrRows };
