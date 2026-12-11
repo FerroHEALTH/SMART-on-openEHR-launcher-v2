@@ -8,6 +8,8 @@ import { messageOf } from "./problems";
 import {
   keySetQueryOptions,
   proxyCallMutationOptions,
+  readQueryOptions,
+  refreshMutationOptions,
   sampleAppKeys,
   tokenCheckQueryOptions,
 } from "./queries";
@@ -58,6 +60,9 @@ describe("the sample app's queries", () => {
       iss: ORIGIN,
       clientId: "sample-app",
       serviceBaseUrl: BASE,
+      tokenEndpoint: `${ORIGIN}/auth/token`,
+      grant: "authorization_code",
+      receivedAt: 1_765_400_000,
       tokenResponseText: "{}",
       tokenResponse: {},
       accessToken: "a",
@@ -65,6 +70,42 @@ describe("the sample app's queries", () => {
     const result = await options.mutationFn({ kind: "ehr-read", ehrId: "e" });
     expect(result.ok && result.value.request.url).toBe(`${BASE}/ehr/e`);
     spy.mockRestore();
+  });
+
+  it("keys a read by what it reads and the token it sends, so a refresh reads again", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ solution: "stub" }));
+    const options = readQueryOptions("server", { method: "OPTIONS", url: `${BASE}/` }, "a");
+    expect(options.queryKey).toEqual(["sample-app", "read", "server", "a"]);
+    expect(readQueryOptions("doc", { method: "GET", url: BASE }).queryKey).toEqual([
+      "sample-app",
+      "read",
+      "doc",
+      "",
+    ]);
+    const result = await new QueryClient().fetchQuery(options);
+    expect(result.ok && result.value.json).toEqual({ solution: "stub" });
+    spy.mockRestore();
+  });
+
+  it("refreshes through the flow with the environment it is given", async () => {
+    const options = refreshMutationOptions(() => ({
+      origin: ORIGIN,
+      fetch: async () => json({}),
+      store: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined },
+      now: () => 0,
+    }));
+    const result = await options.mutationFn({
+      iss: ORIGIN,
+      clientId: "sample-app",
+      serviceBaseUrl: BASE,
+      tokenEndpoint: `${ORIGIN}/auth/token`,
+      grant: "authorization_code",
+      receivedAt: 0,
+      tokenResponseText: "{}",
+      tokenResponse: {},
+      accessToken: "a",
+    });
+    expect(result.ok === false && result.error.kind).toBe("response");
   });
 
   it("names a thrown value that is not an Error", () => {

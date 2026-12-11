@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { chooseEpisode } from "../e2e-support/episode";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { e2eRunDirs } from "../e2e-support/run-dirs";
 import { STUB_HOST } from "../fixtures/https-stub";
@@ -86,7 +87,8 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
       clientType: "public",
       clientId: "sample-app",
       redirectUris: `${baseURL ?? ""}/sample-app/callback`,
-      scope: "launch openid profile patient/composition-*.r user/aql-*.rs",
+      scope:
+        "launch launch/episode openid profile offline_access patient/composition-*.r user/aql-*.rs",
       ehrIds: STUB_EHR.active,
     });
     await openCdrSection(page, search.toString());
@@ -104,6 +106,7 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
     await expect(app).toHaveTitle(/^Consent \(simulated\)/);
     await expectNoAxeViolations(app);
     await app.getByRole("button", { name: "Allow" }).click();
+    await chooseEpisode(app, /episode-1/);
 
     await expect(app).toHaveURL(/\/sample-app\/?$/);
     await waitForHydration(app);
@@ -111,6 +114,10 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
       app.getByRole("region", { name: "Access token", exact: true }).getByRole("status"),
     ).toContainText("Valid: the signature matches the issuer's key set");
     // The token carries the credential sealed for its family; the proxy forwards to that CDR only.
+    await app
+      .getByRole("region", { name: "Access token", exact: true })
+      .getByRole("tab", { name: "JSON" })
+      .click();
     await expect(app.getByRole("region", { name: "Access token claims" })).toContainText(
       '"cdr": "',
     );

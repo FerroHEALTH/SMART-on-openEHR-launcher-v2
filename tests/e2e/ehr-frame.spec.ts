@@ -3,6 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { FrameLocator, Page } from "@playwright/test";
+import { chooseEpisode } from "../e2e-support/episode";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { EHR_1 } from "../fixtures/launch-options";
 import { STUB_EHR } from "../fixtures/stub-cdr";
@@ -35,6 +36,7 @@ async function runAppInFrame(app: FrameLocator) {
   await app.getByRole("radio", { name: /Maren Okafor/ }).check();
   await app.getByRole("button", { name: "Sign in" }).click();
   await app.getByRole("button", { name: "Allow" }).click();
+  await chooseEpisode(app);
   await expect(app.getByRole("heading", { level: 1, name: "Sample app" })).toBeVisible();
   await waitForHydration(app);
   await app.getByRole("button", { name: "Run the AQL query" }).click();

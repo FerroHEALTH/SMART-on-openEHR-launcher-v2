@@ -3,6 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { FrameLocator, Page } from "@playwright/test";
+import { chooseEpisode } from "../e2e-support/episode";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { EHR_ACTIVE, EHR_NOT_QUERYABLE } from "../integration-support/demo";
 
@@ -44,6 +45,7 @@ test.describe("the bundled sample app against the seeded CDR (SMART App Launch 2
     await app.getByRole("radio", { name: /Maren Okafor/ }).check();
     await app.getByRole("button", { name: "Sign in" }).click();
     await app.getByRole("button", { name: "Allow" }).click();
+    await chooseEpisode(app);
     await expect(app.getByRole("heading", { level: 1, name: "Sample app" })).toBeVisible();
     await waitForHydration(app);
     await runAdhocQuery(app);
@@ -73,6 +75,9 @@ test.describe("the bundled sample app against the seeded CDR (SMART App Launch 2
     await expectNoAxeViolations(page);
     await page.getByRole("radio", { name: /^Select Lotte Brandsma/ }).check();
     await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveTitle(/^Choose an episode \(simulated\)/);
+    await expectNoAxeViolations(page);
+    await chooseEpisode(page);
 
     await expect(page).toHaveURL(/\/sample-app\/?$/);
     await waitForHydration(page);

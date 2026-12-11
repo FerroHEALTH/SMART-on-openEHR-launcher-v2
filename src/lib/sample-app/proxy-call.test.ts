@@ -3,7 +3,13 @@
 
 import { describe, expect, it } from "vitest";
 import { BASE, json, routedFetch } from "../../../tests/fixtures/sample-app";
-import { parseChallenge, proxyRequestOf, resultSetOf, runProxyCall } from "./proxy-call";
+import {
+  parseChallenge,
+  proxyRequestOf,
+  resultSetOf,
+  runProxyCall,
+  sendRequest,
+} from "./proxy-call";
 
 const EHR = "c89b7177-a5be-41bd-9d4f-92815ff2b310";
 
@@ -13,6 +19,25 @@ describe("proxyRequestOf (openEHR ITS-REST 1.1.0)", () => {
       method: "GET",
       url: `${BASE}/ehr/${EHR}`,
     });
+  });
+
+  it("asks the system for its options with OPTIONS / (System API)", () => {
+    expect(proxyRequestOf(BASE, { kind: "system-options" })).toEqual({
+      method: "OPTIONS",
+      url: `${BASE}/`,
+    });
+  });
+
+  it("reads the EHR_STATUS with GET /ehr/{ehr_id}/ehr_status", () => {
+    expect(proxyRequestOf(BASE, { kind: "ehr-status", ehrId: EHR }).url).toBe(
+      `${BASE}/ehr/${EHR}/ehr_status`,
+    );
+  });
+
+  it("reads the episode's folder with GET /ehr/{ehr_id}/directory?path=", () => {
+    expect(
+      proxyRequestOf(BASE, { kind: "episode", ehrId: EHR, episodeId: "episodes/episode-1" }).url,
+    ).toBe(`${BASE}/ehr/${EHR}/directory?path=episodes%2Fepisode-1`);
   });
 
   it("runs a stored query with GET /query/{name} and the ehr_id in context", () => {
@@ -135,4 +160,13 @@ describe("resultSetOf", () => {
       expect(resultSetOf(body)).toBeUndefined();
     },
   );
+});
+
+describe("sendRequest", () => {
+  it("sends no Authorization header without a token, as a discovery read does", async () => {
+    const { fetchImpl, calls } = routedFetch({ [`${BASE}/doc`]: () => json({ a: 1 }) });
+    const result = await sendRequest({ method: "GET", url: `${BASE}/doc` }, undefined, fetchImpl);
+    expect(result.ok && result.value.json).toEqual({ a: 1 });
+    expect(new Headers(calls[0]?.init?.headers).has("Authorization")).toBe(false);
+  });
 });

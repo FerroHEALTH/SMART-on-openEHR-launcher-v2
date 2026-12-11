@@ -24,14 +24,17 @@ export type SampleLaunchKind = "ehr" | "standalone";
 /**
  * Returns the scopes the sample app asks for.
  *
- * The AQL scope is a `user/` scope because the proxy refuses `patient/` AQL until it can show
- * that a query stays in the EHR in context (#23).
+ * It asks for an episode and a refresh token too, so it can show both. The AQL scope is a `user/`
+ * scope because the proxy refuses `patient/` AQL until it can show that a query stays in the EHR
+ * in context (#23).
  */
 export function sampleAppScope(kind: SampleLaunchKind): string {
   // NOTE: SMART App Launch 2.2, "Scopes for requesting context data": `launch` in an EHR launch,
   // `launch/patient` to ask for an EHR in a standalone launch.
   const context = kind === "ehr" ? "launch" : "launch/patient";
-  return `${context} openid profile patient/composition-*.r user/aql-*.rs`;
+  // NOTE: SMART on openEHR, "Experimental: Episode Context": `launch/episode`; SMART App
+  // Launch 2.2, "Scopes for requesting a refresh token": `offline_access` in either launch.
+  return `${context} launch/episode openid profile offline_access patient/composition-*.r user/aql-*.rs`;
 }
 
 /** Returns the sample app's redirect URI on the launcher at `origin`. */

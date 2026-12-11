@@ -5,9 +5,18 @@ import { Link } from "@tanstack/react-router";
 import { CircleCheckIcon, LogOutIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SampleSession } from "@/lib/sample-app/storage";
-import { JsonBlock } from "./json-block";
+import { ACCESS_TOKEN_CLAIMS, ID_TOKEN_CLAIMS } from "./field-meanings";
 import { ProxyCalls } from "./proxy-calls";
+import {
+  ConfigurationPanel,
+  contextMember,
+  EhrPanel,
+  EpisodePanel,
+  ServerPanel,
+  UserPanel,
+} from "./read-panels";
 import { TokenPanel } from "./token-panel";
+import { RefreshTokenPanel, TokenResponsePanel } from "./token-response-panel";
 
 /** The token response members that carry the launch context and what was granted. */
 const CONTEXT_MEMBERS = [
@@ -58,22 +67,27 @@ function LaunchContext({ session }: Readonly<{ session: SampleSession }>) {
 }
 
 /**
- * Shows a finished launch: the launch context, the token response, the decoded tokens and the
- * calls through the proxy.
+ * Shows a finished launch: the launch context, the server and its SMART configuration, the token
+ * response and every token, the user, the EHR and the episode in context, and the calls through
+ * the proxy.
  */
 export function SessionView({
   session,
   onForget,
-}: Readonly<{ session: SampleSession; onForget: () => void }>) {
-  const ehrId = session.tokenResponse["ehrId"];
-  const contextEhr = typeof ehrId === "string" ? ehrId : undefined;
+  onRefreshed,
+}: Readonly<{
+  session: SampleSession;
+  onForget: () => void;
+  onRefreshed: (session: SampleSession) => void;
+}>) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p role="status" className="flex items-center gap-2 text-sm">
           <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0" />
           The launch finished: the app holds an access token
-          {session.idToken === undefined ? "" : " and an id_token"}.
+          {session.idToken === undefined ? "" : ", an id_token"}
+          {session.refreshToken === undefined ? "" : " and a refresh token"}.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" className="h-9" onClick={onForget}>
@@ -86,27 +100,34 @@ export function SessionView({
         </div>
       </div>
       <LaunchContext session={session} />
-      <section aria-labelledby="response-heading" className="flex min-w-0 flex-col gap-3">
-        <h2 id="response-heading" className="text-lg font-semibold text-primary">
-          Token response
-        </h2>
-        <JsonBlock label="Token response" value={session.tokenResponse} />
-      </section>
+      <ServerPanel session={session} />
+      <ConfigurationPanel session={session} />
+      <TokenResponsePanel session={session} />
       <TokenPanel
         title="Access token"
+        source="The access_token of the token response: a JWT access token (RFC 9068) the proxy and UserInfo check."
         token={session.accessToken}
+        claims={ACCESS_TOKEN_CLAIMS}
         keySetUrl={session.jwksUri}
         expected={{ issuer: session.iss, typ: "at+jwt", audience: session.serviceBaseUrl }}
+        secret
       />
       {session.idToken === undefined ? null : (
         <TokenPanel
           title="ID token"
+          source='The id_token of the token response, sent because the app asked for openid (OpenID Connect Core 1.0 §2; SMART App Launch 2.2, "Scopes for requesting identity data").'
           token={session.idToken}
+          claims={ID_TOKEN_CLAIMS}
           keySetUrl={session.jwksUri}
           expected={{ issuer: session.iss, audience: session.clientId }}
+          secret={false}
         />
       )}
-      <ProxyCalls session={session} ehrId={contextEhr} />
+      <RefreshTokenPanel session={session} onRefreshed={onRefreshed} />
+      <UserPanel session={session} />
+      <EhrPanel session={session} />
+      <EpisodePanel session={session} />
+      <ProxyCalls session={session} ehrId={contextMember(session, "ehrId")} />
     </>
   );
 }

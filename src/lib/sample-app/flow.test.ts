@@ -13,13 +13,14 @@ import {
   routedFetch,
 } from "../../../tests/fixtures/sample-app";
 import { SAMPLE_APP_CLIENT_ID } from "./config";
-import { beginLaunch, completeLaunch, type FlowEnvironment } from "./flow";
+import { beginLaunch, completeLaunch, type FlowEnvironment, refreshSession } from "./flow";
 import { readSession } from "./storage";
 
 const DISCOVERY = `${ORIGIN}/.well-known/smart-configuration`;
 const TOKEN = `${ORIGIN}/auth/token`;
 const CALLBACK = `${ORIGIN}/sample-app/callback`;
 const EHR = "c89b7177-a5be-41bd-9d4f-92815ff2b310";
+const NOW_MS = 1_765_400_000_500;
 
 let privateKey: CryptoKey;
 
@@ -47,7 +48,7 @@ function environment(token: TokenAnswer = async (_body, nonce) => tokenResponse(
     [DISCOVERY]: () => json(discoveryDocument()),
     [TOKEN]: (init) => token(new URLSearchParams(String(init?.body ?? "")), nonce),
   });
-  const env: FlowEnvironment = { origin: ORIGIN, fetch: fetchImpl, store };
+  const env: FlowEnvironment = { origin: ORIGIN, fetch: fetchImpl, store, now: () => NOW_MS };
   return {
     env,
     calls,
@@ -66,6 +67,7 @@ async function tokenResponse(nonce: string) {
       expires_in: 3600,
       scope: "launch openid user/aql-*.rs",
       id_token: await idToken(nonce),
+      refresh_token: "refresh-1",
       ehrId: EHR,
     },
     200,
@@ -121,7 +123,10 @@ describe("beginLaunch (SMART App Launch 2.2, Obtain authorization code)", () => 
   it("passes a discovery problem on", async () => {
     const store = memoryStore();
     const { fetchImpl } = routedFetch({ [DISCOVERY]: () => json({}, 500) });
-    const result = await beginLaunch({ iss: ORIGIN }, { origin: ORIGIN, fetch: fetchImpl, store });
+    const result = await beginLaunch(
+      { iss: ORIGIN },
+      { origin: ORIGIN, fetch: fetchImpl, store, now: () => NOW_MS },
+    );
     expect(result.ok === false && result.error.kind).toBe("discovery");
   });
 });
@@ -227,5 +232,96 @@ describe("completeLaunch (RFC 6749 §4.1.2, §4.1.3; RFC 7636 §4.5)", () => {
       ok: false,
       error: { kind: "network", url: TOKEN, message: "Failed to fetch" },
     });
+  });
+});
+
+describe("completeLaunch keeps what the app needs later", () => {
+  it("keeps the refresh token, the token endpoint and when the response arrived", async () => {
+    const harness = environment();
+    const state = (await begin(harness)).searchParams.get("state") ?? "";
+    const result = await completeLaunch(callbackOf({ code: "c", state }), harness.env);
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.value).toMatchObject({
+      grant: "authorization_code",
+      refreshToken: "refresh-1",
+      tokenEndpoint: TOKEN,
+      receivedAt: Math.floor(NOW_MS / 1000),
+    });
+  });
+});
+
+describe("refreshSession (RFC 6749 §6; SMART App Launch 2.2, Refresh access token)", () => {
+  async function launched(token: TokenAnswer) {
+    let first = true;
+    const harness = environment(async (body, nonce) => {
+      if (first) {
+        first = false;
+        return tokenResponse(nonce);
+      }
+      return token(body, nonce);
+    });
+    const state = (await begin(harness)).searchParams.get("state") ?? "";
+    const result = await completeLaunch(callbackOf({ code: "c", state }), harness.env);
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    return { harness, session: result.value };
+  }
+
+  it("sends the refresh token and client_id, and keeps the new response and tokens", async () => {
+    let sent = new URLSearchParams();
+    const { harness, session } = await launched((body) => {
+      sent = body;
+      return json({
+        access_token: "access-2",
+        token_type: "Bearer",
+        expires_in: 3600,
+        scope: "launch openid offline_access user/aql-*.rs",
+        refresh_token: "refresh-2",
+        ehrId: EHR,
+      });
+    });
+    const result = await refreshSession(session, harness.env);
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(sent.get("grant_type")).toBe("refresh_token");
+    expect(sent.get("refresh_token")).toBe("refresh-1");
+    expect(sent.get("client_id")).toBe(SAMPLE_APP_CLIENT_ID);
+    expect(result.value).toMatchObject({
+      grant: "refresh_token",
+      accessToken: "access-2",
+      refreshToken: "refresh-2",
+      idToken: session.idToken,
+    });
+    expect(result.value.tokenResponse["access_token"]).toBe("access-2");
+    expect(readSession(harness.store)).toEqual(result.value);
+  });
+
+  it("keeps the old refresh token when the answer carries none", async () => {
+    const { harness, session } = await launched(() =>
+      json({ access_token: "access-2", token_type: "Bearer", expires_in: 60, scope: "x" }),
+    );
+    const result = await refreshSession(session, harness.env);
+    expect(result.ok && result.value.refreshToken).toBe("refresh-1");
+  });
+
+  it("shows the token endpoint's refusal (RFC 6749 §5.2)", async () => {
+    const { harness, session } = await launched(() =>
+      json({ error: "invalid_grant", error_description: "refresh_token is expired" }, 400),
+    );
+    const result = await refreshSession(session, harness.env);
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: "token",
+        status: 400,
+        error: "invalid_grant",
+        description: "refresh_token is expired",
+      },
+    });
+  });
+
+  it("says so when the app holds no refresh token", async () => {
+    const { harness, session } = await launched(() => json({}));
+    const { refreshToken: _r, ...without } = session;
+    const result = await refreshSession(without, harness.env);
+    expect(result.ok === false && result.error.kind).toBe("response");
   });
 });

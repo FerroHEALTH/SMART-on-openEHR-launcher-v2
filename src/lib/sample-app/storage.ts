@@ -25,6 +25,7 @@ const pendingSchema = z.strictObject({
   authorizationEndpoint: z.string(),
   tokenEndpoint: z.string(),
   jwksUri: z.string().optional(),
+  userinfoEndpoint: z.string().optional(),
   serviceBaseUrl: z.string(),
 });
 
@@ -35,15 +36,25 @@ const sessionSchema = z.strictObject({
   iss: z.string(),
   clientId: z.string(),
   serviceBaseUrl: z.string(),
+  tokenEndpoint: z.string(),
   jwksUri: z.string().optional(),
+  userinfoEndpoint: z.string().optional(),
+  /** The grant that produced the token response the session holds. */
+  grant: z.enum(["authorization_code", "refresh_token"]),
+  /** When the token response arrived, in seconds since the epoch, so `expires_in` has a start. */
+  receivedAt: z.number().int().nonnegative(),
   /** The token response as the token endpoint sent it, byte for byte. */
   tokenResponseText: z.string(),
   tokenResponse: z.record(z.string(), z.unknown()),
   accessToken: z.string(),
   idToken: z.string().optional(),
+  refreshToken: z.string().optional(),
 });
 
-/** A finished launch: what the token endpoint answered and where the app calls the CDR. */
+/**
+ * A finished launch: what the token endpoint last answered, the tokens the app holds and where
+ * it calls the CDR.
+ */
 export type SampleSession = z.output<typeof sessionSchema>;
 
 function read<T>(store: KeyValueStore, key: string, schema: z.ZodType<T>): T | undefined {

@@ -11,11 +11,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { type ProxyAnswer, resultSetOf } from "@/lib/sample-app/proxy-call";
+import { type HttpAnswer, resultSetOf } from "@/lib/sample-app/proxy-call";
 import { asJsonText, JsonBlock } from "./json-block";
 
 /** Returns the one-line summary a live region announces for an answer. */
-export function answerSummary(what: string, answer: ProxyAnswer): string {
+export function answerSummary(what: string, answer: HttpAnswer): string {
   const status = `status ${answer.status}`;
   const rows = resultSetOf(answer.json)?.rows.length;
   if (answer.status >= 200 && answer.status < 300) {
@@ -27,7 +27,7 @@ export function answerSummary(what: string, answer: ProxyAnswer): string {
   return `${what}: refused with ${status}${error === undefined ? "" : `, error ${error}`}.`;
 }
 
-function Challenge({ answer }: Readonly<{ answer: ProxyAnswer }>) {
+function Challenge({ answer }: Readonly<{ answer: HttpAnswer }>) {
   const challenge = answer.challenge;
   if (challenge === undefined) return null;
   return (
@@ -47,7 +47,7 @@ function Challenge({ answer }: Readonly<{ answer: ProxyAnswer }>) {
   );
 }
 
-function ResultTable({ answer, label }: Readonly<{ answer: ProxyAnswer; label: string }>) {
+function ResultTable({ answer, label }: Readonly<{ answer: HttpAnswer; label: string }>) {
   const resultSet = resultSetOf(answer.json);
   if (resultSet === undefined) return null;
   if (resultSet.rows.length === 0) {
@@ -93,7 +93,7 @@ function ResultTable({ answer, label }: Readonly<{ answer: ProxyAnswer; label: s
 }
 
 /** Shows what the proxy answered one call: the status with an icon, the challenge, the rows, the body. */
-export function ProxyAnswerView({ what, answer }: Readonly<{ what: string; answer: ProxyAnswer }>) {
+export function HttpAnswerView({ what, answer }: Readonly<{ what: string; answer: HttpAnswer }>) {
   const success = answer.status >= 200 && answer.status < 300;
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-lg border p-3">
