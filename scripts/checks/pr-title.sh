@@ -13,8 +13,14 @@
 # description starts with a non-space and ends without a period, and the whole
 # title stays within 100 characters.
 #
+# Dependabot writes its own titles and no option of .github/dependabot.yml
+# bounds their length: a grouped base-image bump names the image, both tags,
+# the directory and the group. `--dependabot`, which CI passes when
+# dependabot[bot] opened the pull request, keeps every rule but the length.
+#
 # Usage:
 #   scripts/checks/pr-title.sh <title>
+#   scripts/checks/pr-title.sh --dependabot <title>
 #   scripts/checks/pr-title.sh --self-test
 #
 # Exit 0 when the title holds, 1 when it does not, 2 on a usage error.
@@ -30,9 +36,9 @@ usage() {
 }
 
 check() {
-  local title="$1"
-  if (( ${#title} > MAX )); then
-    echo "::error::the pull-request title is ${#title} characters long; keep it within ${MAX}." >&2
+  local title="$1" max="${2:-$MAX}"
+  if (( max > 0 && ${#title} > max )); then
+    echo "::error::the pull-request title is ${#title} characters long; keep it within ${max}." >&2
     return 1
   fi
   if ! [[ "$title" =~ ^($TYPES)(\([a-z0-9._/:-]+\))?!?:\ [^[:space:]] ]]; then
@@ -49,9 +55,9 @@ check() {
 self_test() {
   local rc
   expect() {
-    local want=$1 title=$2
+    local want=$1 title=$2 max=${3:-$MAX}
     rc=0
-    check "$title" > /dev/null 2>&1 || rc=$?
+    check "$title" "$max" > /dev/null 2>&1 || rc=$?
     if [[ "$rc" -ne "$want" ]]; then
       echo "pr-title: self-test failed: '$title' exited $rc, wanted $want." >&2
       exit 1
@@ -70,6 +76,14 @@ self_test() {
   expect 1 "feat: add the sample register."
   expect 1 "feat:  "
   expect 1 "feat: $(printf 'x%.0s' $(seq 1 100))"
+  # The title of PR #85, 114 characters: refused from a person, accepted
+  # from Dependabot, which still has to write a Conventional Commits header.
+  local base='build(deps): bump library/node from 26.13.1-trixie-slim to 26.14.0-trixie-slim in /docker in the base-images group'
+  expect 1 "$base"
+  expect 0 "$base" 0
+  expect 0 "build(deps-dev): bump the types group across 1 directory with 2 updates" 0
+  expect 1 "Bump library/node from 26.13.1 to 26.14.0" 0
+  expect 1 "build(deps): bump vite from 8.3.6 to 8.3.7." 0
   echo "pr-title: self-test OK."
 }
 
@@ -77,5 +91,6 @@ case "$#:${1:-}" in
   1:--self-test) self_test ;;
   1:-*) usage ;;
   1:*) check "$1" ;;
+  2:--dependabot) check "$2" 0 ;;
   *) usage ;;
 esac

@@ -97,8 +97,9 @@ updates:
       include: "scope"
 
   # The Node.js and distroless base images of docker/Dockerfile, pinned by
-  # digest. A Node.js bump also moves .node-version and package.json's
-  # engines, so its pull request is finished by hand before it merges.
+  # digest. A Node.js bump also moves .node-version, package.json and the
+  # README badge: run `bash scripts/checks/node-version.sh --sync` on the
+  # branch and push the result. CI fails until the pins agree.
   - package-ecosystem: "docker"
     directory: "/docker"
     labels:
