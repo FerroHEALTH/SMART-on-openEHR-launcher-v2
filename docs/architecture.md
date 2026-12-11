@@ -1851,11 +1851,14 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
 - **Secrets on a developer machine.** A one-shot service of the same image
   writes throwaway keys into a named volume on the first start
   (`scripts/dev/generate-sandbox-keys.mjs --keep --owner=65532:65532`), so
-  `docker compose up` needs no setup and keeps its keys across restarts.
+  the keys need no setup and survive a restart. The CDR defaults to the
+  FerroEHR sandbox with basic sign-in; its login comes from the file
+  `pnpm configure` writes, passed with `--env-file`, and without it the
+  startup check stops the launcher naming `CDR_USERNAME` and `CDR_PASSWORD`.
 - **CI.** The `image` job of `ci.yml` builds the image on every run without a
   push, lints the Dockerfile with hadolint, runs the image secret guard,
   starts `docker/compose.yml` on the built image, checks `/healthz` and the
-  key set, validates `deploy/hosted/compose.yml`, and scans with Trivy
+  key set, checks that the default CDR without a login stops the launcher, validates `deploy/hosted/compose.yml`, and scans with Trivy
   (fixable HIGH and CRITICAL findings, and secrets). Trivy reads the Debian
   packages and the bundled npm packages; it does not see the copied `node`
   binary, whose fixes arrive with the `node` image bumps.

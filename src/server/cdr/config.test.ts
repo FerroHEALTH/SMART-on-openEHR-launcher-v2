@@ -57,6 +57,7 @@ describe("loadCdrConfig", () => {
     expect(config.credential?.header()).toBe(
       `Basic ${Buffer.from(`launcher:${PASSWORD}`).toString("base64")}`,
     );
+    expect(config.credential?.passwordVariable).toBe("CDR_PASSWORD_FILE");
   });
 
   it("drops one trailing slash from the base URL", async () => {
@@ -110,6 +111,7 @@ describe("loadCdrConfig", () => {
     );
     const token = Buffer.from(`launcher:${PASSWORD}`, "utf8").toString("base64");
     expect(config.credential?.header()).toBe(`Basic ${token}`);
+    expect(config.credential?.passwordVariable).toBe("CDR_PASSWORD");
   });
 
   it("refuses CDR_PASSWORD and CDR_PASSWORD_FILE set at once", async () => {

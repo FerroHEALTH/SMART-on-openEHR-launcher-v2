@@ -59,6 +59,16 @@ describe("collectConfigProblems", () => {
     expect(problems).toEqual([expect.stringContaining("LAUNCHER_ORIGIN uses http")]);
   });
 
+  it("refuses the docker/compose.yml default, basic sign-in with no login, naming both variables", async () => {
+    const problems = await collectConfigProblems(
+      inputs({ ...valid(), CDR_AUTH: "basic", CDR_USERNAME: "", CDR_PASSWORD: "" }),
+    );
+    expect(problems).toEqual([
+      "CDR_AUTH is basic, so CDR_USERNAME is required",
+      "CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required",
+    ]);
+  });
+
   it("names a refused LAUNCHER_VERSION", async () => {
     const problems = await collectConfigProblems(inputs({ ...valid(), LAUNCHER_VERSION: "1.2" }));
     expect(problems).toEqual([expect.stringContaining('LAUNCHER_VERSION "1.2"')]);

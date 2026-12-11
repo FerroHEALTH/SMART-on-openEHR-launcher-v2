@@ -10,7 +10,7 @@ const HEADER = `Basic ${Buffer.from(`launcher:${PASSWORD}`).toString("base64")}`
 const BASE = "https://cdr.example.org/rest/openehr/v1";
 const config: CdrConfig = {
   baseUrl: BASE,
-  credential: new CdrCredential(HEADER),
+  credential: new CdrCredential(HEADER, "CDR_PASSWORD_FILE"),
   requestTimeoutMs: 50,
 };
 
@@ -78,7 +78,26 @@ describe("createCdrClient", () => {
     const error = await failure(createCdrClient(config, answer(status, "{}")));
     expect(error.kind).toBe("refused-credential");
     expect(error.status).toBe(status);
-    expect(error.message).toContain("Check CDR_USERNAME, CDR_PASSWORD_FILE");
+    expect(error.message).toBe(
+      `The configured CDR refused the launcher's login with ${status} on GET /ehr/e1. Check CDR_USERNAME and CDR_PASSWORD_FILE, and the user's grants on the CDR.`,
+    );
+  });
+
+  it("names CDR_PASSWORD when the password came from the variable itself", async () => {
+    const credential = new CdrCredential(HEADER, "CDR_PASSWORD");
+    const error = await failure(createCdrClient({ ...config, credential }, answer(401, "{}")));
+    expect(error.message).toContain("Check CDR_USERNAME and CDR_PASSWORD, and");
+    expect(error.message).not.toContain("CDR_PASSWORD_FILE");
+  });
+
+  it("says the CDR asks for a login when the launcher sent none (CDR_AUTH=none)", async () => {
+    const error = await failure(
+      createCdrClient({ ...config, credential: null }, answer(401, "{}")),
+    );
+    expect(error).toMatchObject({ kind: "refused-credential", status: 401 });
+    expect(error.message).toContain("The configured CDR asks for a login");
+    expect(error.message).toContain("Run `pnpm configure` and give the CDR user and password");
+    expect(error.message).not.toContain(HEADER);
   });
 
   it("names a 404", async () => {

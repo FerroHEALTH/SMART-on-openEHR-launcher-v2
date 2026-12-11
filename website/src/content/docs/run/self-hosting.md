@@ -26,11 +26,16 @@ gh attestation verify oci://ghcr.io/ferrohealth/smart-on-openehr-launcher@<diges
 `docker/Dockerfile` builds one OCI image that holds the whole launcher. It
 runs as the non-root user 65532 on a distroless base, with a read-only root
 filesystem, listens on port 8080 and answers `GET /healthz` for its health
-check. `docker/compose.yml` runs it on your machine with throwaway keys:
+check. `docker/compose.yml` runs it on your machine with throwaway keys, and
+takes the CDR and its login from the file `pnpm configure` wrote:
 
 ```sh
-docker compose -f docker/compose.yml up --build --wait
+docker compose --env-file .env -f docker/compose.yml up --build --wait
 ```
+
+Without `--env-file`, it points at the FerroEHR sandbox CDR with basic
+sign-in and no login, and the launcher stops at start naming `CDR_USERNAME`
+and `CDR_PASSWORD`.
 
 To use keys of your own, set `LAUNCHER_KEYS_DIR` to the absolute path of a
 directory `pnpm keys:generate` wrote. `deploy/hosted/compose.yml` is the

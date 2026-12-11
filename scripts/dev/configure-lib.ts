@@ -8,6 +8,8 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs, parseEnv } from "node:util";
+import type { Fetch } from "../../src/server/cdr/client.ts";
+import { checkCdr } from "./check-cdr.ts";
 import { ENV_HEADER, type EnvValues, renderEnv } from "./env-template.ts";
 
 /** The ITS-REST root of the public FerroEHR sandbox CDR. */
@@ -26,14 +28,17 @@ export const HELP = `Usage: pnpm configure [options]
 
 Writes .env in the repository root, with every variable the launcher reads, and a
 signing key in ${SIGNING_KEY_FILE}. pnpm dev and pnpm start read .env; a variable set
-in the environment wins. Without --yes it asks for the CDR and its login.
+in the environment wins. Without --yes it asks for the CDR and its login. Then it
+sends one query to the CDR with that login and says whether the CDR answered.
 
 Options:
   --port <port>            the port of pnpm dev and pnpm start (default 3000);
                            LAUNCHER_ORIGIN becomes http://localhost:<port>
   --cdr-url <url>          the CDR's ITS-REST root, ending in /v1
                            (default: the FerroEHR sandbox, ${SANDBOX_CDR_URL})
-  --cdr-auth <basic|none>  how the launcher signs in to the CDR (default basic)
+  --cdr-auth <basic|none>  how the launcher signs in to the CDR (default basic);
+                           the FerroEHR sandbox needs basic, and its demo login is
+                           published on its sign-in page, https://sandbox.ferroehr.eu/
   --cdr-username <name>    the CDR user, with basic
   --cdr-password-stdin     read the CDR password from standard input, with basic;
                            asks nothing else, as --yes
@@ -137,6 +142,8 @@ export interface ConfigureIo {
   /** Whether standard input is a terminal, where `--cdr-password-stdin` has no pipe to read. */
   readonly stdinIsTerminal: boolean;
   readonly log: (line: string) => void;
+  /** The `fetch` of the CDR check; tests pass the stub CDR. */
+  readonly fetch: Fetch;
 }
 
 async function readIfExists(path: string): Promise<string | undefined> {
@@ -221,6 +228,11 @@ async function chooseCdr(
   options: ConfigureOptions,
   earlier: Earlier | undefined,
 ): Promise<CdrChoice> {
+  let hinted = false;
+  if (io.ask !== undefined && options.cdrUrl === undefined) {
+    io.log(SANDBOX_LOGIN_HINT);
+    hinted = true;
+  }
   const url = await choose(
     io,
     "CDR ITS-REST root",
@@ -240,7 +252,7 @@ async function chooseCdr(
   if (auth === "none") return { url, auth };
   if (auth !== "basic")
     throw new ConfigureError(`the CDR sign-in must be basic or none, not "${auth}"`);
-  if (url === SANDBOX_CDR_URL) io.log(SANDBOX_LOGIN_HINT);
+  if (url === SANDBOX_CDR_URL && !hinted) io.log(SANDBOX_LOGIN_HINT);
 
   let username = options.cdrUsername ?? login?.env["CDR_USERNAME"];
   if (options.cdrUsername === undefined && io.ask !== undefined) {
@@ -424,6 +436,8 @@ export async function runConfigure(argv: readonly string[], io: ConfigureIo): Pr
       ...(legacy !== undefined && earlier === legacy
         ? ["Took the keys and settings of .keys.env; nothing reads it now, so you can delete it."]
         : []),
+      "",
+      await checkCdr(cdr, io.fetch),
       "",
       `Next: pnpm dev, then open ${values.LAUNCHER_ORIGIN}`,
     ].join("\n"),

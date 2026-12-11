@@ -544,9 +544,23 @@ jobs:
       - name: The image carries no key, credential or environment file
         run: bash scripts/checks/image-secrets.sh "$IMAGE"
       - name: Start the local stack on the built image
+        # A CDR that needs no login: the server reads it only on a picker request.
         env:
           LAUNCHER_IMAGE: ${{ env.IMAGE }}
+          CDR_BASE_URL: http://cdr.example.test/rest/openehr/v1
+          CDR_AUTH: none
         run: docker compose -f docker/compose.yml up -d --wait --no-build
+      - name: The default CDR without a login stops the launcher with the problem
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+        run: |
+          set -euo pipefail
+          if out="$(docker compose -f docker/compose.yml run --rm --no-deps -T launcher 2>&1)"; then
+            echo "the launcher started on the FerroEHR sandbox CDR without a login" >&2
+            exit 1
+          fi
+          grep -qF "CDR_AUTH is basic, so CDR_USERNAME is required" <<<"$out"
+          grep -qF "CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required" <<<"$out"
       - name: The health check and the key set answer
         run: |
           set -euo pipefail

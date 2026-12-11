@@ -177,7 +177,7 @@ try {
   await expectOk(`http://127.0.0.1:${stubPort}/__health`, 30_000);
 
   const port = await freePort();
-  run(dir, [
+  const configureArgs = [
     "configure",
     "--yes",
     "--port",
@@ -186,7 +186,19 @@ try {
     "none",
     "--cdr-url",
     `http://127.0.0.1:${stubPort}/rest/openehr/v1`,
-  ]);
+  ];
+  console.warn(`$ pnpm ${configureArgs.join(" ")}`);
+  const configured = execFileSync("pnpm", configureArgs, {
+    cwd: dir,
+    env: cleanEnv(),
+    encoding: "utf8",
+  });
+  console.warn(configured);
+  // The stub CDR asks for a login, so the check reports the refusal straight away.
+  if (!configured.includes("Checked the CDR: the CDR refused the login (401)")) {
+    throw new Error("pnpm configure did not report that the stub CDR refused the login");
+  }
+  console.warn("ok: pnpm configure reports that the CDR refused a run without a login");
   await serves(dir, ["dev"], port);
   run(dir, ["build"]);
   await serves(dir, ["start"], port);

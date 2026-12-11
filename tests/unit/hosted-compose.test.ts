@@ -25,6 +25,18 @@ function secretsSetAsValues(text: string): string[] {
   return found;
 }
 
+describe("docker/compose.yml", () => {
+  it("defaults to the FerroEHR sandbox CDR with basic sign-in, which needs the login passed in", async () => {
+    const text = await readFile("docker/compose.yml", "utf8");
+    expect(text).toMatch(
+      /^\s*CDR_BASE_URL: \$\{CDR_BASE_URL:-https:\/\/sandbox\.ferroehr\.eu\/ferroehr\/rest\/openehr\/v1\}$/m,
+    );
+    expect(text).toMatch(/^\s*CDR_AUTH: \$\{CDR_AUTH:-basic\}$/m);
+    expect(text).toMatch(/^\s*CDR_USERNAME: \$\{CDR_USERNAME:-\}$/m);
+    expect(text).toContain("docker compose --env-file .env -f docker/compose.yml up");
+  });
+});
+
 describe("deploy/hosted/compose.yml", () => {
   it("sets no secret as a value: CDR_PASSWORD and the sealing keys stay files", async () => {
     const text = await readFile("deploy/hosted/compose.yml", "utf8");

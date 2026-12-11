@@ -26,11 +26,15 @@ pnpm configure
 pnpm dev
 ```
 
+If the EHR list says the CDR refused the login, run
+`pnpm configure --force` and give the CDR user and password.
+
 `pnpm configure` asks which CDR to use (the public FerroEHR sandbox by
 default) and its login, then writes one git-ignored `.env` with every
 variable the launcher reads and a sandbox signing key in `.keys/`. The
 FerroEHR sandbox's public demo login is on its sign-in page,
-<https://sandbox.ferroehr.eu/>. `pnpm dev` reads `.env` itself, and a
+<https://sandbox.ferroehr.eu/>. It then sends one query to the CDR with
+that login and says whether the CDR answered. `pnpm dev` reads `.env` itself, and a
 variable set in your environment wins over it. The launcher then answers at
 `http://localhost:3000`. When a value is missing or wrong, the server lists
 every problem at once and stops. `pnpm configure --help` shows the flags,
@@ -42,18 +46,18 @@ and [Run your own instance](../run/self-hosting/) lists every variable.
 
 ## Or run the container
 
-With Docker, build the image from source and start it with throwaway
-sandbox keys, which a named volume keeps across restarts:
+With Docker, write the CDR and its login with `pnpm configure`, then build
+the image from source and start it with throwaway sandbox keys, which a
+named volume keeps across restarts:
 
 ```sh
-docker compose -f docker/compose.yml up --build --wait
+docker compose --env-file .env -f docker/compose.yml up --build --wait
 ```
 
 The launcher then answers at `http://localhost:8080`, on the loopback
-interface only. It points at the FerroEHR sandbox CDR without a credential,
-so the pickers show the CDR's 401 until you pass the CDR and the login
-`pnpm configure` wrote:
-`docker compose --env-file .env -f docker/compose.yml up --build --wait`.
+interface only. `--env-file .env` passes the CDR and the login; without it
+the launcher points at the FerroEHR sandbox CDR, which asks for a login, and
+stops at start naming `CDR_USERNAME` and `CDR_PASSWORD`.
 `LAUNCHER_PORT=8090` picks another port, and
 `docker compose -f docker/compose.yml down -v` throws the keys away.
 

@@ -64,6 +64,7 @@ try {
     ask: terminal?.ask,
     readStdin,
     stdinIsTerminal: process.stdin.isTTY === true,
+    fetch,
     log: (line) => process.stdout.write(`${line}\n`),
   });
 } catch (error) {

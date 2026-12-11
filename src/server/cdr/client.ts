@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { CdrProblem, CdrProblemKind } from "../../lib/pickers/types";
-import type { CdrConfig } from "./config";
+import type { CdrConfig, CdrPasswordVariable } from "./config";
 
 /**
  * A failed read from the configured CDR.
@@ -50,6 +50,38 @@ export interface CdrClient {
   queryAql(q: string, fetchRows: number): Promise<CdrAnswer>;
 }
 
+/** The login the client sends: the `Authorization` value and the variable its password came from. */
+export interface CdrLogin {
+  header(): string;
+  readonly passwordVariable: CdrPasswordVariable;
+}
+
+/** What the client needs of the configuration; a {@link CdrConfig} is one. */
+export interface CdrClientConfig {
+  readonly baseUrl: CdrConfig["baseUrl"];
+  readonly credential: CdrLogin | null;
+  readonly requestTimeoutMs: CdrConfig["requestTimeoutMs"];
+}
+
+/**
+ * Describes a 401 or 403 from the CDR, naming the variables to fix and never a value.
+ *
+ * Without a login it says the CDR asks for one; with a login it names `CDR_USERNAME` and the
+ * variable the password came from.
+ */
+export function describeRefusedLogin(
+  status: number,
+  request: string,
+  credential: CdrLogin | null,
+): string {
+  // NOTE: no specification governs this: our own design; the message names the variables a
+  // developer sets, so it follows where the password came from.
+  if (credential === null) {
+    return `The configured CDR asks for a login: it answered ${status} to ${request}, which the launcher sent without one (CDR_AUTH is none). Run \`pnpm configure\` and give the CDR user and password, or set CDR_AUTH=basic with CDR_USERNAME and CDR_PASSWORD.`;
+  }
+  return `The configured CDR refused the launcher's login with ${status} on ${request}. Check CDR_USERNAME and ${credential.passwordVariable}, and the user's grants on the CDR.`;
+}
+
 /** The `fetch` the client calls; injected so tests stub the CDR at the HTTP layer. */
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -62,7 +94,7 @@ function isTimeout(error: unknown): boolean {
 }
 
 /** Creates a {@link CdrClient} for the configured CDR. */
-export function createCdrClient(config: CdrConfig, fetchFn: Fetch = fetch): CdrClient {
+export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch): CdrClient {
   async function send(method: "GET" | "POST", path: string, body?: string): Promise<CdrAnswer> {
     const request = describeRequest(method, path);
     const headers: Record<string, string> = { Accept: "application/json" };
@@ -99,7 +131,7 @@ export function createCdrClient(config: CdrConfig, fetchFn: Fetch = fetch): CdrC
     if (status === 401 || status === 403) {
       throw new CdrError(
         "refused-credential",
-        `The configured CDR refused the launcher's credential with ${status} on ${request}. Check CDR_USERNAME, CDR_PASSWORD_FILE and the user's grants on the CDR.`,
+        describeRefusedLogin(status, request, config.credential),
         { status },
       );
     }

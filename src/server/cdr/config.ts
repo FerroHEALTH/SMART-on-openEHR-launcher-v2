@@ -12,6 +12,9 @@ export type ReadTextFile = (path: string) => Promise<string>;
 
 const REDACTED = "[CDR credential redacted]";
 
+/** The variable that holds the CDR password: the value itself or the file that holds it. */
+export type CdrPasswordVariable = "CDR_PASSWORD" | "CDR_PASSWORD_FILE";
+
 /**
  * Holds the `Authorization` header value the launcher sends to the configured CDR.
  *
@@ -21,8 +24,12 @@ const REDACTED = "[CDR credential redacted]";
 export class CdrCredential {
   readonly #header: string;
 
-  constructor(header: string) {
+  /** The variable the password came from, so a refusal names the one to fix. */
+  readonly passwordVariable: CdrPasswordVariable;
+
+  constructor(header: string, passwordVariable: CdrPasswordVariable) {
     this.#header = header;
+    this.passwordVariable = passwordVariable;
   }
 
   /** Returns the `Authorization` header value. */
@@ -175,7 +182,10 @@ export async function loadCdrConfig(
   const token = Buffer.from(`${vars.CDR_USERNAME}:${secret}`, "utf8").toString("base64");
   return {
     baseUrl: baseUrl.value,
-    credential: new CdrCredential(`Basic ${token}`),
+    credential: new CdrCredential(
+      `Basic ${token}`,
+      source.kind === "file" ? "CDR_PASSWORD_FILE" : "CDR_PASSWORD",
+    ),
     requestTimeoutMs,
   };
 }

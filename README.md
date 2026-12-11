@@ -178,12 +178,16 @@ pnpm configure
 pnpm dev
 ```
 
+If the EHR list says the CDR refused the login, run
+`pnpm configure --force` and give the CDR user and password.
+
 `pnpm configure` asks which CDR to use (the public FerroEHR sandbox by
 default) and its login, then writes one git-ignored `.env` with every
 variable the launcher reads and a sandbox signing key in `.keys/`. The
 FerroEHR sandbox's public demo login is on its sign-in page,
-<https://sandbox.ferroehr.eu/>. `pnpm dev` and `pnpm start` read `.env`
-themselves, and a variable set in your environment wins over it. The
+<https://sandbox.ferroehr.eu/>. It then sends one query to the CDR with
+that login and says whether the CDR answered. `pnpm dev` and `pnpm start`
+read `.env` themselves, and a variable set in your environment wins over it. The
 launcher then answers at <http://localhost:3000>, with its discovery
 document at `/.well-known/smart-configuration`.
 

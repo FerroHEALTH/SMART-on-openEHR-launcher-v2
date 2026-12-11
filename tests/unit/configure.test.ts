@@ -27,6 +27,7 @@ import {
   SIGNING_KEY_FILE,
 } from "../../scripts/dev/configure-lib.ts";
 import { ENV_SECTIONS, quoteEnvValue } from "../../scripts/dev/env-template.ts";
+import { basicAuthorization, createStubCdr, stubCdrFetch } from "../fixtures/stub-cdr.ts";
 
 const STUB = "http://127.0.0.1:3101/rest/openehr/v1";
 let root: string;
@@ -55,6 +56,8 @@ const io = (options: IoOptions = {}) => ({
   log: (line: string) => {
     logged.push(line);
   },
+  // The CDR check never leaves the process: every URL reaches the stub CDR.
+  fetch: stubCdrFetch(createStubCdr(basicAuthorization("demo", "demo-pw")), STUB),
 });
 
 /** Answers each question in turn, recording whether it was asked as a secret. */
