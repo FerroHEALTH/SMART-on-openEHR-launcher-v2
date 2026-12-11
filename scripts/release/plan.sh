@@ -194,10 +194,11 @@ EOF
     git -C "$work/repo" -c user.name=self-test -c user.email=self-test@example.org \
       -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
   }
-  # expect NAME WANT_RC WANT_TEXT: plan.sh checks v1.0.0 in the stub.
+  # expect NAME WANT_RC WANT_TEXT: plan.sh checks v1.0.0 in the stub, run as
+  # a local preflight even when the self-test itself runs in CI.
   expect() {
     local name="$1" want_rc="$2" want_text="$3"
-    if out="$(cd "$work/repo" && PATH="$work/bin:$PATH" STUB="$work/stub" GITHUB_REPOSITORY=o/r \
+    if out="$(cd "$work/repo" && PATH="$work/bin:$PATH" STUB="$work/stub" GITHUB_REPOSITORY=o/r GITHUB_ACTIONS='' \
       bash scripts/release/plan.sh checks "${TAG_UNDER_TEST:-v1.0.0}" --notes "$work/notes.md" 2>&1)"; then rc=0; else rc=$?; fi
     if [[ "$rc" != "$want_rc" || "$out" != *"$want_text"* ]]; then
       echo "FAIL: $name (exit $rc): $out" >&2
