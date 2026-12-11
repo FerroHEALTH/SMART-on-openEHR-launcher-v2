@@ -9,6 +9,19 @@
 # in minimumReleaseAgeExclude, with the advisory in the pull request.
 minimumReleaseAge: 1440
 
+# Advisory overrides, each with its advisory and why the parent cannot take
+# the fix itself. Remove an entry once the parent's range includes the fix.
+overrides:
+  # GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff: fixed in
+  # css-what 8.1.0; svgo 4 (through astro, the documentation site only) and
+  # its css-select 6 still ask for ^7.
+  css-what: 8.1.0
+
+# The documentation site (Astro Starlight), deployed to GitHub Pages by
+# .github/workflows/docs.yml.
+packages:
+  - website
+
 # The libraries whose agent skills pnpm links into .claude/skills/, so the
 # skills match the installed versions (.claude/rules/tanstack.md).
 permissions:
