@@ -83,7 +83,7 @@ test.describe("the authorize endpoint", () => {
     expect(response.headers()["location"]).toContain("code=");
   });
 
-  test("sends a launch that needs sign-in to the simulated steps, which are not built yet", async ({
+  test("sends a launch that needs sign-in to the simulated sign-in page", async ({
     page,
     request,
     baseURL,
@@ -96,12 +96,9 @@ test.describe("the authorize endpoint", () => {
     expect(location.pathname).toBe("/auth/steps");
 
     const steps = await page.goto(`${location.pathname}${location.search}`);
-    expect(steps?.status()).toBe(501);
+    expect(steps?.status()).toBe(200);
     await expect(
-      page.getByRole("heading", {
-        level: 1,
-        name: "The simulated sign-in, consent and pickers are not built yet",
-      }),
+      page.getByRole("heading", { level: 1, name: "Sign in to the simulated EHR" }),
     ).toBeVisible();
     const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(results.violations).toEqual([]);

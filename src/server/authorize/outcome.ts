@@ -7,6 +7,7 @@
  */
 export type AuthorizeErrorCode =
   | "invalid_request"
+  | "access_denied"
   | "unsupported_response_type"
   | "invalid_scope"
   | "login_required"
@@ -30,7 +31,7 @@ export type PageReason =
   | "launch"
   | "backend-service";
 
-/** A simulated step the request needs before a code can be issued (#21 builds the pages). */
+/** A simulated step the request needs before a code can be issued. */
 export type InteractionStep = "sign-in" | "consent" | "ehr-picker" | "episode-picker";
 
 /** What the authorize endpoint decided for one request. */

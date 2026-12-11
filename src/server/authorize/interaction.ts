@@ -30,7 +30,24 @@ export type Resolution =
       readonly kind: "steps";
       readonly steps: readonly InteractionStep[];
       readonly user?: SignedInUser;
+      /** The context settled so far, which the episode picker reads its EHR from. */
+      readonly context: ResolvedContext;
     };
+
+/**
+ * What the simulated steps of one authorize request have settled so far, carried in the sealed
+ * step token, never in the form input.
+ */
+export interface FlowProgress {
+  /** The `sub` signed in on the sign-in page of this request. */
+  readonly signedIn?: string;
+  /** The `sub` who approved on the consent page of this request. */
+  readonly consentedBy?: string;
+  /** The EHR chosen on the EHR picker. */
+  readonly ehrId?: EhrId;
+  /** The episode chosen on the episode picker; an empty object is "no episode". */
+  readonly episode?: { readonly episodeId?: EpisodeId };
+}
 
 /** What {@link resolveInteraction} decides from. */
 export interface InteractionInput {
@@ -42,32 +59,45 @@ export interface InteractionInput {
   readonly session: Session | undefined;
   /** The OpenID Connect parameters, when `scope` holds `openid`. */
   readonly oidc: OidcRequest | undefined;
+  /** What the steps of this request have settled. */
+  readonly progress?: FlowProgress;
 }
 
-function sessionFits(session: Session, options: InteractiveOptions): boolean {
-  if (session.userType !== options.userType) return false;
+/**
+ * Tells whether `sub` names a user the launch options let sign in: any well-formed id of the user
+ * type when the options name none, otherwise one they name. Our own design.
+ */
+export function userFits(options: InteractiveOptions, sub: string): boolean {
   if (options.userType === "patient") {
-    const ehr = ehrIdSchema.safeParse(session.sub);
-    return ehr.success && (options.ehrIds.length === 0 || options.ehrIds.includes(ehr.data));
+    const ehr = ehrIdSchema.safeParse(sub);
+    return ehr.success && ehrFits(options, ehr.data);
   }
-  const practitioner = practitionerIdSchema.safeParse(session.sub);
+  const practitioner = practitionerIdSchema.safeParse(sub);
   return (
     practitioner.success &&
     (options.practitionerIds.length === 0 || options.practitionerIds.includes(practitioner.data))
   );
 }
 
+/** Tells whether the launch options let the EHR picker choose `ehrId`. Our own design. */
+export function ehrFits(options: InteractiveOptions, ehrId: EhrId): boolean {
+  return options.ehrIds.length === 0 || options.ehrIds.includes(ehrId);
+}
+
 function signedIn(input: InteractionInput, clock: Clock): SignedInUser | undefined {
-  const { options, session, oidc } = input;
+  const { options, session, oidc, progress } = input;
   if (options.skipLogin) {
     // NOTE: launch options checked by the codec: skipLogin names exactly one user; the
     // simulated sign-in then happens without a page, so it is a fresh authentication.
     const user = options.userType === "patient" ? options.ehrIds[0] : options.practitionerIds[0];
     return user === undefined ? undefined : { sub: user, authTime: clock.now() };
   }
-  if (session === undefined || !sessionFits(session, options) || oidc?.login === true) {
-    return undefined;
-  }
+  if (session === undefined || session.userType !== options.userType) return undefined;
+  if (!userFits(options, session.sub)) return undefined;
+  // NOTE: OpenID Connect Core 1.0 §3.1.2.1: a sign-in on this request's own page meets prompt=login
+  // and max_age, which ask for an authentication during this request.
+  if (progress?.signedIn === session.sub) return { sub: session.sub, authTime: session.auth_time };
+  if (oidc?.login === true) return undefined;
   // NOTE: OpenID Connect Core 1.0 §3.1.2.1, max_age: past it "the OP MUST attempt to actively
   // re-authenticate the End-User".
   if (oidc?.maxAge !== undefined && clock.now() - session.auth_time > oidc.maxAge) {
@@ -76,9 +106,14 @@ function signedIn(input: InteractionInput, clock: Clock): SignedInUser | undefin
   return { sub: session.sub, authTime: session.auth_time };
 }
 
-function consented(input: InteractionInput): boolean {
+function consented(input: InteractionInput, user: SignedInUser | undefined): boolean {
   if (input.options.skipConsent) return true;
+  // NOTE: before a sign-in the session's own user is the best guess of who signs in; after one,
+  // only that user's consent counts. Our own design.
+  const sub = user?.sub ?? input.session?.sub;
+  if (sub !== undefined && input.progress?.consentedBy === sub) return true;
   if (input.oidc?.consent === true || input.session === undefined) return false;
+  if (input.session.sub !== sub) return false;
   return input.session.consents.some((consent) => {
     if (consent.client_id !== input.clientId) return false;
     const given = parseScope(consent.scope);
@@ -98,11 +133,11 @@ function has(granted: ScopeSet, scope: string): boolean {
  * `launch/patient` asks for an EHR, and `launch/episode` for an episode.
  */
 export function resolveInteraction(input: InteractionInput, clock: Clock): Resolution {
-  const { options, granted } = input;
+  const { options, granted, progress } = input;
   const user = signedIn(input, clock);
   const steps: InteractionStep[] = [];
   if (user === undefined) steps.push("sign-in");
-  if (!consented(input)) steps.push("consent");
+  if (!consented(input, user)) steps.push("consent");
 
   let ehrId = input.launchContext?.ehrId;
   let episodeId = input.launchContext?.episodeId;
@@ -113,6 +148,8 @@ export function resolveInteraction(input: InteractionInput, clock: Clock): Resol
       ehrId = own?.success === true ? own.data : undefined;
     } else if (options.ehrIds.length === 1) {
       ehrId = options.ehrIds[0];
+    } else if (progress?.ehrId !== undefined && ehrFits(options, progress.ehrId)) {
+      ehrId = progress.ehrId;
     } else {
       steps.push("ehr-picker");
     }
@@ -120,16 +157,20 @@ export function resolveInteraction(input: InteractionInput, clock: Clock): Resol
   if (has(granted, "launch/episode") && episodeId === undefined) {
     if (input.launchContext === undefined && options.episodeId !== undefined) {
       episodeId = options.episodeId;
+    } else if (progress?.episode !== undefined) {
+      episodeId = progress.episode.episodeId;
     } else {
       steps.push("episode-picker");
     }
-  }
-  if (steps.length > 0 || user === undefined) {
-    return user === undefined ? { kind: "steps", steps } : { kind: "steps", steps, user };
   }
   const context: ResolvedContext = {
     ...(ehrId === undefined ? {} : { ehrId }),
     ...(episodeId === undefined ? {} : { episodeId }),
   };
+  if (steps.length > 0 || user === undefined) {
+    return user === undefined
+      ? { kind: "steps", steps, context }
+      : { kind: "steps", steps, user, context };
+  }
   return { kind: "ready", user, context };
 }

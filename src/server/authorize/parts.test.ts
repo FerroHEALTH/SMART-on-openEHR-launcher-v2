@@ -21,7 +21,7 @@ import { seal } from "../jose/seal";
 import { decodeAuthorizationCode } from "./code";
 import { toErrorDescription } from "./outcome";
 import { collectParameters } from "./parameters";
-import { stepsPlaceholderResponse, toResponse, withQuery } from "./response";
+import { toResponse, withQuery } from "./response";
 import { cookieValue, SESSION_COOKIE } from "./session";
 
 let h: AuthorizeHarness;
@@ -120,16 +120,7 @@ describe("decodeAuthorizationCode", () => {
   });
 });
 
-describe("the steps placeholder (#21)", () => {
-  it("answers 501 with a page that says it is a simulation step not built yet", async () => {
-    const response = stepsPlaceholderResponse();
-    expect(response.status).toBe(501);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    const html = await response.text();
-    expect(html).toContain("<title>Simulated sign-in not available");
-    expect(html).toContain("synthetic demo data only");
-  });
-
+describe("the redirect to the simulated steps", () => {
   it("is where an interaction outcome redirects", () => {
     const response = toResponse(
       { kind: "interaction", location: `${AUTH_ORIGIN}/auth/steps?state=s`, steps: ["sign-in"] },
