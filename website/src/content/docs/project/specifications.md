@@ -21,6 +21,7 @@ pins, with a `PROVENANCE.md` that records its source and licence.
 | [openEHR AQL](https://specifications.openehr.org/releases/QUERY/Release-1.1.0/AQL.html) | QUERY Release 1.1.0 |
 | [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) | incorporating errata set 2 |
 | [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) | incorporating errata set 2 |
+| [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/) | 5.0.0, for the security requirements the design cites |
 | [WCAG](https://www.w3.org/TR/WCAG22/) | 2.2, level AA; not vendored |
 
 ## The RFCs

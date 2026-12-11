@@ -44,6 +44,12 @@ SPDX-FileCopyrightText = "openEHR Foundation"
 SPDX-License-Identifier = "CC-BY-SA-3.0"
 
 [[annotations]]
+path = "docs/specs/owasp-asvs/**"
+precedence = "override"
+SPDX-FileCopyrightText = "OWASP Foundation, the ASVS project"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
 path = "docs/specs/smart-app-launch/**"
 precedence = "override"
 SPDX-FileCopyrightText = "HL7 International / FHIR Infrastructure"

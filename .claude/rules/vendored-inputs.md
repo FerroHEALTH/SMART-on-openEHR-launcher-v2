@@ -22,10 +22,10 @@ tree with a `PROVENANCE.md`.
 - **Every vendored tree carries a `PROVENANCE.md`**: the source, the pinned
   version, the date fetched, the licence, and how to refresh it. Vendored
   material keeps its upstream terms (Apache-2.0 for the openEHR
-  specifications, CC BY 4.0 for SMART App Launch, the
-  IETF Trust Legal Provisions for the RFCs, the OpenID Foundation's notice
-  for the OpenID Connect documents, and each vendor document's own grant as
-  its `PROVENANCE.md` quotes it).
+  specifications, CC BY 4.0 for SMART App Launch, CC BY-SA 4.0 for OWASP
+  ASVS, the IETF Trust Legal Provisions for the RFCs, the OpenID
+  Foundation's notice for the OpenID Connect documents, and each vendor
+  document's own grant as its `PROVENANCE.md` quotes it).
 - **A source whose licence forbids redistribution, or states none, is
   cache only**: its script pins the URL and sha256 (mode `cache`), fetches it into the git-ignored `.vendor-cache/`, and
   commits only its `PROVENANCE.md`, which records the licence as read and
@@ -41,7 +41,11 @@ tree with a `PROVENANCE.md`.
   script and the citation that needs it, in one change.
   `scripts/checks/rfc-citations.sh` fails when `src/` or
   `docs/architecture.md` cites an RFC that is not vendored under
-  `docs/specs/rfc/`.
+  `docs/specs/rfc/`, and `scripts/checks/asvs-citations.sh` fails when
+  `src/`, `docs/architecture.md`, `.claude/agents/` or `.claude/rules/`
+  cites an OWASP ASVS id that the vendored 5.0.0 text under
+  `docs/specs/owasp-asvs/` does not define, or a section or requirement
+  id without its edition (`ASVS 5.0 3.5.1`).
 - **Bumping a pin** is a deliberate change: rerun the script, read what
   changed against the citations in `docs/architecture.md` and the code, and
   record the new version in `PROVENANCE.md` and `docs/VERSIONS.md`.

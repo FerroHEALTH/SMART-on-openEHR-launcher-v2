@@ -52,7 +52,12 @@ and `oidc discovery §4.3` section 4.3 of
 [`docs/specs/openehr-its-rest/specifications/`](specs/openehr-its-rest/specifications/);
 `aql master03` is
 [`docs/specs/openehr-aql/docs/AQL/master03-syntax.adoc`](specs/openehr-aql/docs/AQL/master03-syntax.adoc)
-and `aql grammar` the ANTLR files beside it under `grammar/`. A source that
+and `aql grammar` the ANTLR files beside it under `grammar/`; `ASVS 5.0
+1.3.6` is requirement 1.3.6 of OWASP ASVS 5.0.0, read in its chapter file
+under
+[`docs/specs/owasp-asvs/5.0/en/`](specs/owasp-asvs/5.0/en/), and
+`scripts/checks/asvs-citations.sh` refuses an id that text does not define.
+A source that
 is not vendored yet is cited by its official URL, and section 2 lists it.
 
 ## 0. The picture
@@ -195,6 +200,7 @@ carries the grounds.
 | OpenID Connect Core 1.0 | errata set 2 (2023-12-15) | The `openid` and `profile` scopes, the `id_token`, `prompt` and the UserInfo endpoint. |
 | OpenID Connect Discovery 1.0 | errata set 2 (2023-12-15) | The `openid-configuration` document and the rule that `issuer` equals the discovery prefix (`oidc discovery §4.3`). |
 | WCAG | 2.2 | Every page; the axe scan in the end-to-end tests. |
+| OWASP ASVS | 5.0.0 (May 2025) | The security requirements section 3.12 and the security review cite by id; ASVS 5.0.0 asks a citation to carry its edition, because ids move between editions. |
 
 Cited here and not vendored yet, each vendored by the change that first
 implements against it (`.claude/rules/vendored-inputs.md`):
@@ -203,10 +209,8 @@ implements against it (`.claude/rules/vendored-inputs.md`):
   `EHR_STATUS`:
   <https://specifications.openehr.org/releases/RM/Release-1.1.0/ehr.html>
   and <https://specifications.openehr.org/releases/RM/Release-1.1.0/common.html>.
-- The OWASP SSRF Prevention Cheat Sheet and OWASP ASVS 5.0.0, for section
-  3.12:
-  <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html>
-  and <https://github.com/OWASP/ASVS/tree/v5.0.0/5.0/en>.
+- The OWASP SSRF Prevention Cheat Sheet, for section 3.12:
+  <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html>.
 - The cookie name prefixes of draft-ietf-httpbis-rfc6265bis:
   <https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/>.
 
@@ -1780,9 +1784,9 @@ R16 as on #41; they are distinct from the decisions R1 to R6 of section 8.
 | SSRF R15 | The check endpoint 10 per minute per client address, proxy calls 300 per minute per remote CDR origin and a fifth of that per client within it, at most 8 connections per remote origin, 8 per client network, 16 per registrable domain and 64 in all (ASVS 5.0 2.4.1); the client address is the last hop Caddy appends when `REMOTE_CDR_TRUST_PROXY=true`, else the socket peer; a rate limit counts an IPv6 client by its /64 and an IPv4 client by its address, each with a tier at four times the limit for its /48 or /24 (R17, R18, R22, R23). |
 | SSRF R16 | Errors name the rule that failed, never a resolved address or a response body; logs carry the host, the status and the request id, never the credential or a body. |
 
-The ASVS 5.0 references beside these are 1.3.6 (an allowlist of protocols,
-domains, paths and ports), 13.1.1 (document where users name a location) and
-13.2.4 and 13.2.5 (an outbound allowlist). A self-hosted instance with a
+The ASVS references beside these are ASVS 5.0 1.3.6 (an allowlist of
+protocols, domains, paths and ports), ASVS 5.0 13.1.1 (document where users
+name a location) and ASVS 5.0 13.2.4 and 13.2.5 (an outbound allowlist). A self-hosted instance with a
 known set of CDRs sets `REMOTE_CDR_ALLOW_HOSTS` and becomes OWASP's "Case 1".
 The box's own public addresses go into `REMOTE_CDR_DENY_CIDRS` on the public
 instance. An egress rule on the box (R4) is defence in depth outside this

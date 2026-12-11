@@ -25,6 +25,7 @@ published edition then.
 | IETF RFCs | the RFCs of the table below | `docs/specs/rfc/PROVENANCE.md` |
 | OpenID Connect Core 1.0 | incorporating errata set 2 (2023-12-15) | `docs/specs/openid-connect-core/PROVENANCE.md` |
 | OpenID Connect Discovery 1.0 | incorporating errata set 2 (2023-12-15) | `docs/specs/openid-connect-discovery/PROVENANCE.md` |
+| OWASP ASVS | 5.0.0 (May 2025, the newest release of the standard; cited by requirement id, `scripts/checks/asvs-citations.sh` checks each id against the vendored text) | `docs/specs/owasp-asvs/PROVENANCE.md` |
 
 ## Corpora
 
@@ -43,6 +44,7 @@ vendored bytes again, and `scripts/checks/versions.sh` runs every `--check`.
 | SMART App Launch source | `HL7/smart-app-launch` tag `2.2.0` commit `13449f93ba52d401d29ca9e72e8a4cbced8d6424` (the page sources the STU 2.2 publication renders) | `scripts/vendor/smart-app-launch.sh`, `docs/specs/smart-app-launch/PROVENANCE.md` |
 | OpenID Connect Core 1.0 document | `openid-connect-core-1_0-errata2.html` sha256 `4d016752a645e8a3c259baa4173b5a90cb6c82898ce868fc8444adde262a5aed` (the edition `openid-connect-core-1_0.html` serves) | `scripts/vendor/openid-connect.sh`, `docs/specs/openid-connect-core/PROVENANCE.md` |
 | OpenID Connect Discovery 1.0 document | `openid-connect-discovery-1_0-errata2.html` sha256 `0401a07b35de50e914e195aa2c3c64cc4f6542464381c885d24a2623fbf75ec2` (the edition `openid-connect-discovery-1_0.html` serves) | `scripts/vendor/openid-connect.sh`, `docs/specs/openid-connect-discovery/PROVENANCE.md` |
+| OWASP ASVS source | `OWASP/ASVS` tag `v5.0.0_release` commit `5cf9b032440be53ce345ab3c130fda46ba1ce7a2` (the 5.0.0 release; path `5.0/en` and `LICENSE.md`; CC BY-SA 4.0) | `scripts/vendor/owasp-asvs.sh`, `docs/specs/owasp-asvs/PROVENANCE.md` |
 
 ### The RFCs
 
@@ -95,6 +97,6 @@ Vendored material keeps its upstream terms, which each `PROVENANCE.md`
 quotes and `REUSE.toml` records: Apache-2.0 for the openEHR ITS-REST
 repository (SMART on openEHR and the REST API), CC BY-SA 3.0 Unported for the
 openEHR QUERY repository (AQL), CC BY 4.0 for SMART App Launch, the IETF
-Trust Legal Provisions for the RFCs and the OpenID Foundation's notice for
-the OpenID Connect documents. Every source here allows redistribution of an
-unmodified copy, so none is cache only.
+Trust Legal Provisions for the RFCs, the OpenID Foundation's notice for
+the OpenID Connect documents and CC BY-SA 4.0 for OWASP ASVS. Every source
+here allows redistribution of an unmodified copy, so none is cache only.
