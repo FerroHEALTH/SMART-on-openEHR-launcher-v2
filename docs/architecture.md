@@ -398,6 +398,7 @@ test fails when a listed endpoint, scope or capability is not implemented
   "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "private_key_jwt"],
   "token_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
   "response_types_supported": ["code"],
+  "response_modes_supported": ["query"],
   "code_challenge_methods_supported": ["S256"],
   "scopes_supported": [
     "openid", "profile", "launch", "launch/patient", "launch/episode",
@@ -442,6 +443,10 @@ test fails when a listed endpoint, scope or capability is not implemented
 - `scopes_supported` follows the ceiling of section 3.1. The example in
   `soe master04` lists the FHIR scopes `patient/*.rs` and `user/*.rs`, which
   the launcher does not offer (upstream report, section 7).
+- `response_modes_supported` is `["query"]` while `authorization_endpoint`
+  is listed (decision 2026-12-11, #83). `rfc8414 §2` defaults an omitted
+  list to `["query", "fragment"]`, and the authorize endpoint answers in the
+  query only. `sal conformance` neither requires nor forbids the member.
 - `userinfo_endpoint` appears once the UserInfo endpoint ships (section 3.6).
 - `token_endpoint_auth_methods_supported` lists `none`, the method of a
   public client (`oidc core §9`), because an omitted list means
