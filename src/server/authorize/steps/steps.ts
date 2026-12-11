@@ -3,7 +3,7 @@
 
 import "@tanstack/react-start/server-only";
 import type { FieldProblem, StepView } from "../../../components/authorize-steps/view";
-import { ehrIdSchema, episodeIdSchema } from "../../../lib/launch/ids";
+import { isBrowseParam, parseEhrBrowse } from "../../../lib/pickers/ehr-browse-params";
 import { serializeScopeSet } from "../../../lib/scopes";
 import {
   type AuthorizeContext,
@@ -14,19 +14,14 @@ import {
   prepareRequest,
   redirectError,
 } from "../authorize";
-import {
-  ehrFits,
-  type FlowProgress,
-  type Resolution,
-  resolveInteraction,
-  userFits,
-} from "../interaction";
+import { type FlowProgress, type Resolution, resolveInteraction, userFits } from "../interaction";
 import type { AuthorizeOutcome, InteractionStep } from "../outcome";
 import { readParameters } from "../parameters";
 import { readSession, SESSION_LIFETIME_SECONDS, type Session, sessionSetCookie } from "../session";
 import { buildStepView, type ViewContext } from "./build-view";
 import type { StepDirectory } from "./directory";
-import { csrfCookie, openStepState, requestDigest } from "./token";
+import { pickEhr, pickEpisode } from "./pickers";
+import { csrfCookie, openStepState, requestDigest, type StepState } from "./token";
 
 /** What the steps pages need from the server. */
 export interface StepsContext extends AuthorizeContext {
@@ -85,28 +80,73 @@ function resumeAuthorize(prepared: PreparedRequest): StepsResult {
 }
 
 /**
+ * Splits the query of a steps URL: the authorize parameters, and the step token and browse state
+ * a page's own links add, which the authorize checks never see.
+ */
+function splitQuery(url: string): { authorize: URLSearchParams; page: URLSearchParams } {
+  const authorize = new URLSearchParams();
+  const page = new URLSearchParams();
+  for (const [name, value] of new URL(url).searchParams) {
+    (name === STEP_TOKEN || isBrowseParam(name) ? page : authorize).append(name, value);
+  }
+  return { authorize, page };
+}
+
+const STEP_TOKEN = "step_token";
+
+/** Opens a step token and tells whether it is bound to this request and its CSRF cookie. */
+async function boundState(
+  token: string | null,
+  csrf: string,
+  prepared: PreparedRequest,
+  context: StepsContext,
+): Promise<StepState | undefined> {
+  if (token === null) return undefined;
+  const state = await openStepState(context.sealing, token, context.clock);
+  if (state === undefined || state.csrf !== csrf) return undefined;
+  return state.req === (await requestDigest(prepared.search)) ? state : undefined;
+}
+
+/**
  * Answers `GET {iss}/auth/steps`: the page of the first simulated step the authorize request still
  * needs (SMART on openEHR, "Context Selection": sign-in, consent, then the pickers).
  *
  * A request that needs no step, or that sends `prompt=none`, goes back to the authorize endpoint,
- * which issues the code or the error (OpenID Connect Core 1.0 §3.1.2.1).
+ * which issues the code or the error (OpenID Connect Core 1.0 §3.1.2.1). A page's own link (a
+ * search, a sort or a page of the EHR list) carries its step token, so the steps settled so far
+ * hold; a `GET` never settles a step.
  */
 export async function serveStepsGet(
   request: Request,
   path: AuthorizePath,
   context: StepsContext,
 ): Promise<StepsResult> {
-  const prepared = await prepareRequest(new URL(request.url).searchParams, path, context);
+  const query = splitQuery(request.url);
+  const prepared = await prepareRequest(query.authorize, path, context);
   if (!prepared.ok) return authorizeOutcome(prepared.error);
   const session = await readSession(request, context.sealing, context.clock);
-  const resolution = resolve(prepared.value, session, {}, context);
+  const csrf = csrfCookie(request);
+  const sent = query.page.get(STEP_TOKEN);
+  const state = await boundState(sent, csrf.value, prepared.value, context);
+  const fresh = resolve(prepared.value, session, {}, context);
+  const kept =
+    state === undefined ? fresh : resolve(prepared.value, session, state.progress, context);
+  const resolution = kept.kind === "steps" && kept.steps[0] === state?.step ? kept : fresh;
   if (resolution.kind === "ready" || prepared.value.checked.oidc?.none === true) {
     return resumeAuthorize(prepared.value);
   }
-  const csrf = csrfCookie(request);
+  const own = resolution === kept && state !== undefined;
+  const browse = parseEhrBrowse(query.page);
   const view = await buildStepView(
     prepared.value,
-    { resolution, done: [], progress: {}, csrf: csrf.value },
+    {
+      resolution,
+      done: own ? state.done : [],
+      progress: own ? state.progress : {},
+      csrf: csrf.value,
+      ...(browse.ok ? { browse: browse.value } : { browseProblem: browse.error }),
+      ...(sent !== null && !own ? { notice: STALE } : {}),
+    },
     context,
   );
   return {
@@ -217,43 +257,15 @@ async function applyStep(
       );
     }
     case "ehr-picker": {
-      const entered = field(form, "ehrId");
-      const ehrId = ehrIdSchema.safeParse(entered);
-      if (!ehrId.success || !ehrFits(options, ehrId.data)) {
-        return {
-          kind: "problem",
-          problem: {
-            entered,
-            message:
-              "Enter an EHR id in the 8-4-4-4-12 form of a UUID that the launch options allow.",
-          },
-        };
-      }
-      return { kind: "next", session, progress: { ...progress, ehrId: ehrId.data }, cookies: [] };
+      const picked = await pickEhr(form, options, context.directory);
+      if (!picked.ok) return { kind: "problem", problem: picked.problem };
+      return { kind: "next", session, progress: { ...progress, ehrId: picked.value }, cookies: [] };
     }
     case "episode-picker": {
-      if (field(form, "decision") === "none") {
-        return { kind: "next", session, progress: { ...progress, episode: {} }, cookies: [] };
-      }
-      const entered = field(form, "episodeId");
-      const episodeId = episodeIdSchema.safeParse(entered);
-      if (pending.context.ehrId === undefined || !episodeId.success) {
-        return {
-          kind: "problem",
-          problem: {
-            entered,
-            message:
-              "Enter the episode folder path, 1 to 256 printable ASCII characters, such as episodes/episode-1, or continue without an episode.",
-          },
-        };
-      }
-      // TODO(#26): check the episode against the directory of the EHR on the CDR.
-      return {
-        kind: "next",
-        session,
-        progress: { ...progress, episode: { episodeId: episodeId.data } },
-        cookies: [],
-      };
+      const picked = await pickEpisode(form, pending.context.ehrId, context.directory);
+      if (!picked.ok) return { kind: "problem", problem: picked.problem };
+      const episode = picked.value === undefined ? {} : { episodeId: picked.value };
+      return { kind: "next", session, progress: { ...progress, episode }, cookies: [] };
     }
     default: {
       const unreachable: never = step;
@@ -284,19 +296,14 @@ export async function serveStepsPost(
       cookies: [],
     };
   }
-  const prepared = await prepareRequest(new URL(request.url).searchParams, path, context);
+  const prepared = await prepareRequest(splitQuery(request.url).authorize, path, context);
   if (!prepared.ok) return authorizeOutcome(prepared.error);
   const form = await readParameters(request);
   if (!form.ok) return authorizeOutcome(form.error);
   const csrf = csrfCookie(request);
   const csrfCookies = csrf.setCookie === undefined ? [] : [csrf.setCookie];
-  const token = form.value.get("step_token");
-  const state =
-    token === null ? undefined : await openStepState(context.sealing, token, context.clock);
-  const bound =
-    state !== undefined &&
-    state.csrf === csrf.value &&
-    state.req === (await requestDigest(prepared.value.search));
+  const state = await boundState(form.value.get(STEP_TOKEN), csrf.value, prepared.value, context);
+  const bound = state !== undefined;
   const session = await readSession(request, context.sealing, context.clock);
   const progress = bound ? state.progress : {};
   const done = bound ? state.done : [];

@@ -192,6 +192,36 @@ export async function listEhrs(
 }
 
 /**
+ * Reads the EHRs the launch options name, in their order, each with its state on the CDR and
+ * the fixture's display data. A named EHR the CDR does not hold stays in the list as `missing`;
+ * any other CDR failure fails the whole list.
+ */
+export async function readNamedEhrs(
+  client: CdrClient,
+  fixture: LaunchFixture,
+  ehrIds: readonly EhrId[],
+  clock: Clock = systemClock,
+): Promise<EhrListResult> {
+  const today = serverDay(clock);
+  try {
+    const ehrs = await Promise.all(
+      ehrIds.map(async (ehrId) => ({
+        ehrId,
+        source: "named" as const,
+        display: displayOf(fixture, ehrId, today),
+        state: await readEhrState(client, ehrId),
+      })),
+    );
+    return { ok: true, ehrs, discovery: { mode: "fixture" } };
+  } catch (error) {
+    if (error instanceof CdrError) {
+      return { ok: false, problem: error.toProblem() };
+    }
+    throw error;
+  }
+}
+
+/**
  * Checks an `ehr_id` typed by hand against the CDR: it is accepted only when the CDR holds it.
  */
 export async function checkEhr(

@@ -86,6 +86,29 @@ Every form, the launch form first, is built on one foundation under
   redirect URI must be an absolute https URL or a loopback http URL", never
   "Invalid input").
 
+### The one exception: the protocol pages of the authorize flow
+
+The simulated sign-in, consent, EHR choice and episode choice pages, and
+the page that refuses an authorization request, are protocol pages: the
+server answers each submission with the next page or an HTTP redirect to the
+app. They are rendered to static HTML on the server
+(`src/server/authorize/steps/render.tsx`, `src/server/authorize/page.tsx`)
+and run no script, under a Content-Security-Policy that allows none (owner
+decision on #21, recorded by #97). So they never use the form hook:
+
+- **Native forms:** a `POST` with the sealed step token in a hidden field for
+  a step, a `GET` that repeats the authorize parameters and the token for a
+  search, filter, sort or page. The server re-checks every value against the
+  request and the launch options and maps a refusal to its field or to the
+  top of the page.
+- **The `Field` primitives are wired by hand** (`FieldLabel`, `FieldError`,
+  `aria-invalid`, `aria-describedby`) in `src/components/authorize-steps/`,
+  with native `input`, `select` and `details` elements where a Radix
+  primitive would need script (radio buttons, a collapsible). Nothing else
+  may wire `Field` by hand.
+- **The same accessibility bar:** axe, a keyboard-only journey and 320 px
+  reflow on every one of these pages (`tests/e2e/authorize-steps.spec.ts`).
+
 ## 3. Accessibility (WCAG 2.2 AA)
 
 Hold every screen to these; the e2e suite runs axe on every route

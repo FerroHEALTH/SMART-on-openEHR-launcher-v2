@@ -64,8 +64,11 @@ export type EhrState =
     }
   | { readonly kind: "missing"; readonly detail: string };
 
-/** Where an EHR of the picker came from. */
-export type EhrSource = "fixture" | "aql" | "typed";
+/**
+ * Where an EHR of the picker came from: the fixture, AQL discovery, an `ehr_id` typed by hand,
+ * or the launch options, which name the EHRs a launch may use.
+ */
+export type EhrSource = "fixture" | "aql" | "typed" | "named";
 
 /** One row of the EHR picker. */
 export interface PickerEhr {

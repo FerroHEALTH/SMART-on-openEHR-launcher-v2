@@ -573,7 +573,10 @@ switch happens without a page.
   - **Server-rendered, no script.** The pages are server routes that render
     React with the shadcn/ui primitives to static HTML and take a native
     form `POST`, so each answer is the next page or the 303 to the redirect
-    URI with `Cache-Control: no-store`. Their CSP allows no script, styles
+    URI with `Cache-Control: no-store`. The EHR choice searches, filters,
+    sorts and pages with a native `GET` that carries the authorize
+    parameters, the step token and `ehr_`-prefixed browse parameters; such a
+    `GET` keeps the steps the token settled and never settles one (#97). Their CSP allows no script, styles
     and fonts from the launcher only, and `frame-ancestors 'self'` so the
     simulated EHR frame can host an embedded launch (`rfc9700 §4.16`).
   - **Stateless steps.** Each page carries a sealed step token (`step+jwe`,
@@ -602,12 +605,15 @@ switch happens without a page.
     explained and flagged as broad), the scopes narrowed by the
     registration and each scope left out with its reason (section 3.1).
     Deny returns `access_denied` with `state` (`rfc6749 §4.1.2.1`).
-  - **Choices.** The sign-in page and the EHR picker offer the ids the
-    launch options name, labelled from a directory seam that #26 fills from
-    the fixture and the CDR; with none named they offer the directory, and
-    with an empty directory a typed id. A patient signs in as their EHR, so
-    no EHR picker follows. The episode picker offers the episodes of the EHR
-    in context or a typed folder path, and "Continue without an episode".
+  - **Choices.** The sign-in page offers the users the launch options name,
+    labelled from the launch fixture; with none named it offers the
+    fixture's users, and with none there a typed id. The EHR choice offers
+    the EHRs the options name, each read from the CDR, or the picker's whole
+    list (E3) with an `ehr_id` typed by hand; a chosen EHR must fit the
+    options and the CDR must hold it. A patient signs in as their EHR, so
+    no EHR picker follows. The episode choice offers "No episode", the
+    episodes of the EHR in context and a typed folder path, each checked
+    against the EHR's directory (E9) (#97).
     With no EHR in context `launch/episode` is withheld (S8), so no episode
     picker is shown.
 - **Which options govern.** An embedded launch takes its options and
@@ -1567,8 +1573,11 @@ because the frame shows the banner. Each simulated screen says that it is a
 simulation. The sign-in, consent and picker steps of the authorize flow are
 server-rendered pages without script (section 3.4), so they work while the
 app's frame or a browser without script runs the flow; they show the step
-progress, the sandbox notice and the authorization request they belong to.
-No specification governs the layout: our own design.
+step number, a "Simulated" badge, the sandbox line and the site footer, with
+the authorization request they belong to in a disclosure. The in-flow EHR
+choice is the server-rendered equivalent of the EHR picker's body, with native
+radio buttons and a "Continue" button. No specification governs the layout:
+our own design, after the design spec on #26 (#97).
 
 The pickers are controlled components exported from
 `src/components/pickers/`:
@@ -1578,10 +1587,13 @@ The pickers are controlled components exported from
   `value: EhrId[]`, `onChange`, and the button that opens it as `children`
   (Radix returns the focus to it on close). Picks stay a draft until "Use";
   Cancel, Escape and Close discard it. `EhrField` wraps it with the picks
-  as chips, and `EhrBrowser` is its body for the in-flow EHR choice (#97).
+  as chips, and `EhrBrowser` is its body. The in-flow EHR choice cannot run
+  it (no script), so it renders the same search, filters, columns and badges
+  on the server (`src/components/authorize-steps/ehr-step.tsx`).
 - `PractitionerCombobox` (`value: PractitionerId[]`): a type-ahead list of
-  the fixture's practitioners. `PractitionerChecklist` is the checkbox body
-  for the in-flow sign-in page.
+  the fixture's practitioners. `PractitionerChecklist` is a checkbox body;
+  the in-flow sign-in page lists users as native radio buttons, or a select
+  above five.
 - `EpisodePicker` (`ehrId` of the one picked EHR, `value: EpisodeChoice`):
   "No episode", "Ask during the launch", the episodes of that EHR, and an
   episode path typed by hand.

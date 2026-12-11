@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { describeScope, describeWithheld, joinList } from "@/lib/scopes/describe";
+import { consentGroup, describeScope, describeWithheld, joinList } from "@/lib/scopes/describe";
 import type { WithheldReason } from "@/lib/scopes/grant";
 import { token } from "./helpers";
 
@@ -164,5 +164,19 @@ describe("describeWithheld", () => {
 
   it("names the registration when a scope is not registered", () => {
     expect(describeWithheld("not-registered")).toContain("client registration");
+  });
+});
+
+describe("consentGroup", () => {
+  it.each([
+    ["patient/composition-*.rs", "read"],
+    ["user/aql-*.s", "read"],
+    ["patient/composition-*.crud", "write"],
+    ["user/template-*.c", "write"],
+    ["launch/patient", "context"],
+    ["openid", "context"],
+    ["offline_access", "context"],
+  ])("puts %s under %s", (scope, group) => {
+    expect(consentGroup(token(scope))).toBe(group);
   });
 });

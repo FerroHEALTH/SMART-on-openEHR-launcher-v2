@@ -13,6 +13,12 @@ const COMMON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 } as const;
 
+// NOTE: no script runs on a page of the authorize flow; it loads the launcher's own stylesheet
+// and fonts only, and only the launcher may frame it (RFC 9700 §4.16).
+/** The Content-Security-Policy of every HTML page of the authorize flow. */
+export const FLOW_PAGE_CSP =
+  "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'self'";
+
 /** Returns `uri` with `parameters` added to its query, keeping the query it has (RFC 6749 §3.1.2). */
 export function withQuery(uri: string, parameters: Readonly<Record<string, string>>): string {
   const query = new URLSearchParams(parameters).toString();
@@ -27,7 +33,7 @@ export function htmlResponse(status: number, content: FlowPageContent): Response
     headers: {
       ...COMMON_HEADERS,
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "default-src 'none'",
+      "Content-Security-Policy": FLOW_PAGE_CSP,
     },
   });
 }

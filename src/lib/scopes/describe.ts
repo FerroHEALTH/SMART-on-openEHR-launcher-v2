@@ -241,3 +241,16 @@ export function describeWithheld(reason: WithheldReason): string {
     }
   }
 }
+
+/**
+ * The group a consent screen lists a granted scope under: `read` for a resource scope that only
+ * reads or searches, `write` for one that may also create, update or delete, and `context` for
+ * the launch, identity and refresh scopes. No specification governs this: our own design.
+ */
+export type ConsentGroup = "read" | "write" | "context";
+
+/** Returns the {@link ConsentGroup} of a granted scope. */
+export function consentGroup(scope: ParsedScope): ConsentGroup {
+  if (scope.kind !== "resource") return "context";
+  return scope.permissions.some((p) => p === "c" || p === "u" || p === "d") ? "write" : "read";
+}

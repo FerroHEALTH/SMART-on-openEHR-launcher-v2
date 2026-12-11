@@ -15,7 +15,7 @@ import { type CdrClient, createCdrClient, type Fetch } from "../cdr/client";
 import { CdrCredential } from "../cdr/config";
 import { fixedClock } from "../clock";
 import { type LaunchFixture, launchFixtureSchema } from "../fixture/schema";
-import { checkEhr, DISCOVERY_LIMIT, listEhrs, serverDay } from "./ehrs";
+import { checkEhr, DISCOVERY_LIMIT, listEhrs, readNamedEhrs, serverDay } from "./ehrs";
 
 const BASE = "http://cdr.example.test/rest/openehr/v1";
 const AUTH = basicAuthorization("launcher", "pw");
@@ -216,5 +216,37 @@ describe("checkEhr", () => {
       id(STUB_EHR.active),
     );
     expect(result).toMatchObject({ ok: false, problem: { kind: "unexpected-status" } });
+  });
+});
+
+describe("readNamedEhrs", () => {
+  it("reads the named EHRs in the options' order, with display data and state", async () => {
+    const result = await readNamedEhrs(stubClient(), fixture, [
+      id(STUB_EHR.notModifiable),
+      id(STUB_EHR.discovered),
+    ]);
+    if (!result.ok) throw new Error(result.problem.message);
+    expect(result.ehrs.map((ehr) => [ehr.ehrId, ehr.source])).toEqual([
+      [STUB_EHR.notModifiable, "named"],
+      [STUB_EHR.discovered, "named"],
+    ]);
+    expect(result.ehrs[0]?.display?.name.family).toBe("Velsink");
+    expect(result.ehrs[1]?.display).toBeNull();
+    expect(result.ehrs[0]?.state).toMatchObject({ isModifiable: false });
+  });
+
+  it("keeps a named EHR the CDR does not hold as missing", async () => {
+    const result = await readNamedEhrs(stubClient(), fixture, [id(STUB_EHR.missing)]);
+    if (!result.ok) throw new Error(result.problem.message);
+    expect(result.ehrs[0]?.state.kind).toBe("missing");
+  });
+
+  it("never turns a CDR failure into an empty list", async () => {
+    const result = await readNamedEhrs(
+      stubClient((stub) => stub.failNext("/ehr")),
+      fixture,
+      [id(STUB_EHR.active)],
+    );
+    expect(result.ok).toBe(false);
   });
 });

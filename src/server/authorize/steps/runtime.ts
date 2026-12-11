@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
+import { getCdrClient } from "../../cdr/runtime";
 import { systemClock } from "../../clock";
 import { getLauncherOrigin } from "../../config/runtime";
 import { getPeople } from "../../demo/runtime";
 import { IMPLEMENTED_FEATURES } from "../../discovery/features";
+import { getFixture } from "../../fixture/runtime";
 import { getKeyRing } from "../../keys/runtime";
 import type { AuthorizePath } from "../authorize";
-import { OPTIONS_ONLY_DIRECTORY } from "./directory";
+import { cdrStepDirectory } from "./directory";
 import { toStepsResponse } from "./response";
 import { type StepsContext, serveStepsGet, serveStepsPost } from "./steps";
 
@@ -21,7 +23,10 @@ async function stepsContext(): Promise<StepsContext> {
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
     people: await getPeople(),
-    directory: OPTIONS_ONLY_DIRECTORY,
+    directory: cdrStepDirectory(
+      async () => ({ client: await getCdrClient(), fixture: await getFixture() }),
+      systemClock,
+    ),
   };
 }
 

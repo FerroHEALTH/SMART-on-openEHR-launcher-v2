@@ -49,6 +49,18 @@ test.describe("the footer", () => {
     expect(results.violations).toEqual([]);
   });
 
+  test("is on a refused authorization request, a page of the authorize flow", async ({ page }) => {
+    const response = await page.goto("/auth/authorize?response_type=code");
+    expect(response?.status()).toBe(400);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "The authorization request was refused",
+    );
+    await expect(page.getByText("No real data, no real accounts.")).toBeVisible();
+    await expectFooter(page);
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
   test("is rendered on the server", async ({ request }) => {
     const html = await (await request.get("/")).text();
     expect(html).toContain(`${REPOSITORY}/commit/${HEAD}`);
