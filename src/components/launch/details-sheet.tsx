@@ -21,6 +21,7 @@ function rows(output: Encoded): readonly (readonly [string, string])[] {
   const common: [string, string][] = [];
   if (output.kind === "ehr") {
     common.push(["Launch URL", output.appLaunchUrl]);
+    if (output.frameUrl !== undefined) common.push(["EHR frame URL", output.frameUrl]);
   }
   common.push(["iss", output.iss]);
   if (output.kind === "ehr") {

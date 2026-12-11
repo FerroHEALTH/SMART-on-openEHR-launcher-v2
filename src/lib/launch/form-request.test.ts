@@ -89,6 +89,17 @@ describe("toLaunchRequest for an EHR launch", () => {
     expect(request.launchUrl).toBe(LAUNCH_URL);
   });
 
+  it("seals a hidden frame banner only for a launch in the EHR frame", () => {
+    const framed = value(
+      toLaunchRequest(ehrForm({ simulateEhrFrame: true, showFrameBanner: false })),
+    );
+    expect(framed.options).toMatchObject({ simulateEhrFrame: true, frameBanner: "hidden" });
+    const shown = value(toLaunchRequest(ehrForm({ simulateEhrFrame: true })));
+    expect(shown.options).not.toHaveProperty("frameBanner");
+    const direct = value(toLaunchRequest(ehrForm({ showFrameBanner: false })));
+    expect(direct.options).not.toHaveProperty("frameBanner");
+  });
+
   it("refuses two EHR ids, since the launch opens with one", () => {
     expect(messagesOf(ehrForm({ ehrIds: `${EHR_1}, ${EHR_2}` }), "ehrIds")).toEqual([
       "An EHR launch opens with one EHR: pick exactly one EHR with Browse EHRs",

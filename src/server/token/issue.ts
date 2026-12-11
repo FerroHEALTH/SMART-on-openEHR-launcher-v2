@@ -3,6 +3,7 @@
 
 import "@tanstack/react-start/server-only";
 import type { ClientId, EhrId, EpisodeId } from "../../lib/launch/ids";
+import { frameShowsBanner } from "../../lib/launch/options";
 import { type ScopeSet, serializeScopeSet, toScopeSet } from "../../lib/scopes";
 import type { InteractiveOptions } from "../authorize/client";
 import type { Clock } from "../clock";
@@ -121,8 +122,8 @@ export async function issueTokens(
   };
   const audience = accessTokenAudience(input.issuer, input.scope);
   // NOTE: SMART App Launch 2.2, "Launch context arrives with your access_token": need_patient_banner
-  // is false only inside the simulated EHR frame, which shows its own banner.
-  const banner = !(input.options.launchType === "ehr" && input.options.simulateEhrFrame);
+  // is false only inside the simulated EHR frame while it shows its own banner.
+  const banner = !frameShowsBanner(input.options);
   // NOTE: RFC 9068 §2.2: iss, exp, aud, sub, client_id, iat and jti are required and scope SHOULD
   // be present; the launch context, fam and grant_scope are private claims (§2.2.2).
   const accessToken = await signJwt(

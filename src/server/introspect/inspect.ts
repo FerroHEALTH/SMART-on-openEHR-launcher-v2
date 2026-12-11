@@ -3,7 +3,7 @@
 
 import "@tanstack/react-start/server-only";
 import type { ClientId, EhrId, EpisodeId } from "../../lib/launch/ids";
-import type { LaunchOptions } from "../../lib/launch/options";
+import { frameShowsBanner, type LaunchOptions } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
@@ -112,7 +112,7 @@ export async function inspectAccessToken(
 }
 
 function bannerOf(options: LaunchOptions): boolean {
-  return !(options.launchType === "ehr" && options.simulateEhrFrame);
+  return !frameShowsBanner(options);
 }
 
 /**

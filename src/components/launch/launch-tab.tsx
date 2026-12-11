@@ -50,6 +50,7 @@ export const LaunchTab = withForm({
       form.store,
       (state) => (state.fieldMeta.accessTokenLifetime?.errors.length ?? 0) > 0,
     );
+    const framed = useStore(form.store, (state) => state.values.simulateEhrFrame);
     const [moreOpen, setMoreOpen] = useState(false);
     const kind = launchKindOf(launchType, userType);
     const backend = launchType === "backend-service";
@@ -123,11 +124,23 @@ export const LaunchTab = withForm({
               <FieldLegend variant="label">Options</FieldLegend>
               <FieldGroup className="gap-4">
                 {ehr ? (
-                  <form.AppField name="simulateEhrFrame">
-                    {(field) => (
-                      <field.SwitchField label="Open the app in the simulated EHR frame" />
-                    )}
-                  </form.AppField>
+                  <>
+                    <form.AppField name="simulateEhrFrame">
+                      {(field) => (
+                        <field.SwitchField label="Open the app in the simulated EHR frame" />
+                      )}
+                    </form.AppField>
+                    {framed ? (
+                      <form.AppField name="showFrameBanner">
+                        {(field) => (
+                          <field.SwitchField
+                            label="Show the patient banner in the EHR frame"
+                            description="While the frame shows it, the token response sends need_patient_banner false; switched off, it sends true and your app shows its own."
+                          />
+                        )}
+                      </form.AppField>
+                    ) : null}
+                  </>
                 ) : null}
                 <form.AppField name="skipLogin">
                   {(field) => (
