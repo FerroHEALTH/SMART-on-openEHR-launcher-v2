@@ -127,6 +127,9 @@ describe("an EHR launch from authorize to token (SMART App Launch 2.2, Obtain ac
         "auth_time",
         "ehrId",
         "episodeId",
+        "need_patient_banner",
+        "fam",
+        "grant_scope",
       ].sort(),
     );
     expect(payload).toMatchObject({
@@ -136,7 +139,12 @@ describe("an EHR launch from authorize to token (SMART App Launch 2.2, Obtain ac
       exp: T0 + 3600,
       ehrId: EHR_1,
       episodeId: EPISODE_1,
+      need_patient_banner: false,
+      // NOTE: decision 2026-12-11 on #19: the refresh family and the token response scope travel
+      // as private claims (RFC 9068 §2.2.2), read back by introspection.
+      grant_scope: "launch openid offline_access patient/composition-*.crud",
     });
+    expect(payload["fam"]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("puts in the scope claim only scopes with meaning at aud, and names UserInfo in aud for openid (RFC 9068 §2.2.3, §5)", async () => {

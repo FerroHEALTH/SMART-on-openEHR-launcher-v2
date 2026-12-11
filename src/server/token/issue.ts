@@ -120,8 +120,11 @@ export async function issueTokens(
     ...(input.episodeId === undefined ? {} : { episodeId: input.episodeId }),
   };
   const audience = accessTokenAudience(input.issuer, input.scope);
+  // NOTE: SMART App Launch 2.2, "Launch context arrives with your access_token": need_patient_banner
+  // is false only inside the simulated EHR frame, which shows its own banner.
+  const banner = !(input.options.launchType === "ehr" && input.options.simulateEhrFrame);
   // NOTE: RFC 9068 §2.2: iss, exp, aud, sub, client_id, iat and jti are required and scope SHOULD
-  // be present; ehrId and episodeId are private claims the proxy reads (§2.2.2).
+  // be present; the launch context, fam and grant_scope are private claims (§2.2.2).
   const accessToken = await signJwt(
     context.signing,
     {
@@ -135,6 +138,9 @@ export async function issueTokens(
         jti: crypto.randomUUID(),
         auth_time: input.authTime,
         ...launchContext,
+        ...(input.ehrId === undefined ? {} : { need_patient_banner: banner }),
+        fam: input.family,
+        grant_scope: scope,
       },
       lifetimeSeconds: expiresIn,
     },
@@ -180,9 +186,6 @@ export async function issueTokens(
           lifetime,
           context.clock,
         );
-  // NOTE: SMART App Launch 2.2, "Launch context arrives with your access_token": need_patient_banner
-  // is false only inside the simulated EHR frame, which shows its own banner.
-  const banner = !(input.options.launchType === "ehr" && input.options.simulateEhrFrame);
   return {
     access_token: accessToken,
     token_type: "Bearer",

@@ -133,7 +133,7 @@ Every issuer serves these endpoints
 | Key set (JWKS) | `/.well-known/jwks.json` | built |
 | Authorize | `/auth/authorize` | in progress |
 | Token | `/auth/token` | planned |
-| Introspection | `/auth/introspect` | planned |
+| Introspection | `/auth/introspect` | built |
 | UserInfo | `/auth/userinfo` | planned |
 | openEHR REST API (the proxy, the `org.openehr.rest` service) | `/openehr/rest/v1` | planned |
 

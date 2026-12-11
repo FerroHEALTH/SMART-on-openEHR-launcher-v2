@@ -60,6 +60,9 @@ export function standaloneLaunchInput(): Record<string, unknown> {
   };
 }
 
+/** The client id {@link backendLaunchInput} registers. */
+export const BACKEND_CLIENT_ID = "bulk-exporter";
+
 /** Untrusted launch options of a backend service with a JWKS URL. */
 export function backendLaunchInput(): Record<string, unknown> {
   return {
@@ -67,7 +70,7 @@ export function backendLaunchInput(): Record<string, unknown> {
     cdr: { kind: "configured" },
     client: {
       mode: "registered",
-      clientId: "bulk-exporter",
+      clientId: BACKEND_CLIENT_ID,
       scope: "system/composition-*.rs system/aql-*.rs",
       auth: { type: "confidential-asymmetric", jwksUrl: "https://app.example.test/jwks.json" },
     },

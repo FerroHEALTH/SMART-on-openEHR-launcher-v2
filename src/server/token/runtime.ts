@@ -13,12 +13,17 @@ import { createJwksSource, JWKS_POLICY, type JwksSource } from "./jwks-source";
 import { toTokenResponse } from "./response";
 import { token } from "./token";
 
+/**
+ * The process's store of spent ids, shared by the token and introspection endpoints, so a family
+ * the token endpoint revokes is inactive at introspection.
+ */
 // NOTE: decision D2: one in-process store for the life of the process, so the launcher runs as
 // one replica; no specification governs the store: our own design.
-const spent = new SpentIdStore();
+export const spent = new SpentIdStore();
 let jwks: JwksSource | undefined;
 
-function getJwksSource(): JwksSource {
+/** Returns the process's JWKS source for client assertions, created on first use. */
+export function getJwksSource(): JwksSource {
   jwks ??= createJwksSource({
     policy: { ...JWKS_POLICY, ownHosts: [new URL(getLauncherOrigin()).hostname] },
     resolve: systemResolver,

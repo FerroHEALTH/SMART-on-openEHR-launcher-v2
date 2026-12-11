@@ -163,8 +163,9 @@ async function issueBackendToken(
   context: TokenContext,
 ): Promise<TokenResponseBody> {
   const audience = accessTokenAudience(issuer, scope);
+  const granted = serializeScopeSet(scope);
   // NOTE: RFC 9068 §2.2: iss, exp, aud, sub, client_id, iat and jti are required; for a grant
-  // with no resource owner, sub is the client's id (RFC 9068 §2.2, `sub`).
+  // with no resource owner, sub is the client's id; grant_scope is read back by introspection.
   const accessToken = await signJwt(
     context.signing,
     {
@@ -176,6 +177,7 @@ async function issueBackendToken(
         client_id: client.clientId,
         ...(audience.scope === undefined ? {} : { scope: audience.scope }),
         jti: crypto.randomUUID(),
+        grant_scope: granted,
       },
       lifetimeSeconds: expiresIn,
     },
@@ -187,6 +189,6 @@ async function issueBackendToken(
     access_token: accessToken,
     token_type: "Bearer",
     expires_in: expiresIn,
-    scope: serializeScopeSet(scope),
+    scope: granted,
   };
 }

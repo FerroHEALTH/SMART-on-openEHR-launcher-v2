@@ -844,7 +844,10 @@ tokens SHOULD NOT be issued"; `expires_in` "SHOULD NOT exceed 300").
   "jti": "5b1f3c0e-6f0f-4a54-9a1c-0d3a2c1e9b7d",
   "auth_time": 1796999950,
   "ehrId": "c89b7177-a5be-41bd-9d4f-92815ff2b310",
-  "episodeId": "episodes/episode-1"
+  "episodeId": "episodes/episode-1",
+  "need_patient_banner": false,
+  "fam": "0d8c3f4e-2b7a-4c1e-9f3d-6a5b4c3d2e1f",
+  "grant_scope": "launch openid profile offline_access patient/composition-*.crud patient/aql-*.rs"
 }
 ```
 
@@ -870,6 +873,9 @@ tokens SHOULD NOT be issued"; `expires_in` "SHOULD NOT exceed 300").
   out of the claim; the claim is left out when nothing remains (T7).
 - `sub` is the signed-in user's `sub` by the rule of section 3.11 (E10);
   for a backend service it is the `client_id` (`rfc9068 §2.2`).
+- `fam`, `grant_scope` and `need_patient_banner` are private claims
+  (`rfc9068 §2.2.2`) that introspection reads back (I3): the refresh
+  family, the token response `scope` and the banner value.
 - A simulated request-time error (#24) travels as one more private claim.
   Our own design.
 
@@ -912,8 +918,9 @@ own design for the lifetimes.
   succeeds, so a refused attempt (a typo in the verifier) does not burn it.
   A spent code presented again is `invalid_grant` and revokes the refresh
   family the first exchange started, whose id is the code's `jti`
-  (`rfc6749 §4.1.2`: "SHOULD revoke (when possible)"). Access tokens are
-  stateless JWTs and are not revoked; they expire within their lifetime.
+  (`rfc6749 §4.1.2`: "SHOULD revoke (when possible)"). An access token
+  carries its family id, so introspection answers it inactive once the
+  family is revoked (I3); the JWT itself stays valid until it expires.
 - **Refresh (T3).** The presented refresh token is spent and a new one of
   the same family is issued, carrying the scope of the original grant
   (`rfc6749 §6`: the new refresh token's scope "MUST be identical"); the
@@ -1024,9 +1031,45 @@ the whole answer (upstream report, section 7).
 
 `scope`, `client_id` and `exp` are required; every launch context parameter
 of the token response is required; `iss` and `sub` are required when an
-`id_token` was issued (`sal token-introspection`). An expired, altered or
-foreign token answers `{"active": false}` and nothing else (`rfc7662
-§2.2`). Introspection never returns a remote CDR credential.
+`id_token` was issued (`sal token-introspection`). The launcher returns
+`iss` and `sub` always. An expired, altered or foreign token answers
+`{"active": false}` and nothing else (`rfc7662 §2.2`). Introspection never
+returns a remote CDR credential.
+
+**Introspection in detail (I1 to I4, decided on #19).**
+
+- **Who may introspect (I1).** `rfc7662 §2.1` requires some authorization.
+  The caller either sends an active access token of the same issuer as
+  `Authorization: Bearer`, which `sal token-introspection` says "SHALL be
+  permitted" once access control exists, or authenticates as the
+  confidential client the issuer's launch options register, with the method
+  its type names (T9, T10; an assertion's `aud` is the token endpoint). SMART
+  defines no introspection scope, so any active access token of the issuer
+  counts: our own design. A public or open-mode client's `client_id` alone
+  is no authentication; it uses its access token. The plain issuer
+  registers no client, so there only the bearer form works.
+- **What it may see (I2).** Any access or refresh token of the same issuer
+  (`sal token-introspection`: "able to introspect tokens issued to any
+  client"); a token of another issuer is inactive. `token_type_hint` is
+  ignored (`rfc7662 §2.1` lets the server detect the type).
+- **When a token is active (I3).** An access token verifies as a resource
+  server checks it (`typ` `at+jwt`, the issuer's key, the exact `iss`, `exp`)
+  and its family (`fam`) is not revoked (`rfc7662 §4`). `scope` is the
+  `grant_scope` claim, the token response `scope`, because the `scope` claim
+  leaves out `launch` and the refresh scopes (T7). A backend service token
+  carries `grant_scope` and no `fam`, and answers without `smart_style_url`,
+  which its token response does not hold. A refresh token is active
+  when it opens, its family is not revoked and it was not rotated away; it
+  answers the grant's `scope` and no `token_type`.
+- **Errors (I4).** `POST` only (405 otherwise), a form body of at most 16
+  KiB, a repeated parameter `invalid_request`. The caller is checked before
+  the `token` parameter. Failed or missing client credentials are 401
+  `invalid_client` (`rfc7662 §2.3`), with a `Basic` challenge after a Basic
+  attempt and a `Bearer` challenge otherwise; an inactive bearer token is
+  401 `invalid_token` with the `rfc6750 §3` challenge; a malformed bearer
+  header or a bearer token next to a client credential is 400
+  `invalid_request`. Answers carry `Cache-Control: no-store` and CORS for
+  any origin. The challenge values are our own design.
 
 ### 3.8 Keys and signing
 
@@ -1894,7 +1937,7 @@ corrected D6, S4 and S7 and changed P1.
 | D10: one `launch` format, base64url JSON with a sealed `__launch` member; `launch-base64-json` always advertised | `soe master09`; `rfc7515 §2`; `sal scopes-and-launch-context` (Extensibility) | none |
 | D11: two client modes: registered (exact `redirect_uri`, the registered credential, granting narrowed to the registration) and open (any `client_id` as a public client, the presented `https` or loopback `http` `redirect_uri` bound into the code) | `rfc6749 §3.1.2`, `§3.1.2.2`, `§4.1.3`; `rfc9700 §4.1.3`; no specification governs open mode: our own design | decided 2026-12-11 on #16 |
 | T1: a public client sends `client_id` (required at the code exchange, optional at refresh) and no credential; a credential from it is `invalid_client`; two methods are `invalid_request` | `rfc6749 §2.3`, `§3.2.1`, `§4.1.3`; `sal app-launch` | decided on #15 (owner delegated), 2026-12-11 |
-| T2: a code is spent only on a successful exchange; a spent code presented again revokes its refresh family (family id = the code's `jti`); access tokens are not revoked | `rfc6749 §4.1.2`; the order and the family are our own design | decided on #15 (owner delegated), 2026-12-11 |
+| T2: a code is spent only on a successful exchange; a spent code presented again revokes its refresh family (family id = the code's `jti`); its access tokens answer inactive at introspection (I3) | `rfc6749 §4.1.2`; the order and the family are our own design | decided on #15 (owner delegated), 2026-12-11 |
 | T3: refresh rotates; the new refresh token keeps the original scope, the access token carries the narrowed one; no `id_token` on refresh | `rfc6749 §6`; `rfc9700 §4.14.2`; `oidc core §12.2` | decided on #15 (owner delegated), 2026-12-11 |
 | T4: `token_endpoint_auth_methods_supported` lists `none` for public clients; `openid-configuration` states `response_modes_supported` `["query"]` | `rfc8414 §2`; `oidc core §9`; `oidc discovery §3` | decided on #15 (owner delegated), 2026-12-11 |
 | T5: `smart_style_url` is `{origin}/smart-style/v1.json` on every interactive token response; `need_patient_banner` appears with `ehrId` | `sal scopes-and-launch-context`; the style values are our own design | decided on #15 (owner delegated), 2026-12-11 |
@@ -1903,6 +1946,10 @@ corrected D6, S4 and S7 and changed P1.
 | T8: UserInfo takes the bearer token in the `Authorization` header only; no token or another scheme is a bare 401, `access_token` anywhere is 400 `invalid_request`, no `openid` is 403 `insufficient_scope`; the profile claims come from the fixture and are left out for a `sub` it does not name | `rfc6750 §2`, `§3.1`; `oidc core §5.3.2`, `§5.3.3`; the demo names are our own design | decided on #43 (owner delegated), 2026-12-11 |
 | T9: a registered client uses the method its type names; `client_secret_basic` only for symmetric clients (`client_secret_post` refused), the secret compared in constant time; an open-mode credential is `invalid_client` naming registered mode | `rfc6749 §2.3.1`, `§5.2`; `sal client-confidential-symmetric`; D11 | decided on #16 (owner delegated), 2026-12-11 |
 | T10: a client assertion is checked strictly: `typ` `JWT` and `kid` required, `RS384` or `ES384`, `aud` the token URL of the request's issuer, `exp` at most 300 s ahead with no clock skew, the SMART key resolution, the (`iss`, `jti`) pair spent after the signature verifies | `rfc7523 §3`; `rfc7515 §4.1.9`; `rfc7518 §3.4`; `sal client-confidential-asymmetric`; no skew is our own design | decided on #16 (owner delegated), 2026-12-11 |
+| I1: introspection accepts an active access token of the same issuer as `Bearer`, or the credential of the confidential client the issuer's launch options register; `client_id` alone is refused | `rfc7662 §2.1`, `§4`; `sal token-introspection`; any-token authorization is our own design | decided on #19 (owner delegated), 2026-12-11 |
+| I2: a caller may introspect any access or refresh token of its issuer; `token_type_hint` is ignored | `sal token-introspection`; `rfc7662 §2.1` | decided on #19 (owner delegated), 2026-12-11 |
+| I3: access tokens carry `fam`, `grant_scope` and `need_patient_banner` as private claims; a revoked family makes them inactive; `scope` is the token response `scope` | `rfc6749 §4.1.2`; `rfc7662 §4`; `rfc9068 §2.2.2`; `sal token-introspection` | decided on #19 (owner delegated), 2026-12-11 |
+| I4: introspection errors: 401 `invalid_client` with a `Basic` or `Bearer` challenge, 401 `invalid_token` for the authorizing bearer token, 400 `invalid_request` for the form, 405 for a method other than `POST` | `rfc7662 §2.3`; `rfc6749 §5.2`; `rfc6750 §3`; the challenge choice is our own design | decided on #19 (owner delegated), 2026-12-11 |
 | T11: a JWKS URL is fetched under the SSRF rules R3 to R13 that fit one GET, 5 s and 64 KiB, cached for `min(max-age, 300 s)` and never without `max-age` | OWASP SSRF Prevention Cheat Sheet; `sal client-confidential-asymmetric`; the limits are our own design | decided on #16 (owner delegated), 2026-12-11 |
 | T12: `client_credentials` only under a backend-service issuer with `private_key_jwt`; a public or open-mode client elsewhere is `invalid_client`, an authenticated confidential client of an interactive launch `unauthorized_client`; a missing `scope` is `invalid_scope`; partly covered scopes narrow as in every grant, nothing granted is `invalid_scope`; no refresh token, `smart_style_url` or context | `rfc6749 §3.3`, `§4.4`, `§5.2`; `sal backend-services`; `rfc9068 §2.2` | decided on #18 (owner delegated), 2026-12-11 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
