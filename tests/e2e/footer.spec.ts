@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { execFileSync } from "node:child_process";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+// WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const REPOSITORY = "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2";
+
+// The e2e server runs the local build: package.json says 0.0.0, so it is a development build of
+// the checked-out commit.
+const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+
+async function expectFooter(page: Page) {
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toBeVisible();
+  const links = [
+    ["openEHR community forum", "https://discourse.openehr.org"],
+    ["an issue on GitHub", `${REPOSITORY}/issues/new/choose`],
+    ["a pull request on GitHub", `${REPOSITORY}/pulls`],
+    ["launcher documentation", "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/"],
+    ["security policy", `${REPOSITORY}/security/policy`],
+    [`dev build of commit ${HEAD}`, `${REPOSITORY}/commit/${HEAD}`],
+    [`Commit ${HEAD.slice(0, 8)} on GitHub, full SHA ${HEAD}`, `${REPOSITORY}/commit/${HEAD}`],
+  ] as const;
+  for (const [name, href] of links) {
+    await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+  }
+  await expect(footer).toContainText("synthetic demo data only");
+  await expect(footer.getByText("Version:")).toBeVisible();
+  await expect(footer.getByText("Commit:")).toBeVisible();
+}
+
+test.describe("the footer", () => {
+  test("is on the home page with the report links and the build", async ({ page }) => {
+    await page.goto("/");
+    await expectFooter(page);
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test("is on the not-found page as well", async ({ page }) => {
+    const response = await page.goto("/no-such-page");
+    expect(response?.status()).toBe(404);
+    await expectFooter(page);
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test("is rendered on the server", async ({ request }) => {
+    const html = await (await request.get("/")).text();
+    expect(html).toContain(`${REPOSITORY}/commit/${HEAD}`);
+  });
+
+  test("reflows at 320 CSS px without horizontal scrolling (WCAG 1.4.10)", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/");
+    await expect(page.getByRole("contentinfo")).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
+  });
+});

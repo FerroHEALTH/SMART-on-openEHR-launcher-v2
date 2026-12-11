@@ -1341,6 +1341,8 @@ environment value. No specification governs the names: our own design.
 | Variable | Required | Example (public instance) | Meaning |
 |---|---|---|---|
 | `PORT` | no, default `8080` | `8080` | the listening port (the box contract) |
+| `LAUNCHER_VERSION` | no | `0.2.0` | the version the footer shows; a release version (SemVer, no build metadata) links to its `v` tag; `0.0.0`, `dev`, `ci` or another build label shows `dev`; any other value stops the server; the image sets it from its `VERSION` build argument, and unset falls back to the `package.json` version of the build |
+| `LAUNCHER_REVISION` | no | `64374254…` (40 hex digits) | the full commit SHA the footer shows and links; `unknown` shows `unknown`, and any other value stops the server; the image sets it from its `REVISION` build argument, and unset falls back to `git rev-parse HEAD` at build time |
 | `LAUNCHER_ORIGIN` | yes | `https://launch.ferrohealth.eu` | the external origin, the base of every `iss`; never taken from a request header |
 | `LAUNCHER_SIGNING_KEY_FILE` | no | `/run/secrets/signing-key.pem` | the RSA signing key; unset generates one at start (section 3.8) |
 | `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` | no | | the previous signing key, published until its tokens expire |

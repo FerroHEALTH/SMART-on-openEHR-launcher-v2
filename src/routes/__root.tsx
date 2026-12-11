@@ -12,8 +12,10 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { SiteFooter } from "@/components/layout/site-footer";
 import { Button } from "@/components/ui/button";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
+import { buildInfoQueryOptions } from "@/server/build-info/queries";
 import appCss from "@/styles/app.css?url";
 
 export interface RouterContext {
@@ -33,6 +35,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     ],
     links: [{ rel: "stylesheet", href: appCss }],
   }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(buildInfoQueryOptions()),
   shellComponent: RootDocument,
   component: Outlet,
   notFoundComponent: NotFound,
@@ -53,6 +56,8 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
           Skip to main content
         </a>
         {children}
+        {/* In the shell, so the not-found and error pages carry the footer as well. */}
+        <SiteFooter />
         <Scripts />
       </body>
     </html>

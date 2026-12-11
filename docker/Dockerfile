@@ -85,10 +85,13 @@ WORKDIR /app
 COPY --from=build --chown=0:0 /src/.output /app/.output
 
 # Nitro's node server reads HOST and PORT. 8080 is the port of the box
-# contract (architecture §5).
+# contract (architecture §5). LAUNCHER_VERSION and LAUNCHER_REVISION carry the
+# build arguments to the server, whose footer names the build (architecture §4).
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=8080
+    PORT=8080 \
+    LAUNCHER_VERSION=${VERSION} \
+    LAUNCHER_REVISION=${REVISION}
 EXPOSE 8080/tcp
 
 # Numeric, so a runtime that checks for a non-root user needs no passwd lookup.

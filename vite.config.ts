@@ -1,11 +1,42 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
+
+/** Returns the `version` field of `package.json`. */
+function packageVersion(): string {
+  const manifest: unknown = JSON.parse(readFileSync("package.json", "utf8"));
+  if (typeof manifest === "object" && manifest !== null && hasStringVersion(manifest)) {
+    return manifest.version;
+  }
+  throw new Error("package.json has no string version");
+}
+
+function hasStringVersion(value: object): value is { version: string } {
+  return "version" in value && typeof value.version === "string";
+}
+
+/**
+ * Returns the commit the source was built from, or an empty string when the build runs outside a
+ * git checkout (the image's build stage has no `.git`), so the server reports it as unknown.
+ */
+function gitRevision(): string {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    // NOTE: no specification governs this: our own design; no checkout means an unknown commit.
+    return "";
+  }
+}
 
 export default defineConfig({
   server: {
@@ -15,6 +46,12 @@ export default defineConfig({
     watch: { ignored: ["**/.claude/worktrees/**"] },
   },
   resolve: { tsconfigPaths: true },
+  // The local build's version and commit; the image's LAUNCHER_VERSION and LAUNCHER_REVISION
+  // override them at runtime (src/server/build-info/runtime.ts).
+  define: {
+    "import.meta.env.LAUNCHER_BUILD_VERSION": JSON.stringify(packageVersion()),
+    "import.meta.env.LAUNCHER_BUILD_REVISION": JSON.stringify(gitRevision()),
+  },
   // Start before React (https://tanstack.com/start/latest/docs/framework/react/build-from-scratch),
   // Nitro between them for the Node server in .output/
   // (https://tanstack.com/start/latest/docs/framework/react/guide/hosting).
@@ -24,7 +61,11 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart(),
     nitro({
-      plugins: ["./src/server/startup/check-keys.ts", "./src/server/startup/check-origin.ts"],
+      plugins: [
+        "./src/server/startup/check-keys.ts",
+        "./src/server/startup/check-origin.ts",
+        "./src/server/startup/check-build-info.ts",
+      ],
     }),
     viteReact(),
   ],
