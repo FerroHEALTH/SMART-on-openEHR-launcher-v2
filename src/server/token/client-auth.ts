@@ -1,0 +1,200 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import "@tanstack/react-start/server-only";
+import type { InteractiveClient } from "../../lib/launch/client";
+import type { ClientId } from "../../lib/launch/ids";
+import { err, ok, type Result } from "../../lib/result";
+import { basicClientError, oauthError, type TokenFailure } from "./errors";
+import type { TokenParameters } from "./request";
+
+/**
+ * The client credential a token request presents, by the method it uses (RFC 6749 §2.3; RFC 7523
+ * §2.2). `none` is a public client that identifies itself with `client_id` alone.
+ */
+export type PresentedClient =
+  | { readonly method: "none"; readonly clientId: string | undefined }
+  | { readonly method: "client_secret_basic"; readonly clientId: string; readonly secret: string }
+  | { readonly method: "client_secret_post"; readonly clientId: string; readonly secret: string }
+  | {
+      readonly method: "private_key_jwt";
+      readonly clientId: string | undefined;
+      readonly assertion: string;
+      readonly assertionType: string | undefined;
+    };
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function formDecode(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value.replaceAll("+", " "));
+  } catch {
+    // NOTE: RFC 6749 §2.3.1: the id and secret are form-encoded; one that does not decode is no
+    // credential, which the caller answers with invalid_client.
+    return undefined;
+  }
+}
+
+function readBasic(header: string): Result<PresentedClient, TokenFailure> {
+  const [scheme, credentials, ...rest] = header.trim().split(/\s+/);
+  const malformed = basicClientError(
+    "the Authorization header is not an HTTP Basic credential of client_id:client_secret (RFC 6749 §2.3.1)",
+  );
+  if (scheme?.toLowerCase() !== "basic" || credentials === undefined || rest.length > 0) {
+    return err(malformed);
+  }
+  if (!BASE64.test(credentials) || credentials.length % 4 !== 0) return err(malformed);
+  const decoded = Buffer.from(credentials, "base64").toString("utf8");
+  const colon = decoded.indexOf(":");
+  if (colon < 0) return err(malformed);
+  const clientId = formDecode(decoded.slice(0, colon));
+  const secret = formDecode(decoded.slice(colon + 1));
+  if (clientId === undefined || secret === undefined || clientId === "") return err(malformed);
+  return ok({ method: "client_secret_basic", clientId, secret });
+}
+
+/**
+ * Reads the client credential of a token request: the `Authorization` header, `client_secret`,
+ * a `client_assertion`, or none.
+ *
+ * A request that uses more than one method is `invalid_request` (RFC 6749 §2.3: the client
+ * "MUST NOT use more than one authentication method in each request").
+ */
+export function readPresentedClient(
+  headers: Headers,
+  parameters: TokenParameters,
+): Result<PresentedClient, TokenFailure> {
+  const authorization = headers.get("authorization");
+  const methods = [
+    authorization === null ? undefined : "the Authorization header",
+    parameters.client_secret === undefined ? undefined : "client_secret",
+    parameters.client_assertion === undefined && parameters.client_assertion_type === undefined
+      ? undefined
+      : "client_assertion",
+  ].filter((method) => method !== undefined);
+  if (methods.length > 1) {
+    return err(
+      oauthError(
+        "invalid_request",
+        `the request authenticates the client with ${methods.join(" and ")}; use one method (RFC 6749 §2.3)`,
+      ),
+    );
+  }
+  if (authorization !== null) return readBasic(authorization);
+  if (parameters.client_secret !== undefined) {
+    if (parameters.client_id === undefined) {
+      return err(oauthError("invalid_request", "client_secret is sent without client_id"));
+    }
+    return ok({
+      method: "client_secret_post",
+      clientId: parameters.client_id,
+      secret: parameters.client_secret,
+    });
+  }
+  if (parameters.client_assertion !== undefined) {
+    return ok({
+      method: "private_key_jwt",
+      clientId: parameters.client_id,
+      assertion: parameters.client_assertion,
+      assertionType: parameters.client_assertion_type,
+    });
+  }
+  if (parameters.client_assertion_type !== undefined) {
+    return err(
+      oauthError("invalid_request", "client_assertion_type is sent without client_assertion"),
+    );
+  }
+  return ok({ method: "none", clientId: parameters.client_id });
+}
+
+/** The client a grant was issued to: its `client_id` and its launch registration. */
+export interface GrantClient {
+  readonly clientId: ClientId;
+  readonly registration: InteractiveClient;
+}
+
+/** A client the token endpoint has authenticated. */
+export interface AuthenticatedClient {
+  readonly clientId: ClientId;
+  readonly type: "public" | "confidential-symmetric" | "confidential-asymmetric";
+}
+
+/** What the grant requires of a public client's `client_id`. */
+export type ClientIdRule = "required" | "optional";
+
+function describeMethod(presented: PresentedClient): string {
+  switch (presented.method) {
+    case "none":
+      return "no credential";
+    case "client_secret_basic":
+      return "client_secret_basic";
+    case "client_secret_post":
+      return "client_secret_post";
+    case "private_key_jwt":
+      return "a client assertion";
+    default: {
+      const unreachable: never = presented;
+      return unreachable;
+    }
+  }
+}
+
+function authenticatePublic(
+  presented: PresentedClient,
+  grant: GrantClient,
+  rule: ClientIdRule,
+): Result<AuthenticatedClient, TokenFailure> {
+  if (presented.method !== "none") {
+    const description = `client ${grant.clientId} is a public client, which sends client_id and no credential; this request sends ${describeMethod(presented)} (SMART App Launch 2.2, Obtain access token)`;
+    return err(
+      presented.method === "client_secret_basic"
+        ? basicClientError(description)
+        : oauthError("invalid_client", description),
+    );
+  }
+  if (presented.clientId === undefined) {
+    if (rule === "optional") return ok({ clientId: grant.clientId, type: "public" });
+    // NOTE: RFC 6749 §4.1.3: client_id is REQUIRED "if the client is not authenticating";
+    // SMART App Launch 2.2, "Obtain access token": "Required for public apps".
+    return err(oauthError("invalid_request", "client_id is required for a public client"));
+  }
+  if (presented.clientId !== grant.clientId) {
+    // NOTE: RFC 6749 §5.2, invalid_grant: the grant "was issued to another client".
+    return err(oauthError("invalid_grant", "client_id is not the client the grant was issued to"));
+  }
+  return ok({ clientId: grant.clientId, type: "public" });
+}
+
+/**
+ * Authenticates the client of a token request against the client the grant was issued to.
+ *
+ * A public client (open mode, or registered as public) presents its `client_id` and no
+ * credential. Confidential clients are refused with `invalid_client` until #16 checks their
+ * credential.
+ */
+export function authenticateClient(
+  presented: PresentedClient,
+  grant: GrantClient,
+  rule: ClientIdRule,
+): Result<AuthenticatedClient, TokenFailure> {
+  const registration = grant.registration;
+  if (registration.mode === "open") return authenticatePublic(presented, grant, rule);
+  switch (registration.auth.type) {
+    case "public":
+      return authenticatePublic(presented, grant, rule);
+    case "confidential-symmetric":
+    case "confidential-asymmetric": {
+      // TODO(#16): check client_secret_basic and private_key_jwt against the registration.
+      const description = `client ${grant.clientId} is registered as ${registration.auth.type}, and the launcher cannot authenticate confidential clients yet`;
+      return err(
+        presented.method === "client_secret_basic"
+          ? basicClientError(description)
+          : oauthError("invalid_client", description),
+      );
+    }
+    default: {
+      const unreachable: never = registration.auth;
+      return unreachable;
+    }
+  }
+}

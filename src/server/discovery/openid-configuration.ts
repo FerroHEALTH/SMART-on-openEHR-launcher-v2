@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { type Feature, isServed } from "./features";
 import type { Issuer } from "./issuer";
-import { buildSmartConfiguration } from "./smart-configuration";
+import { buildSmartConfiguration, TOKEN_AUTH_METHOD_VALUES } from "./smart-configuration";
 
 const absoluteUrl = z.url({ protocol: /^https?$/, error: "must be an absolute http(s) URL" });
 const nonEmpty = <T extends z.ZodType>(item: T) => z.array(item).min(1);
@@ -29,9 +29,7 @@ export const openIdConfigurationSchema = z.strictObject({
   // authorize endpoint answers in the query only.
   response_modes_supported: z.tuple([z.literal("query")]),
   grant_types_supported: nonEmpty(z.enum(["authorization_code", "client_credentials"])),
-  token_endpoint_auth_methods_supported: nonEmpty(
-    z.enum(["client_secret_basic", "private_key_jwt"]),
-  ).optional(),
+  token_endpoint_auth_methods_supported: nonEmpty(z.enum(TOKEN_AUTH_METHOD_VALUES)).optional(),
   code_challenge_methods_supported: nonEmpty(z.literal("S256")),
   subject_types_supported: nonEmpty(z.literal("public")),
   // NOTE: OpenID Connect Discovery 1.0 §3: "The algorithm RS256 MUST be included".

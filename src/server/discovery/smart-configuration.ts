@@ -102,8 +102,17 @@ export const GRANT_TYPES: readonly Gated<"authorization_code" | "client_credenti
   { value: "client_credentials", requires: ["client-credentials"] },
 ];
 
+/** The client authentication methods the token endpoint can advertise. */
+export const TOKEN_AUTH_METHOD_VALUES = ["none", "client_secret_basic", "private_key_jwt"] as const;
+
+/** One client authentication method of the token endpoint. */
+export type TokenAuthMethod = (typeof TOKEN_AUTH_METHOD_VALUES)[number];
+
 /** The client authentication methods of the token endpoint, each with its feature. */
-export const TOKEN_AUTH_METHODS: readonly Gated<"client_secret_basic" | "private_key_jwt">[] = [
+export const TOKEN_AUTH_METHODS: readonly Gated<TokenAuthMethod>[] = [
+  // NOTE: RFC 8414 §2: an omitted list means client_secret_basic, so the public client's `none`
+  // (OpenID Connect Core 1.0 §9; RFC 7591 §2) is listed while it is the only method served.
+  { value: "none", requires: ["client-public"] },
   // NOTE: SMART App Launch 2.2, Client Authentication: Symmetric and Asymmetric; the launcher
   // offers no client_secret_post.
   { value: "client_secret_basic", requires: ["client-secret-basic"] },
@@ -159,9 +168,7 @@ export const smartConfigurationSchema = z
     introspection_endpoint: absoluteUrl.optional(),
     userinfo_endpoint: absoluteUrl.optional(),
     grant_types_supported: nonEmpty(z.enum(["authorization_code", "client_credentials"])),
-    token_endpoint_auth_methods_supported: nonEmpty(
-      z.enum(["client_secret_basic", "private_key_jwt"]),
-    ).optional(),
+    token_endpoint_auth_methods_supported: nonEmpty(z.enum(TOKEN_AUTH_METHOD_VALUES)).optional(),
     token_endpoint_auth_signing_alg_values_supported: nonEmpty(
       z.enum(["RS384", "ES384"]),
     ).optional(),

@@ -67,6 +67,14 @@ describe("buildOpenIdConfiguration", () => {
     }
   });
 
+  it("lists none as the only client authentication method while only public clients are served (RFC 8414 §2)", () => {
+    const document = buildOpenIdConfiguration(
+      ISSUER,
+      without("client-secret-basic", "private-key-jwt"),
+    );
+    expect(document?.token_endpoint_auth_methods_supported).toEqual(["none"]);
+  });
+
   it("lists no userinfo_endpoint and no profile claims until UserInfo is served", () => {
     const document = buildOpenIdConfiguration(ISSUER, without("userinfo"));
     expect(document?.userinfo_endpoint).toBeUndefined();
