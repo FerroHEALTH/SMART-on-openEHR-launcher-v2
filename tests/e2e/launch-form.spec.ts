@@ -133,6 +133,33 @@ test.describe("the launch form", () => {
     await expect(page.getByRole("button", { name: "Details" })).toBeFocused();
   });
 
+  test("says on the copy button and in a toast when the browser refuses the clipboard (WCAG 4.1.3)", async ({
+    page,
+  }) => {
+    const logged: string[] = [];
+    page.on("console", (message) => logged.push(message.text()));
+    await page.addInitScript(() => {
+      Object.defineProperty(Clipboard.prototype, "writeText", {
+        value: () => Promise.reject(new DOMException("denied", "NotAllowedError")),
+      });
+    });
+    await page.goto(`/?launchUrl=${encodeURIComponent(APP_LAUNCH_URL)}&ehrIds=${EHR_1}`);
+    await page.getByRole("button", { name: "Details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Launch details" });
+    await expect(sheet).toHaveCSS("opacity", "1");
+    await sheet.getByRole("button", { name: "Copy the iss" }).click();
+    const failed = sheet.getByRole("button", {
+      name: "Could not copy the iss: select it and copy it by hand",
+    });
+    await expect(failed).toBeVisible();
+    await expect(failed).toBeFocused();
+    const toast = page.getByRole("listitem").filter({ hasText: "Could not copy the iss" });
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveCSS("opacity", "1");
+    expect(logged.filter((text) => text.includes("denied"))).toEqual([]);
+    await expectNoAxeViolations(page);
+  });
+
   test("keeps the options and the tab in the URL, so a reload restores them (WCAG 3.3.7)", async ({
     page,
   }) => {

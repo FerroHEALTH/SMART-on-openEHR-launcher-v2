@@ -458,7 +458,7 @@ describe("what the token endpoint logs (reliability.md, Secrets and data)", () =
     vi.restoreAllMocks();
   });
 
-  it("logs no client secret, code, verifier or token for a good or a wrong secret", async () => {
+  it("logs a wrong secret as one refusal, with no secret, code, verifier or token (ASVS 5.0 16.3.1)", async () => {
     const good = await code("symmetric");
     const wrong = await code("symmetric");
     const stderr = captureStderr();
@@ -489,10 +489,22 @@ describe("what the token endpoint logs (reliability.md, Secrets and data)", () =
     ]) {
       expect(text).not.toContain(secret);
     }
-    expect(text).toBe("");
+    expect(stderr.lines()).toEqual([
+      {
+        time: expect.any(Number),
+        level: "info",
+        msg: "the token endpoint refused the client",
+        event: "token.client-auth-failed",
+        requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        clientId: "my-app",
+        method: "client_secret_basic",
+        status: 401,
+        reason: "invalid_client",
+      },
+    ]);
   });
 
-  it("logs no client assertion, accepted or replayed", async () => {
+  it("logs a replayed client assertion as one refusal, never the assertion", async () => {
     const used = await assertion("asymmetric");
     const stderr = captureStderr();
     const first = await h.postToken(
@@ -506,6 +518,33 @@ describe("what the token endpoint logs (reliability.md, Secrets and data)", () =
     );
     expect(replayed.status).toBe(400);
     expect(stderr.text()).not.toContain(used);
-    expect(stderr.text()).toBe("");
+    expect(stderr.lines()).toMatchObject([
+      {
+        event: "token.client-auth-failed",
+        method: "private_key_jwt",
+        status: 400,
+        reason: "invalid_client",
+      },
+    ]);
+    expect(stderr.lines()).toHaveLength(1);
+  });
+
+  it("drops a client_id that does not parse, and logs no secret sent with it", async () => {
+    const stderr = captureStderr();
+    const response = await h.postToken(
+      path("symmetric"),
+      exchange(await code("symmetric"), {
+        client_id: "bad\u00e9id",
+        client_secret: "post-secret-W8k",
+      }),
+      T0,
+    );
+    expect(response.status).toBe(400);
+    expect(stderr.text()).not.toContain("post-secret-W8k");
+    const lines = stderr.lines();
+    expect(lines).toMatchObject([
+      { event: "token.client-auth-failed", method: "client_secret_post", reason: "invalid_client" },
+    ]);
+    expect(lines[0]).not.toHaveProperty("clientId");
   });
 });

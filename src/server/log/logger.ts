@@ -28,6 +28,31 @@ export function errorNameOf(error: unknown): ErrorName {
   ) as ErrorName;
 }
 
+/** The `host` of a remote CDR's URL, made only by {@link cdrHostOf}. */
+export type CdrHost = string & { readonly __brand: "CdrHost" };
+
+/** Returns the `host` of `url` (hostname and port), which never holds userinfo or a path. */
+export function cdrHostOf(url: string | URL): CdrHost {
+  return new URL(url).host as CdrHost;
+}
+
+/** Why the proxy refused a request's token or its scopes (RFC 6750 §3.1). */
+export type ProxyTokenRefusal = "no-token" | "invalid_token" | "insufficient_scope";
+
+/** How a client authenticated, or tried to, at the token endpoint (RFC 6749 §2.3). */
+export type ClientAuthMethod =
+  | "none"
+  | "client_secret_basic"
+  | "client_secret_post"
+  | "private_key_jwt"
+  | "unreadable";
+
+/** Why the token endpoint refused a client (RFC 6749 §5.2). */
+export type ClientAuthRefusal =
+  | "invalid_client"
+  | "unauthorized_client"
+  | "simulated-invalid_client";
+
 /** The picker reads that log a failed CDR read. */
 export type PickerRead = "ehr-list" | "ehr-check" | "episode-list" | "episode-check";
 
@@ -47,7 +72,33 @@ export type LogEvent =
       readonly endpoint: ProxyEndpoint["kind"];
       readonly status: 502 | 504;
       /** The host of a remote CDR the developer named; absent for the configured CDR. */
-      readonly remoteCdrHost?: string | undefined;
+      readonly remoteCdrHost?: CdrHost | undefined;
+    }
+  | {
+      /** The proxy refused the request's token (401) or its scopes (403). */
+      readonly event: "proxy.token-refused";
+      readonly requestId: RequestId;
+      /** The `client_id` of a token whose signature verified; absent otherwise. */
+      readonly clientId?: ClientId | undefined;
+      readonly status: 401 | 403;
+      readonly reason: ProxyTokenRefusal;
+    }
+  | {
+      /** The token endpoint refused the client's authentication or its grant type. */
+      readonly event: "token.client-auth-failed";
+      readonly requestId: RequestId;
+      /** The `client_id` the request named, when it parses as one (RFC 6749 Appendix A.1). */
+      readonly clientId?: ClientId | undefined;
+      readonly method: ClientAuthMethod;
+      readonly status: 400 | 401;
+      readonly reason: ClientAuthRefusal;
+    }
+  | {
+      /** A request failed with an error no handler expected; the server answered 500. */
+      readonly event: "server.unexpected-error";
+      readonly requestId: RequestId;
+      readonly error: ErrorName;
+      readonly status: 500;
     }
   | {
       /** A picker could not read the CDR. */
@@ -69,7 +120,10 @@ export type LogEvent =
     }
   | { readonly event: "remote-cdr.test-network" }
   | {
-      /** The configuration check refused the configuration; each problem names a variable. */
+      /**
+       * The configuration check refused the configuration. Each problem names a variable and may
+       * quote an operator's value, such as a CIDR entry or a file path, but never a secret's value.
+       */
       readonly event: "startup.refused";
       readonly problems: readonly string[];
     }
@@ -79,10 +133,13 @@ export type LogEvent =
 export type LogEventName = LogEvent["event"];
 
 /** The severity of a log line, fixed by its event. */
-export type LogLevel = "error" | "warn";
+export type LogLevel = "error" | "warn" | "info";
 
 const LEVELS = {
   "proxy.relay-failed": "error",
+  "proxy.token-refused": "info",
+  "token.client-auth-failed": "info",
+  "server.unexpected-error": "error",
   "pickers.read-failed": "warn",
   "cdr.version-unknown": "warn",
   "remote-cdr.test-network": "warn",
@@ -106,6 +163,12 @@ function messageOf(event: LogEvent): string {
   switch (event.event) {
     case "proxy.relay-failed":
       return "the proxy could not relay the request to the CDR";
+    case "proxy.token-refused":
+      return "the proxy refused the request's access token or its scopes";
+    case "token.client-auth-failed":
+      return "the token endpoint refused the client";
+    case "server.unexpected-error":
+      return "the request failed with an unexpected error; the server answered 500";
     case "pickers.read-failed":
       return "a picker could not read the CDR";
     case "cdr.version-unknown":

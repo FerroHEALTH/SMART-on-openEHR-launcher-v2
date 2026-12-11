@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { captureStderr } from "../../../tests/fixtures/log-capture";
 import { clientIdSchema } from "../../lib/launch/ids";
 import { fixedClock } from "../clock";
-import { createLogger, errorNameOf, type LogEvent, newRequestId, serverLog } from "./logger";
+import {
+  cdrHostOf,
+  createLogger,
+  errorNameOf,
+  type LogEvent,
+  newRequestId,
+  serverLog,
+} from "./logger";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -59,6 +66,29 @@ describe("createLogger", () => {
     ],
     [{ event: "remote-cdr.test-network" }, "warn"],
     [{ event: "startup.check-failed", error: errorNameOf(new TypeError("x")) }, "error"],
+    [
+      { event: "proxy.token-refused", requestId: newRequestId(), status: 401, reason: "no-token" },
+      "info",
+    ],
+    [
+      {
+        event: "token.client-auth-failed",
+        requestId: newRequestId(),
+        method: "unreadable",
+        status: 400,
+        reason: "invalid_client",
+      },
+      "info",
+    ],
+    [
+      {
+        event: "server.unexpected-error",
+        requestId: newRequestId(),
+        error: errorNameOf(new Error("x")),
+        status: 500,
+      },
+      "error",
+    ],
   ] satisfies [LogEvent, string][])("logs %o at %s", (event, level) => {
     expect(render(event)).toMatchObject([{ level, event: event.event }]);
   });
@@ -133,6 +163,16 @@ describe("serverLog", () => {
       { level: "warn", event: "remote-cdr.test-network", time: expect.any(Number) },
       { level: "warn", event: "remote-cdr.test-network" },
     ]);
+  });
+});
+
+describe("cdrHostOf", () => {
+  it.each([
+    ["https://cdr.example.org/rest/openehr/v1", "cdr.example.org"],
+    ["https://cdr.example.org:8443/rest/openehr/v1", "cdr.example.org:8443"],
+    ["https://user:pass-Zz1@cdr.example.org/rest?x=1#y", "cdr.example.org"],
+  ])("keeps only the host of %s", (url, host) => {
+    expect(cdrHostOf(url)).toBe(host);
   });
 });
 

@@ -26,6 +26,8 @@ export type TokenFailure =
       readonly error: TokenErrorCode;
       readonly description: string;
       readonly basicChallenge: boolean;
+      /** Set when the launch options asked for this failure (`token-invalid-client`). */
+      readonly simulated?: true;
     }
   | { readonly kind: "no-issuer"; readonly description: string }
   | { readonly kind: "method"; readonly description: string };
@@ -50,5 +52,11 @@ export function simulatedInvalidClient(usedBasic: boolean): TokenFailure {
     "token-invalid-client",
     "client authentication failed (RFC 6749 section 5.2)",
   );
-  return usedBasic ? basicClientError(description) : oauthError("invalid_client", description);
+  return {
+    kind: "oauth",
+    error: "invalid_client",
+    description,
+    basicChallenge: usedBasic,
+    simulated: true,
+  };
 }

@@ -1,2 +1,5 @@
 - The server writes each log line as one JSON object on standard error, with `time`, `level`, `msg`, an `event` name and that event's fields: a request id, the client id and the status for a proxy 502 or 504, and the problem kind for a picker read. A configuration the launcher refuses at `pnpm start` now prints as one such line that lists every problem and the `pnpm configure` fix. Update any log filter that matched the old `proxy:`, `pickers:` or `cdr:` text.
+- The log now records each token or scope the proxy refuses and each client the token endpoint refuses, by its kind, status and client id, never the token or the secret.
+- A request that fails with an error no handler expected gets a plain `500 Internal Server Error` with no message or stack, and the log names only the error's type.
 - The proxy refuses an access token whose `client_id` claim holds a character outside `%x20-7E` with 401 `invalid_token` (RFC 6749 Appendix A.1).
+- A copy button that the browser refuses the clipboard to shows an alert icon and says the copy failed, beside the toast, and no longer writes the error to the browser console.

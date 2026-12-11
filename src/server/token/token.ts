@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
+import { clientIdSchema } from "../../lib/launch/ids";
 import { err, type Result } from "../../lib/result";
 import type { Feature } from "../discovery/features";
 import { type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
+import { type ClientAuthMethod, newRequestId, type RequestId, serverLog } from "../log/logger";
 import type { RemoteContext } from "../remote-cdr/context";
 import type { SpentIdStore } from "../spent-ids";
 import { exchangeCode } from "./authorization-code";
@@ -40,6 +42,40 @@ export async function token(
   path: IssuerPath,
   context: TokenContext,
 ): Promise<Result<TokenResponseBody, TokenFailure>> {
+  const seen: SeenClient = { method: "unreadable", clientId: undefined };
+  const outcome = await answer(request, path, context, seen);
+  if (!outcome.ok) logClientRefusal(newRequestId(), outcome.error, seen);
+  return outcome;
+}
+
+/** The client a token request named, as far as the request was read. */
+interface SeenClient {
+  method: ClientAuthMethod;
+  clientId: string | undefined;
+}
+
+/** Logs a refused client by its kind, its method and a `client_id` that parses, never a secret. */
+function logClientRefusal(requestId: RequestId, failure: TokenFailure, seen: SeenClient): void {
+  if (failure.kind !== "oauth") return;
+  if (failure.error !== "invalid_client" && failure.error !== "unauthorized_client") return;
+  // NOTE: ASVS 5.0 16.3.1, 16.3.2: a failed client authentication is logged; the client_id is
+  // the request's own claim, kept only when it parses (RFC 6749 Appendix A.1).
+  serverLog.log({
+    event: "token.client-auth-failed",
+    requestId,
+    clientId: clientIdSchema.safeParse(seen.clientId).data,
+    method: seen.method,
+    status: failure.basicChallenge ? 401 : 400,
+    reason: failure.simulated === true ? "simulated-invalid_client" : failure.error,
+  });
+}
+
+async function answer(
+  request: Request,
+  path: IssuerPath,
+  context: TokenContext,
+  seen: SeenClient,
+): Promise<Result<TokenResponseBody, TokenFailure>> {
   if (request.method !== "POST") {
     // NOTE: RFC 6749 §3.2: the client "MUST use the HTTP POST method".
     return err({ kind: "method", description: "the token endpoint answers POST only" });
@@ -54,12 +90,15 @@ export async function token(
   const issuer = resolved.value.issuer;
   const parameters = await readTokenParameters(request);
   if (!parameters.ok) return parameters;
+  seen.clientId = parameters.value.client_id;
   const grantType = parameters.value.grant_type;
   if (grantType === undefined) {
     return err(oauthError("invalid_request", "grant_type is required (RFC 6749 section 4.1.3)"));
   }
   const presented = readPresentedClient(request.headers, parameters.value);
   if (!presented.ok) return presented;
+  seen.method = presented.value.method;
+  seen.clientId = presented.value.clientId ?? parameters.value.client_id;
   switch (grantType) {
     case "authorization_code":
       return exchangeCode(parameters.value, presented.value, issuer, context);

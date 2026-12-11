@@ -137,12 +137,59 @@ describe("the proxy's log line for a CDR failure", () => {
     expect(stderr.text()).toBe("");
   });
 
-  it("logs nothing for a refused token, and never the token", async () => {
+  it("logs a refused token by its kind, without its client id or the token (ASVS 5.0 16.3.1)", async () => {
     const token = await harness.token({ aud: "https://elsewhere.example.test/openehr/rest/v1" });
     const stderr = captureStderr();
     const response = await harness.call("GET", `/ehr/${STUB_EHR.active}/ehr_status`, { token });
     expect(response.status).toBe(401);
-    expect(stderr.text()).toBe("");
+    expect(stderr.lines()).toEqual([
+      {
+        time: expect.any(Number),
+        level: "info",
+        msg: "the proxy refused the request's access token or its scopes",
+        event: "proxy.token-refused",
+        requestId: expect.stringMatching(UUID),
+        status: 401,
+        reason: "invalid_token",
+      },
+    ]);
+    expectNone(stderr.text(), [token, ...CDR_FORMS]);
+  });
+
+  it("logs a request with no token as no-token (RFC 6750 §3.1)", async () => {
+    const stderr = captureStderr();
+    const response = await harness.call("GET", `/ehr/${STUB_EHR.active}/ehr_status`, {
+      token: null,
+    });
+    expect(response.status).toBe(401);
+    expect(stderr.lines()).toMatchObject([
+      { event: "proxy.token-refused", status: 401, reason: "no-token" },
+    ]);
+    expect(stderr.lines()[0]).not.toHaveProperty("clientId");
+  });
+
+  it("logs a scope refusal with the verified client id (ASVS 5.0 16.3.2)", async () => {
+    const token = await harness.token({ scope: "user/template-*.r" });
+    const stderr = captureStderr();
+    const response = await harness.call("POST", `/ehr/${STUB_EHR.active}/composition`, {
+      token,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note: BODY_SECRET }),
+    });
+    expect(response.status).toBe(403);
+    expect(stderr.lines()).toEqual([
+      {
+        time: expect.any(Number),
+        level: "info",
+        msg: "the proxy refused the request's access token or its scopes",
+        event: "proxy.token-refused",
+        requestId: expect.stringMatching(UUID),
+        clientId: "my-app",
+        status: 403,
+        reason: "insufficient_scope",
+      },
+    ]);
+    expectNone(stderr.text(), [token, BODY_SECRET, ...CDR_FORMS]);
   });
 
   it("names a remote CDR by its host alone, never the developer's credential (SSRF R16)", async () => {
