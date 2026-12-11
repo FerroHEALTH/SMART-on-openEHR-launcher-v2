@@ -29,7 +29,7 @@ export function stubStepDirectory(
   const stub = createStubCdr(AUTH);
   options.arm?.(stub);
   const client = createCdrClient(
-    { baseUrl: BASE, credential: new CdrCredential(AUTH), requestTimeoutMs: 1000 },
+    { baseUrl: BASE, credential: new CdrCredential(AUTH, "CDR_PASSWORD"), requestTimeoutMs: 1000 },
     stubCdrFetch(stub, BASE),
   );
   const fixture = options.fixture ?? STEP_FIXTURE;

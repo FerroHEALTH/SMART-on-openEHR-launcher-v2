@@ -27,7 +27,7 @@ function stubClient(arm?: (stub: StubCdr) => void): CdrClient {
   const stub = createStubCdr(AUTH);
   arm?.(stub);
   return createCdrClient(
-    { baseUrl: BASE, credential: new CdrCredential(AUTH), requestTimeoutMs: 1000 },
+    { baseUrl: BASE, credential: new CdrCredential(AUTH, "CDR_PASSWORD"), requestTimeoutMs: 1000 },
     stubCdrFetch(stub, BASE),
   );
 }

@@ -4,8 +4,13 @@
 # The launcher on a developer machine, from the image docker/Dockerfile builds,
 # with the same hardening as the public instance (deploy/hosted/compose.yml):
 #
-#   docker compose -f docker/compose.yml up --build --wait
+#   pnpm configure
+#   docker compose --env-file .env -f docker/compose.yml up --build --wait
 #   open http://localhost:8080
+#
+# --env-file .env passes the CDR and the login `pnpm configure` wrote (its keys
+# and port are not used here). Without it the launcher uses the FerroEHR sandbox
+# CDR with no login and stops at start, naming CDR_USERNAME and CDR_PASSWORD.
 #
 # The `keys` one-shot writes throwaway sandbox keys into the `launcher-keys`
 # volume on the first start and keeps them after that, so tokens survive a
@@ -65,10 +70,13 @@ services:
       LAUNCHER_SIGNING_KEY_FILE: /keys/signing-key.pem
       LAUNCHER_SEAL_KEY_FILE: /keys/seal-key
       # The CDR the pickers read; the server does not start without one. The default is the
-      # public FerroEHR sandbox CDR without a credential, so the pickers show the CDR's 401
-      # until you add CDR_AUTH=basic, CDR_USERNAME and CDR_PASSWORD_FILE in an override file.
+      # public FerroEHR sandbox CDR, which asks for a login, so the server stops at start
+      # naming CDR_USERNAME and CDR_PASSWORD until you pass the login `pnpm configure`
+      # wrote: docker compose --env-file .env -f docker/compose.yml up --build --wait
       CDR_BASE_URL: ${CDR_BASE_URL:-https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1}
-      CDR_AUTH: ${CDR_AUTH:-none}
+      CDR_AUTH: ${CDR_AUTH:-basic}
+      CDR_USERNAME: ${CDR_USERNAME:-}
+      CDR_PASSWORD: ${CDR_PASSWORD:-}
     ports:
       - "127.0.0.1:${LAUNCHER_PORT:-8080}:8080"
     volumes:

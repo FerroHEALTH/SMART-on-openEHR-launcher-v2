@@ -23,14 +23,26 @@ You need Node.js at the version in `.node-version` and pnpm at the version
 `packageManager` in `package.json` names. `pnpm install` refuses any other
 Node.js version with `ERR_PNPM_BAD_RUNTIME_VERSION`, so update Node.js when
 `.node-version` changes (a version manager that reads `.node-version`, such
-as fnm or mise, does this for you). Install, then run the gate:
+as fnm or mise, does this for you). Three commands give you a running
+launcher ([README, Run it locally](README.md#run-it-locally)):
 
 ```
-pnpm install --frozen-lockfile
+pnpm install
+pnpm configure             # writes the git-ignored .env and a sandbox signing key
+pnpm dev
+```
+
+Run the gate before you open a pull request:
+
+```
 pnpm check                 # typecheck, Biome, Vitest
 pnpm test:e2e:install      # once: the Playwright browser
 pnpm test:e2e              # the production build, Playwright with the axe scan
 ```
+
+A change to `pnpm configure`, the `dev` or `start` scripts or the startup
+checks also runs `pnpm test:setup`, which repeats the three commands in a
+temporary copy of the checkout and starts both servers.
 
 A change under `.github/` or to a shell script also passes the repository
 tooling:

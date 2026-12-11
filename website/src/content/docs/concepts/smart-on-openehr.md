@@ -45,10 +45,9 @@ is the launcher's proxy.
 Discovery, the key set, the sealed launch code, the authorize endpoint with
 its simulated sign-in, consent and pickers, the token endpoint for public,
 confidential-symmetric and confidential-asymmetric clients, backend
-services, introspection, UserInfo, the launch form and the pickers are on
-`main`. The simulated errors complete
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2);
-the proxy, the simulated EHR frame and the sample app are
+services, introspection, UserInfo, the simulated errors in the authorize
+and token steps, the launch form and the pickers are on `main`. The proxy,
+the simulated EHR frame and the sample app are
 [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
 
 ## Strict by design

@@ -88,12 +88,19 @@ with its check.
 - **The sealing keys are secret-grade.** The key that seals the launcher's
   own artefacts protects sandbox client secrets, and the remote-CDR
   credential key (`docs/architecture.md`, R3) protects other people's CDR
-  credentials. Each comes from a file only, never an environment value or
-  the signing key, and is treated like the CDR credential below.
-- **The CDR Basic credential is a secret.** It comes from the environment
-  only, is read under `src/server/`, and never reaches a response, a log
-  line, the client bundle, an image layer, a fixture or an issue. A test
-  asserts that no proxy response echoes it. (Tier 3.)
+  credentials. Each comes from its environment value (the git-ignored
+  `.env` of a local run) or from the file its `_FILE` variable names, never
+  both and never the signing key, and is treated like the CDR credential
+  below (owner decision 2026-12-11, `docs/architecture.md` C1).
+- **The CDR Basic credential is a secret.** The password comes from
+  `CDR_PASSWORD` or the file `CDR_PASSWORD_FILE` names, never both; it is
+  read under `src/server/`, and never reaches a response, a log line, an
+  error message, the client bundle, an image layer, a fixture or an issue. A
+  test asserts that no proxy response echoes it, and the startup tests
+  assert that no configuration error names a secret's value. (Tier 3.)
+- **Deployed instances keep their secrets in files** (compose secrets,
+  `deploy/hosted/compose.yml`); only a developer's local `.env` holds them
+  as values, and no tracked file ever does.
 - **No PHI, ever.** The demo EHRs are synthetic. Logs carry request ids,
   client ids and status codes, never a token, a client secret, a client
   assertion, a request body or a CDR response body. (Review-enforced.)

@@ -107,7 +107,7 @@ delivers it.
 | Authenticate public, confidential-symmetric and confidential-asymmetric clients | built |
 | Backend services (client credentials), introspection and UserInfo | built |
 | Simulated sign-in, consent and context pickers in the authorize flow | built |
-| Simulated errors in the authorize and token steps | planned, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| Simulated errors in the authorize and token steps | built |
 | The launch form and the EHR, practitioner and episode pickers | built; finishing the form (episode mode, one picker page) is planned for [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 | Proxy ITS-REST and AQL calls to the CDR, enforcing the token's scopes and the EHR in context | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 | The simulated EHR frame and a sample app | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
@@ -168,51 +168,39 @@ the specification wins.
 
 ## Run it locally
 
-You need Node.js at the version in [`.node-version`](.node-version)
-and pnpm at the version `packageManager` in
-[`package.json`](package.json) names (12.28.0). Node.js 25 and later no
-longer bundle Corepack, so install it from npm once; it then provides the
-pinned pnpm:
+With Node.js at the version in [`.node-version`](.node-version) and pnpm at
+the version `packageManager` in [`package.json`](package.json) names
+(12.28.0)[^pnpm], run three commands in the repository root:
 
 ```sh
-npm install --global corepack
-corepack enable
 pnpm install
-```
-
-The server refuses to start without its sealing key, `LAUNCHER_ORIGIN` (the
-external origin every issuer and discovery URL is built from) and the CDR it
-reads demo EHRs from. Generate
-sandbox keys into `.keys/`, which git ignores, and load the environment the
-script prints. It sets `LAUNCHER_ORIGIN` to `http://localhost:3000`
-(`--port=<port>` changes the port):
-
-```sh
-pnpm keys:generate --print-env > .keys.env
-set -a && . ./.keys.env && set +a
-```
-
-Then name the CDR. `CDR_BASE_URL` is the ITS-REST root, ending in `/v1`.
-`CDR_AUTH` is `basic` or `none`; with `basic`, put the password in a file
-under `.keys/` and name it in `CDR_PASSWORD_FILE`, because a password in an
-environment variable is refused. For the public FerroEHR sandbox CDR, use
-the public demo login its documentation gives:
-
-```sh
-export CDR_BASE_URL=https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1
-export CDR_AUTH=basic CDR_USERNAME=<demo user> CDR_PASSWORD_FILE=.keys/cdr-password
+pnpm configure
 pnpm dev
 ```
 
-The launcher then answers at <http://localhost:3000>, with its discovery
-document at `/.well-known/smart-configuration`. Never commit a key. Without
-`LAUNCHER_SIGNING_KEY_FILE` the server generates a signing key at each start,
-so tokens from an earlier run stop verifying.
+If the EHR list says the CDR refused the login, run
+`pnpm configure --force` and give the CDR user and password.
+
+`pnpm configure` asks which CDR to use (the public FerroEHR sandbox by
+default) and its login, then writes one git-ignored `.env` with every
+variable the launcher reads and a sandbox signing key in `.keys/`. The
+FerroEHR sandbox's public demo login is on its sign-in page,
+<https://sandbox.ferroehr.eu/>. It then sends one query to the CDR with
+that login and says whether the CDR answered. `pnpm dev` and `pnpm start`
+read `.env` themselves, and a variable set in your environment wins over it. The
+launcher then answers at <http://localhost:3000>, with its discovery
+document at `/.well-known/smart-configuration`.
 
 The EHR, practitioner and episode pickers are in the launch form at `/`.
 Their display names come from `fixtures/ferroehr-sandbox.json`, which fits the
 launch set of that CDR; point `LAUNCHER_FIXTURE_FILE` at your own fixture
 (schema: `fixtures/launch-fixture.schema.json`) for another CDR.
+
+When a value is missing or wrong, the server lists every problem at once
+and stops. `pnpm configure --help` shows the flags: `--port`, a CDR without
+a login (`--cdr-auth none`), a run that asks nothing (`--yes`), and
+`--force` to rewrite `.env` while keeping its keys. Every variable is in
+[architecture, section 4](docs/architecture.md#4-the-configuration-model).
 
 Run the checks before you open a pull request:
 
@@ -222,14 +210,22 @@ pnpm test:e2e:install      # once: the Playwright browser
 pnpm test:e2e              # the production build, Playwright and the axe scan
 ```
 
+[^pnpm]: If `pnpm` is missing: Node.js 25 and later no longer bundle
+    Corepack, so install it once with `npm install --global corepack` and
+    `corepack enable`; it then provides the pinned pnpm.
+
 ## Configuration
 
-The server reads its configuration from the environment at start and
-validates it. A missing or malformed value stops the server, and a secret is
-always a file named by a `_FILE` variable. For a local run you need only the
-variables the key script prints. The full list (the origin, the keys, the
-CDR and the options for a CDR you name) is in
+The server reads its configuration from the environment at start, after
+loading `.env`, and validates it. A missing or malformed value stops the
+server with every problem at once. A sealing key or the CDR password comes
+from its variable or from the file its `_FILE` variable names, never both;
+the signing key is a file. The full list (the origin, the keys, the CDR and
+the options for a CDR you name) is in
 [architecture, section 4](docs/architecture.md#4-the-configuration-model).
+The pickers' display names come from `fixtures/ferroehr-sandbox.json`, which
+fits the FerroEHR sandbox; for another CDR, point `LAUNCHER_FIXTURE_FILE` at
+your own fixture (schema: `fixtures/launch-fixture.schema.json`).
 
 ## Project layout
 

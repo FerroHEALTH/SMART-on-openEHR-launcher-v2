@@ -3,12 +3,17 @@
 
 import { inspect } from "node:util";
 import { z } from "zod";
+import { err, ok, type Result } from "../../lib/result";
 import { ConfigError } from "../config/config-error";
+import { readSecret, type SecretSource, secretSource } from "../config/secret-source";
 
 /** Reads a whole file as UTF-8 text; injected so tests need no disk. */
 export type ReadTextFile = (path: string) => Promise<string>;
 
 const REDACTED = "[CDR credential redacted]";
+
+/** The variable that holds the CDR password: the value itself or the file that holds it. */
+export type CdrPasswordVariable = "CDR_PASSWORD" | "CDR_PASSWORD_FILE";
 
 /**
  * Holds the `Authorization` header value the launcher sends to the configured CDR.
@@ -19,8 +24,12 @@ const REDACTED = "[CDR credential redacted]";
 export class CdrCredential {
   readonly #header: string;
 
-  constructor(header: string) {
+  /** The variable the password came from, so a refusal names the one to fix. */
+  readonly passwordVariable: CdrPasswordVariable;
+
+  constructor(header: string, passwordVariable: CdrPasswordVariable) {
     this.#header = header;
+    this.passwordVariable = passwordVariable;
   }
 
   /** Returns the `Authorization` header value. */
@@ -69,83 +78,114 @@ export const cdrEnvironmentSchema = z.object({
   ),
 });
 
-function refuse(message: string, cause?: unknown): never {
-  throw new ConfigError("invalid-cdr", message, cause === undefined ? undefined : { cause });
+function refuse(problems: readonly string[], cause?: unknown): never {
+  throw new ConfigError("invalid-cdr", `CDR configuration refused: ${problems.join("; ")}`, {
+    problems,
+    ...(cause === undefined ? {} : { cause }),
+  });
 }
 
-function parseBaseUrl(value: string): string {
+function parseBaseUrl(value: string): Result<string, string> {
   if (!URL.canParse(value)) {
-    refuse("CDR_BASE_URL is not an absolute URL");
+    return err("CDR_BASE_URL is not an absolute URL");
   }
   const url = new URL(value);
   if (url.protocol !== "https:" && url.protocol !== "http:") {
-    refuse(`CDR_BASE_URL uses ${url.protocol.slice(0, -1)}; it must use https or http`);
+    return err(`CDR_BASE_URL uses ${url.protocol.slice(0, -1)}; it must use https or http`);
   }
   if (url.username !== "" || url.password !== "") {
-    refuse(
-      "CDR_BASE_URL must not carry a user name or password: use CDR_USERNAME and CDR_PASSWORD_FILE",
+    return err(
+      "CDR_BASE_URL must not carry a user name or password: use CDR_USERNAME and CDR_PASSWORD",
     );
   }
   if (url.search !== "" || url.hash !== "") {
-    refuse("CDR_BASE_URL must not carry a query or a fragment");
+    return err("CDR_BASE_URL must not carry a query or a fragment");
   }
   const href = url.href.replace(/\/$/, "");
   // NOTE: ITS-REST 1.1.0 `system.openapi.yaml`, servers: the API root is `{baseUrl}/v1`.
   if (!href.endsWith("/v1")) {
-    refuse("CDR_BASE_URL must be the ITS-REST root, ending in /v1");
+    return err("CDR_BASE_URL must be the ITS-REST root, ending in /v1");
   }
-  return href;
+  return ok(href);
+}
+
+/** Checks which credential variables `CDR_AUTH` needs, and returns each problem. */
+function credentialProblems(
+  auth: "basic" | "none",
+  username: string | undefined,
+  password: SecretSource,
+): string[] {
+  if (auth === "none") {
+    return username === undefined && password.kind === "unset"
+      ? []
+      : ["CDR_AUTH is none, so CDR_USERNAME, CDR_PASSWORD and CDR_PASSWORD_FILE must be unset"];
+  }
+  const problems: string[] = [];
+  if (username === undefined) {
+    problems.push("CDR_AUTH is basic, so CDR_USERNAME is required");
+  } else if (username.includes(":")) {
+    // NOTE: RFC 7617 §2: the user-id of a Basic credential "cannot contain a colon".
+    problems.push("CDR_USERNAME must not contain a colon (RFC 7617 §2)");
+  }
+  if (password.kind === "unset") {
+    problems.push("CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required");
+  }
+  return problems;
 }
 
 /**
- * Loads the configured CDR from the environment and the password file it names.
+ * Loads the configured CDR from the environment, with the password from `CDR_PASSWORD` or from
+ * the file `CDR_PASSWORD_FILE` names.
  *
- * A password in an environment variable is refused, so the secret never sits in the process
- * environment; the password file's trailing line break is dropped. No message names the
- * password. No specification governs the variables: our own design.
+ * Every problem the variables show is collected into one error. A password file's trailing
+ * line break is dropped. No message names the password. No specification governs the
+ * variables: our own design.
  *
- * @throws {@link ConfigError} `invalid-cdr` when a variable is missing or refused, or the
- *   password file cannot be read or is empty.
+ * @throws {@link ConfigError} `invalid-cdr` when a variable is missing or refused, both
+ *   password variables are set, or the password file cannot be read or is empty.
  */
 export async function loadCdrConfig(
   env: Readonly<Record<string, string | undefined>>,
   readTextFile: ReadTextFile,
 ): Promise<CdrConfig> {
   const parsed = cdrEnvironmentSchema.safeParse(env);
+  const password = secretSource(env, "CDR_PASSWORD");
+  const problems: string[] = password.ok ? [] : [password.error];
   if (!parsed.success) {
-    const problems = parsed.error.issues
-      .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-      .join("; ");
-    refuse(`CDR configuration refused: ${problems}`);
+    refuse([
+      ...parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`),
+      ...problems,
+    ]);
   }
   const vars = parsed.data;
-  if (vars.CDR_PASSWORD !== undefined) {
-    refuse("CDR_PASSWORD is refused: put the password in a file and name it in CDR_PASSWORD_FILE");
-  }
   const baseUrl = parseBaseUrl(vars.CDR_BASE_URL);
+  if (!baseUrl.ok) problems.unshift(baseUrl.error);
+  const source: SecretSource = password.ok ? password.value : { kind: "unset" };
+  if (password.ok) problems.push(...credentialProblems(vars.CDR_AUTH, vars.CDR_USERNAME, source));
+  if (!baseUrl.ok || problems.length > 0) refuse(problems);
+
   const requestTimeoutMs = Number(vars.CDR_REQUEST_TIMEOUT_MS ?? "30000");
-  if (vars.CDR_AUTH === "none") {
-    if (vars.CDR_USERNAME !== undefined || vars.CDR_PASSWORD_FILE !== undefined) {
-      refuse("CDR_AUTH is none, so CDR_USERNAME and CDR_PASSWORD_FILE must be unset");
-    }
-    return { baseUrl, credential: null, requestTimeoutMs };
+  if (source.kind === "unset" || vars.CDR_USERNAME === undefined) {
+    return { baseUrl: baseUrl.value, credential: null, requestTimeoutMs };
   }
-  if (vars.CDR_USERNAME === undefined || vars.CDR_PASSWORD_FILE === undefined) {
-    refuse("CDR_AUTH is basic, so CDR_USERNAME and CDR_PASSWORD_FILE are required");
-  }
-  // NOTE: RFC 7617 §2: the user-id of a Basic credential "cannot contain a colon".
-  if (vars.CDR_USERNAME.includes(":")) {
-    refuse("CDR_USERNAME must not contain a colon (RFC 7617 §2)");
-  }
-  let password: string;
+  const where =
+    source.kind === "file" ? `${source.variable} names ${source.path}, which` : source.variable;
+  let secret: string;
   try {
-    password = (await readTextFile(vars.CDR_PASSWORD_FILE)).replace(/\r?\n$/, "");
+    secret = await readSecret(source, readTextFile);
   } catch (cause) {
-    refuse(`CDR_PASSWORD_FILE names ${vars.CDR_PASSWORD_FILE}, which cannot be read`, cause);
+    refuse([`${where} cannot be read`], cause);
   }
-  if (password === "") {
-    refuse(`CDR_PASSWORD_FILE names ${vars.CDR_PASSWORD_FILE}, which is empty`);
+  if (secret === "") {
+    refuse([`${where} is empty`]);
   }
-  const token = Buffer.from(`${vars.CDR_USERNAME}:${password}`, "utf8").toString("base64");
-  return { baseUrl, credential: new CdrCredential(`Basic ${token}`), requestTimeoutMs };
+  const token = Buffer.from(`${vars.CDR_USERNAME}:${secret}`, "utf8").toString("base64");
+  return {
+    baseUrl: baseUrl.value,
+    credential: new CdrCredential(
+      `Basic ${token}`,
+      source.kind === "file" ? "CDR_PASSWORD_FILE" : "CDR_PASSWORD",
+    ),
+    requestTimeoutMs,
+  };
 }

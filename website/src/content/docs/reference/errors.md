@@ -73,7 +73,6 @@ your app's error handling.
 
 A backend service can choose `token-invalid-client`,
 `request-invalid-token` and `request-expired-token`. The launch options
-already accept these values; the authorize and token errors take effect in
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2)
-and the proxy errors in
+already accept these values; the authorize and token errors are built, and
+the proxy errors take effect in
 [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).

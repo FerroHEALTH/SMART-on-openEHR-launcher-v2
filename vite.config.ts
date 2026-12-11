@@ -3,11 +3,12 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin, runnerImport } from "vite";
 
 /** Returns the `version` field of `package.json`. */
 function packageVersion(): string {
@@ -49,9 +50,55 @@ function e2eBuildDirs(): { output: { dir: string }; buildDir: string } | Record<
   return { output: { dir: `${dir}/output` }, buildDir: `${dir}/nitro` };
 }
 
+/**
+ * Returns the port of `pnpm dev`: `PORT` from the environment or `.env`, or 3000.
+ *
+ * @throws Error when `PORT` is set and is not a TCP port number.
+ */
+function devPort(): number {
+  const value = process.env["PORT"];
+  if (value === undefined || value === "") return 3000;
+  const port = Number(value);
+  if (!/^[1-9][0-9]{0,4}$/.test(value) || port > 65_535) {
+    throw new Error(
+      `PORT must be a TCP port from 1 to 65535, not "${value}": run \`pnpm configure\``,
+    );
+  }
+  return port;
+}
+
+/**
+ * Checks the whole configuration before `pnpm dev` starts its server, and ends the dev server
+ * with every problem at once, so the Nitro worker never restarts on a refused configuration.
+ */
+function checkConfigBeforeDev(): Plugin {
+  return {
+    name: "launcher:check-config",
+    apply: "serve",
+    async configResolved() {
+      // The check is server code under src/, so Vite's module runner loads it as it loads the
+      // server (`runnerImport`, exported by the pinned Vite 8.4 and marked experimental there).
+      const { module: check } = await runnerImport<typeof import("./src/server/config/problems")>(
+        "./src/server/config/problems.ts",
+      );
+      const problems = await check.collectConfigProblems({
+        env: process.env,
+        readTextFile: (path) => readFile(path, "utf8"),
+        bundledFixture: JSON.parse(await readFile("fixtures/ferroehr-sandbox.json", "utf8")),
+        buildDefaults: { version: packageVersion(), revision: gitRevision() },
+      });
+      if (problems.length > 0) {
+        console.error(check.describeConfigProblems(problems));
+        process.exit(1);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   server: {
-    port: 3000,
+    port: devPort(),
+    strictPort: true,
     // Agent worktrees under .claude/worktrees/ are whole checkouts; watching them would reload
     // the dev server whenever one of them changes.
     watch: { ignored: ["**/.claude/worktrees/**"] },
@@ -66,19 +113,16 @@ export default defineConfig({
   // Start before React (https://tanstack.com/start/latest/docs/framework/react/build-from-scratch),
   // Nitro between them for the Node server in .output/
   // (https://tanstack.com/start/latest/docs/framework/react/guide/hosting).
-  // The startup plugins load the keys, LAUNCHER_ORIGIN, the CDR and the fixture before the first request, so a bad
-  // configuration stops the server at once (https://nitro.build/docs/plugins).
+  // The startup plugin checks the whole configuration before the first request, so a bad one
+  // stops the server at once with every problem (https://nitro.build/docs/plugins); in dev,
+  // checkConfigBeforeDev does it before the Nitro worker starts.
   plugins: [
+    checkConfigBeforeDev(),
     tailwindcss(),
     tanstackStart(),
     nitro({
       ...e2eBuildDirs(),
-      plugins: [
-        "./src/server/startup/check-keys.ts",
-        "./src/server/startup/check-origin.ts",
-        "./src/server/startup/check-build-info.ts",
-        "./src/server/startup/check-pickers.ts",
-      ],
+      plugins: ["./src/server/startup/check-config.ts"],
     }),
     viteReact(),
   ],
