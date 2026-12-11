@@ -32,7 +32,7 @@ const COMPLETE: SmartConfiguration = {
   introspection_endpoint: "https://launch.ferrohealth.eu/auth/introspect",
   userinfo_endpoint: "https://launch.ferrohealth.eu/auth/userinfo",
   grant_types_supported: ["authorization_code", "client_credentials"],
-  token_endpoint_auth_methods_supported: ["client_secret_basic", "private_key_jwt"],
+  token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "private_key_jwt"],
   token_endpoint_auth_signing_alg_values_supported: ["RS384", "ES384"],
   response_types_supported: ["code"],
   code_challenge_methods_supported: ["S256"],

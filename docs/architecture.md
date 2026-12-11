@@ -395,7 +395,7 @@ test fails when a listed endpoint, scope or capability is not implemented
   "introspection_endpoint": "https://launch.ferrohealth.eu/auth/introspect",
   "userinfo_endpoint": "https://launch.ferrohealth.eu/auth/userinfo",
   "grant_types_supported": ["authorization_code", "client_credentials"],
-  "token_endpoint_auth_methods_supported": ["client_secret_basic", "private_key_jwt"],
+  "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "private_key_jwt"],
   "token_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
   "response_types_supported": ["code"],
   "code_challenge_methods_supported": ["S256"],
@@ -443,6 +443,13 @@ test fails when a listed endpoint, scope or capability is not implemented
   `soe master04` lists the FHIR scopes `patient/*.rs` and `user/*.rs`, which
   the launcher does not offer (upstream report, section 7).
 - `userinfo_endpoint` appears once the UserInfo endpoint ships (section 3.6).
+- `token_endpoint_auth_methods_supported` lists `none`, the method of a
+  public client (`oidc core §9`), because an omitted list means
+  `client_secret_basic` (`rfc8414 §2`), which a launcher that serves only
+  public clients would then claim falsely (decision T4).
+- `openid-configuration` states `response_modes_supported` `["query"]`,
+  because the default of `oidc discovery §3` adds `fragment`, which the
+  authorize endpoint refuses.
 - `authorize-post` stays only while the authorize endpoint accepts `POST`
   (#14).
 - Left out because the launcher does not offer them:
@@ -750,6 +757,53 @@ carries the same context and the same or fewer scopes (section 3.1).
 use, standing in for "as long as the end-user remains online" (`sal
 scopes-and-launch-context`, "Scopes for requesting a refresh token"). Our
 own design for the lifetimes.
+
+**The token endpoint in detail (T1 to T6, decided on #15).**
+
+- **Request.** `POST` only (`rfc6749 §3.2`; another method answers 405),
+  `application/x-www-form-urlencoded`, a body of at most 16 KiB. An empty
+  value counts as absent, an unknown parameter is ignored, and a repeated
+  one is `invalid_request` (`rfc6749 §3.2`). Every refusal is JSON with
+  `error` and an `error_description` that names the parameter, with
+  `Cache-Control: no-store` and `Pragma: no-cache`; the status is 400,
+  except `invalid_client` after an `Authorization` header, which is 401 with
+  `WWW-Authenticate: Basic` (`rfc6749 §5.2`). Under a `/sim/{code}` that
+  does not open, the endpoint answers 404, as discovery does.
+- **Client authentication (T1).** A public client (open mode, or registered
+  as public) sends `client_id` and no credential. At the code exchange
+  `client_id` is required (`rfc6749 §4.1.3`; `sal app-launch`: "Required for
+  public apps"); at a refresh it may be left out (`rfc6749 §3.2.1`), and
+  when sent it must name the client the token was issued to. A `client_id`
+  that names another client is `invalid_grant` (`rfc6749 §5.2`: "issued to
+  another client"). A public client that presents a secret or an assertion
+  is `invalid_client`, and two authentication methods in one request are
+  `invalid_request` (`rfc6749 §2.3`). Until #16, a confidential client is
+  `invalid_client`.
+- **The code (T2).** It is checked in this order: it opens (`code+jwe`, not
+  expired), its issuer is the endpoint's issuer, it is not spent, the
+  client, `redirect_uri` (exact string), then PKCE. A missing or malformed
+  `code_verifier` is `invalid_request`, a wrong one `invalid_grant`
+  (`rfc7636 §4.1`, `§4.6`). The code is spent only when the exchange
+  succeeds, so a refused attempt (a typo in the verifier) does not burn it.
+  A spent code presented again is `invalid_grant` and revokes the refresh
+  family the first exchange started, whose id is the code's `jti`
+  (`rfc6749 §4.1.2`: "SHOULD revoke (when possible)"). Access tokens are
+  stateless JWTs and are not revoked; they expire within their lifetime.
+- **Refresh (T3).** The presented refresh token is spent and a new one of
+  the same family is issued, carrying the scope of the original grant
+  (`rfc6749 §6`: the new refresh token's scope "MUST be identical"); the
+  access token carries the narrowed scope (S6). A refresh answer carries no
+  `id_token` (`oidc core §12.2`: it "might not contain" one). A refresh token
+  of a `/sim/{code}` issuer cannot outlive that options code (30 days),
+  because the issuer stops resolving.
+- **Metadata (T4).** See section 3.2.
+- **Context members (T5).** `smart_style_url` is always
+  `{origin}/smart-style/v1.json`, served as `application/json` to any origin
+  with the eleven properties of `sal scopes-and-launch-context`, "SMART App
+  Styling"; a change to the style is a new path. `need_patient_banner`
+  appears with `ehrId` only.
+- **What is not served yet (T6).** `client_credentials` (#18) and the RFC
+  7523 §2.1 grant answer `unsupported_grant_type`.
 
 ### 3.6 UserInfo and the `id_token`
 
@@ -1415,6 +1469,10 @@ asserted negative test.
 | an edited visible `ehrId` or `episodeId`, an unknown member in `launch` | `invalid_request` | our own design | 3.3 |
 | a code used twice, an expired code, a replayed assertion `jti`, a spent refresh token | `invalid_grant`, `invalid_client` | `rfc6749 §4.1.2`; `sal client-confidential-asymmetric`; `rfc9700 §4.14.2` | 1.2 |
 | an artefact with the wrong `typ`, altered or expired | refused as invalid | `rfc8725 §3.11` | 1.1 |
+| a token request that is not a form `POST`, repeats a parameter, misses `grant_type`, `code`, `redirect_uri`, a needed `client_id` or `code_verifier`, or uses two client authentication methods | `invalid_request` (405 for another method) | `rfc6749 §2.3`, `§3.2`, `§4.1.3`; `rfc7636 §4.5` | 3.5 |
+| a code under another issuer, for another client or `redirect_uri`, a code or refresh token of a revoked family | `invalid_grant` | `rfc6749 §4.1.3`, `§5.2`; `rfc9700 §4.14.2` | 3.5 |
+| a public client that presents a credential | `invalid_client` (401 with `Basic` after an `Authorization` header) | `rfc6749 §5.2`; `sal app-launch` | 3.5 |
+| a grant type other than `authorization_code` and `refresh_token` | `unsupported_grant_type` | `rfc6749 §5.2` | 3.5 |
 | the RFC 7523 §2.1 JWT bearer grant | `unsupported_grant_type` | `sal client-confidential-asymmetric` uses §2.2 only | 3.5 |
 | `prompt=none` with no session, a foreign hint, missing consent or a needed picker | `login_required`, `consent_required`, `interaction_required` | `oidc core §3.1.2.1`, `§3.1.2.6` | 3.4 |
 | a proxy call with no token, a bad token, a scope that does not cover it, another EHR under `patient/` | 401, 403 | `rfc6750 §3`; `sal app-launch` | 3.9, 3.10 |
@@ -1499,6 +1557,12 @@ corrected D6, S4 and S7 and changed P1.
 | D9: `aud` is accepted as the issuer or the `org.openehr.rest` base; the token's `aud` is the base | `sal app-launch`; `rfc9068 §3`, `§4`; `rfc9700 §2.3`; our own design | none |
 | D10: one `launch` format, base64url JSON with a sealed `__launch` member; `launch-base64-json` always advertised | `soe master09`; `rfc7515 §2`; `sal scopes-and-launch-context` (Extensibility) | none |
 | D11: two client modes: registered (exact `redirect_uri`, the registered credential, granting narrowed to the registration) and open (any `client_id` as a public client, the presented `https` or loopback `http` `redirect_uri` bound into the code) | `rfc6749 §3.1.2`, `§3.1.2.2`, `§4.1.3`; `rfc9700 §4.1.3`; no specification governs open mode: our own design | decided 2026-12-11 on #16 |
+| T1: a public client sends `client_id` (required at the code exchange, optional at refresh) and no credential; a credential from it is `invalid_client`; two methods are `invalid_request` | `rfc6749 §2.3`, `§3.2.1`, `§4.1.3`; `sal app-launch` | decided on #15 (owner delegated), 2026-12-11 |
+| T2: a code is spent only on a successful exchange; a spent code presented again revokes its refresh family (family id = the code's `jti`); access tokens are not revoked | `rfc6749 §4.1.2`; the order and the family are our own design | decided on #15 (owner delegated), 2026-12-11 |
+| T3: refresh rotates; the new refresh token keeps the original scope, the access token carries the narrowed one; no `id_token` on refresh | `rfc6749 §6`; `rfc9700 §4.14.2`; `oidc core §12.2` | decided on #15 (owner delegated), 2026-12-11 |
+| T4: `token_endpoint_auth_methods_supported` lists `none` for public clients; `openid-configuration` states `response_modes_supported` `["query"]` | `rfc8414 §2`; `oidc core §9`; `oidc discovery §3` | decided on #15 (owner delegated), 2026-12-11 |
+| T5: `smart_style_url` is `{origin}/smart-style/v1.json` on every interactive token response; `need_patient_banner` appears with `ehrId` | `sal scopes-and-launch-context`; the style values are our own design | decided on #15 (owner delegated), 2026-12-11 |
+| T6: token errors are 400 JSON, 401 with `Basic` only for `invalid_client` after an `Authorization` header, 405 for a method other than `POST`, 404 under a `/sim/{code}` that does not open | `rfc6749 §3.2`, `§5.2`; the 404 is our own design | decided on #15 (owner delegated), 2026-12-11 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |
