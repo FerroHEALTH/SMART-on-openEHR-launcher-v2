@@ -36,8 +36,10 @@ export interface HeldAql {
 export interface HoldContext {
   /** The EHR in context of the token. */
   readonly ehrId: string;
-  /** The scope a 403 names: the `user/` scope that would run the query without the hold. */
+  /** The scope a 403 challenge names: the `patient/` AQL scope of the launch. */
   readonly scope: string;
+  /** The `user/` scope that would run the query without the hold, named in a refusal. */
+  readonly userScope: string;
   /** Names the call in a refusal, such as `an ad hoc AQL query`. */
   readonly label: string;
   /** Reads the stored query definition the CDR would run (A7). */
@@ -152,6 +154,7 @@ function parseGet(pairs: readonly Pair[], target: AqlTarget): Result<Parsed, Pro
         const count = readCount(name, value);
         if (!count.ok) return count;
       }
+    } else if (isEhrIdName(name)) {
     } else if (!PARAMETER_NAME.test(name)) {
       return badRequest(
         `the query parameter ${name} is not an AQL parameter name (AQL master03, Parameters)`,
@@ -253,8 +256,6 @@ function parsePost(
       parameters.set(name, value);
     }
   }
-  const urlEhrId = pairs.find((pair) => pair.name === "ehr_id");
-  if (urlEhrId !== undefined && !parameters.has("ehr_id")) parameters.set("ehr_id", urlEhrId.value);
   return ok({ q: typeof q === "string" ? q : undefined, parameters, pairs, json });
 }
 
@@ -265,7 +266,8 @@ function parsePost(
  * A malformed request is 400 `invalid_request`. A request that names another EHR in `ehr_id` or
  * `openehr-ehr-id` (any case), binds a parameter to a value outside numbers, booleans and
  * `[A-Za-z0-9._:-]+`, or runs a query that does not provably read only the EHR in context is 403
- * `insufficient_scope` naming the `user/` scope that would run it. On success the proxy forwards
+ * `insufficient_scope` whose challenge names the `patient/` AQL scope of the launch. The `ehr_id`
+ * URL parameter binds no AQL parameter (A4). On success the proxy forwards
  * the text it checked: the re-encoded query string with `ehr_id`, the re-serialised JSON body,
  * `openehr-ehr-id`, and a stored query at its exact version.
  */
@@ -278,7 +280,7 @@ export async function holdPatientAql(
   const forbid = (rule: string, description: string) =>
     err(
       insufficientScope(
-        `${hold.label} under a patient/ scope is refused by rule ${rule}: ${description}; or run it with ${hold.scope}`,
+        `${hold.label} under ${hold.scope} is refused by rule ${rule}: ${description}; a query over more than the EHR in context needs ${hold.userScope}`,
         hold.scope,
       ),
     );
@@ -341,10 +343,9 @@ export async function holdPatientAql(
   const confined = checkConfinement(q, ehrId, (name) => parameters.get(name));
   if (!confined.ok) return forbid(confined.error.rule, confined.error.description);
   // NOTE: A9, our own design: a bound name the query does not use is a binding no reader agrees
-  // on; ehr_id is the ITS-REST context parameter (docs/query/Request.md) and may stand alone.
-  const unused = [...parameters.keys()].find(
-    (name) => name !== "ehr_id" && !confined.value.has(name),
-  );
+  // on. The ehr_id URL parameter is the ITS-REST context parameter (docs/query/Request.md), binds
+  // nothing and may stand alone; query_parameters.ehr_id is an AQL binding like any other.
+  const unused = [...parameters.keys()].find((name) => !confined.value.has(name));
   if (unused !== undefined) {
     return badRequest(`the parameter ${unused} is bound, but the query names no $${unused}`);
   }

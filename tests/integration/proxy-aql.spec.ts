@@ -110,6 +110,53 @@ test.describe("patient AQL held to the EHR in context (docs/architecture.md, sec
     );
   });
 
+  test("$ehr_id bound by the app in query_parameters runs on FerroEHR, and the ehr_id URL parameter alone is refused before the CDR (A4, #172)", async ({
+    baseURL,
+  }) => {
+    const { base, token: bearer } = await token(baseURL ?? "", "patient/aql-*.s");
+    const q =
+      "SELECT c/uid/value, e/ehr_id/value FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c";
+    expectRowsOfContext(
+      await proxyCall(base, bearer, "POST", "/query/aql", {
+        body: { q, query_parameters: { ehr_id: EHR_ACTIVE } },
+      }),
+    );
+    // ITS-REST 1.1.0, Query, "About the ehr_id parameter": ehr_id is a routing hint and binds no
+    // AQL parameter, and FerroEHR answers such a query 400 "unbound query parameter". The proxy
+    // answers first, with its own challenge, so the CDR never runs it.
+    for (const answer of [
+      await proxyCall(
+        base,
+        bearer,
+        "GET",
+        `/query/aql?q=${encodeURIComponent(q)}&ehr_id=${EHR_ACTIVE}`,
+      ),
+      await proxyCall(base, bearer, "POST", `/query/aql?ehr_id=${EHR_ACTIVE}`, { body: { q } }),
+    ]) {
+      expectChallenge(answer, 403, "insufficient_scope", base, "patient/aql-*.s");
+      const description = String(jsonOf(answer)["error_description"]);
+      expect(description).toContain("rule A4");
+      expect(description).toContain("bind no AQL parameter");
+      expect(description).toContain(`the literal '${EHR_ACTIVE}'`);
+      expect(answer.text).not.toContain("aql-invalid");
+    }
+  });
+
+  test("a stored query run on GET whose $ehr_id only the ehr_id URL parameter names is refused before the CDR (A7, A4)", async ({
+    baseURL,
+  }) => {
+    const { base, token: bearer } = await token(baseURL ?? "", `patient/aql-${NOTES_QUERY}.s`);
+    const answer = await proxyCall(
+      base,
+      bearer,
+      "GET",
+      `/query/${NOTES_QUERY}?ehr_id=${EHR_ACTIVE}`,
+    );
+    expectChallenge(answer, 403, "insufficient_scope", base, `patient/aql-${NOTES_QUERY}.s`);
+    expect(String(jsonOf(answer)["error_description"])).toContain("bind no AQL parameter");
+    expect(answer.text).not.toContain("aql-invalid");
+  });
+
   test("a stored query with its parameter bound to the EHR in context runs the checked version (A7)", async ({
     baseURL,
   }) => {
@@ -121,41 +168,35 @@ test.describe("patient AQL held to the EHR in context (docs/architecture.md, sec
     expect(jsonOf(answer)["name"]).toBe(NOTES_QUERY);
   });
 
-  const refusals: readonly { rule: string; q: string; scope?: string }[] = [
-    {
-      rule: "A2/A3, a population query",
-      q: "SELECT e/ehr_id/value FROM EHR e",
-      scope: "user/aql-*.s",
-    },
-    { rule: "A4, another EHR's literal", q: notesOf(EHR_OTHER), scope: "user/aql-*.s" },
+  // A 403 for a token with an EHR in context names patient/aql-*.s, the scope of the launch the
+  // app runs (owner decision 2026-12-11, #172); the description names the user/ alternative.
+  const refusals: readonly { rule: string; q: string }[] = [
+    { rule: "A2/A3, a population query", q: "SELECT e/ehr_id/value FROM EHR e" },
+    { rule: "A4, another EHR's literal", q: notesOf(EHR_OTHER) },
     {
       rule: "A3, a WHERE constraint in place of the predicate",
       q: `SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value = '${EHR_ACTIVE}'`,
-      scope: "user/aql-*.s",
     },
     {
       rule: "A2, NOT CONTAINS",
       q: `SELECT e/ehr_id/value FROM EHR e[ehr_id/value='${EHR_ACTIVE}'] NOT CONTAINS COMPOSITION c`,
     },
-    {
-      rule: "A2, a COMPOSITION root",
-      q: "SELECT c/uid/value FROM COMPOSITION c",
-      scope: "user/aql-*.s",
-    },
+    { rule: "A2, a COMPOSITION root", q: "SELECT c/uid/value FROM COMPOSITION c" },
     {
       rule: "A1, a reverse solidus",
       q: `SELECT e/ehr_id/value FROM EHR e[ehr_id/value='${EHR_ACTIVE}\\' OR 1=1']`,
     },
   ];
   for (const refusal of refusals) {
-    test(`refuses ${refusal.rule} with 403 insufficient_scope (RFC 6750 §3.1)`, async ({
+    test(`refuses ${refusal.rule} with 403 insufficient_scope naming patient/aql-*.s (RFC 6750 §3.1)`, async ({
       baseURL,
     }) => {
       const { base, token: bearer } = await token(baseURL ?? "", "patient/aql-*.s");
       const answer = await proxyCall(base, bearer, "POST", "/query/aql", {
         body: { q: refusal.q },
       });
-      expectChallenge(answer, 403, "insufficient_scope", base, refusal.scope);
+      expectChallenge(answer, 403, "insufficient_scope", base, "patient/aql-*.s");
+      expect(String(jsonOf(answer)["error_description"])).toContain("user/aql-*.s");
     });
   }
 
@@ -165,7 +206,7 @@ test.describe("patient AQL held to the EHR in context (docs/architecture.md, sec
     const answer = await proxyCall(base, bearer, "POST", "/query/aql", {
       body: { q, query_parameters: { eid: EHR_OTHER } },
     });
-    expectChallenge(answer, 403, "insufficient_scope", base, "user/aql-*.s");
+    expectChallenge(answer, 403, "insufficient_scope", base, "patient/aql-*.s");
   });
 
   test("refuses an ehr_id that names another EHR than the one in context (A5)", async ({
@@ -178,7 +219,7 @@ test.describe("patient AQL held to the EHR in context (docs/architecture.md, sec
       "GET",
       `/query/aql?q=${encodeURIComponent(notesOf(EHR_ACTIVE))}&ehr_id=${EHR_OTHER}`,
     );
-    expectChallenge(answer, 403, "insufficient_scope", base);
+    expectChallenge(answer, 403, "insufficient_scope", base, "patient/aql-*.s");
   });
 
   test("refuses an unsafe parameter value (A8)", async ({ baseURL }) => {
@@ -187,7 +228,7 @@ test.describe("patient AQL held to the EHR in context (docs/architecture.md, sec
     const answer = await proxyCall(base, bearer, "POST", "/query/aql", {
       body: { q, query_parameters: { name: "x' OR '1'='1" } },
     });
-    expectChallenge(answer, 403, "insufficient_scope", base);
+    expectChallenge(answer, 403, "insufficient_scope", base, "patient/aql-*.s");
   });
 
   test("refuses a parameter outside a WHERE comparison value (A10)", async ({ baseURL }) => {
@@ -196,7 +237,7 @@ test.describe("patient AQL held to the EHR in context (docs/architecture.md, sec
     const answer = await proxyCall(base, bearer, "POST", "/query/aql", {
       body: { q, query_parameters: { archetype: "openEHR-EHR-COMPOSITION.launcher_note.v0" } },
     });
-    expectChallenge(answer, 403, "insufficient_scope", base);
+    expectChallenge(answer, 403, "insufficient_scope", base, "patient/aql-*.s");
   });
 
   test("refuses a raw plus in the query string with 400 invalid_request (P3)", async ({
@@ -219,11 +260,12 @@ test.describe("patient AQL held to the EHR in context (docs/architecture.md, sec
     expectChallenge(answer, 400, "invalid_request", base);
   });
 
-  test("refuses the stored population query under a patient scope, naming the user scope (A7)", async ({
+  test("refuses the stored population query under a patient scope, naming the patient scope and the user one (A7)", async ({
     baseURL,
   }) => {
     const { base, token: bearer } = await token(baseURL ?? "", "patient/aql-*.s");
     const answer = await proxyCall(base, bearer, "GET", `/query/${POPULATION_QUERY}`);
-    expectChallenge(answer, 403, "insufficient_scope", base, `user/aql-${POPULATION_QUERY}.s`);
+    expectChallenge(answer, 403, "insufficient_scope", base, `patient/aql-${POPULATION_QUERY}.s`);
+    expect(String(jsonOf(answer)["error_description"])).toContain(`user/aql-${POPULATION_QUERY}.s`);
   });
 });
