@@ -64,6 +64,11 @@ services:
       LAUNCHER_ORIGIN: http://localhost:${LAUNCHER_PORT:-8080}
       LAUNCHER_SIGNING_KEY_FILE: /keys/signing-key.pem
       LAUNCHER_SEAL_KEY_FILE: /keys/seal-key
+      # The CDR the pickers read; the server does not start without one. The default is the
+      # public FerroEHR sandbox CDR without a credential, so the pickers show the CDR's 401
+      # until you add CDR_AUTH=basic, CDR_USERNAME and CDR_PASSWORD_FILE in an override file.
+      CDR_BASE_URL: ${CDR_BASE_URL:-https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1}
+      CDR_AUTH: ${CDR_AUTH:-none}
     ports:
       - "127.0.0.1:${LAUNCHER_PORT:-8080}:8080"
     volumes:
