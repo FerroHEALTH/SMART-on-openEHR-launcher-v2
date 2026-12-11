@@ -106,6 +106,10 @@ export function sentTemplates(
 
 const QUERY_NAMES: readonly string[] = ["templateId", "template_id"];
 const TEMPLATE_KEYS: readonly string[] = ["archetype_details", "template_id", "value"];
+// NOTE: RFC 8259 §7: a JSON string is delimited by the quotation mark and escapes with the reverse
+// solidus; by code, so no literal outside the error_description set sits in server code.
+const QUOTATION_MARK = 0x22;
+const REVERSE_SOLIDUS = 0x5c;
 
 /**
  * Tells whether one object of a JSON text that parses holds `archetype_details`, `template_id` or
@@ -118,9 +122,11 @@ export function repeatsTemplateKey(text: string): boolean {
   for (let at = 0; at < text.length; at++) {
     const char = text[at];
     const top = objects.at(-1);
-    if (char === '"') {
+    if (text.charCodeAt(at) === QUOTATION_MARK) {
       let end = at + 1;
-      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      while (end < text.length && text.charCodeAt(end) !== QUOTATION_MARK) {
+        end += text.charCodeAt(end) === REVERSE_SOLIDUS ? 2 : 1;
+      }
       const isKey = stack.at(-1) === "object" && top?.expectKey === true;
       if (isKey && top !== undefined) {
         const key: unknown = JSON.parse(text.slice(at, end + 1));

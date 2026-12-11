@@ -33,11 +33,19 @@ describe("splitProxyPath", () => {
     ["an encoded C1 control character", "/ehr/a%C2%85b", "control"],
     ["an encoded dot segment", "/ehr/%2e%2e", "dot segment"],
     ["a raw dot segment", "/ehr/.", "dot segment"],
-    ["an encoded slash", "/ehr/E%2Fcomposition%2FUID", "/, \\ or ;"],
-    ["an encoded backslash", "/ehr/a%5C..", "/, \\ or ;"],
-    ["a raw semicolon (a Tomcat path parameter)", "/query/aql;x::y", "/, \\ or ;"],
-    ["a dot segment with a path parameter", "/query/..;/..;", "/, \\ or ;"],
-    ["an encoded semicolon", "/query/aql%3Bx", "/, \\ or ;"],
+    ["an encoded slash", "/ehr/E%2Fcomposition%2FUID", "a slash, a backslash or a semicolon"],
+    ["an encoded backslash", "/ehr/a%5C..", "a slash, a backslash or a semicolon"],
+    [
+      "a raw semicolon (a Tomcat path parameter)",
+      "/query/aql;x::y",
+      "a slash, a backslash or a semicolon",
+    ],
+    [
+      "a dot segment with a path parameter",
+      "/query/..;/..;",
+      "a slash, a backslash or a semicolon",
+    ],
+    ["an encoded semicolon", "/query/aql%3Bx", "a slash, a backslash or a semicolon"],
   ])("refuses %s", (_, remainder, problem) => {
     const path = splitProxyPath(remainder);
     expect(path.ok).toBe(false);

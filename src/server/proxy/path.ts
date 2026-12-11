@@ -50,7 +50,9 @@ export function splitProxyPath(remainder: string): Result<readonly string[], str
       return err(`${at} decodes to a control character`);
     }
     if (SEPARATORS.test(value)) {
-      return err(`${at} decodes to /, \\ or ;, which the CDR could read as another path`);
+      return err(
+        `${at} decodes to a slash, a backslash or a semicolon, which the CDR could read as another path`,
+      );
     }
     if (value === "." || value === "..") {
       return err(`${at} is a dot segment, which could leave the CDR base`);
