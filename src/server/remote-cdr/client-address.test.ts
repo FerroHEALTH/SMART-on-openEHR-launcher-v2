@@ -6,7 +6,9 @@ import {
   clientAddressOf,
   clientNetworkKey,
   fromLauncherPage,
+  parseClientAddress,
   rateLimitKey,
+  UNKNOWN_CLIENT,
   wideRateLimitKey,
 } from "./client-address";
 
@@ -26,9 +28,33 @@ describe("clientAddressOf (SSRF R15, S2)", () => {
     expect(clientAddressOf({ forwardedFor: " , ", peer: "192.0.2.1" }, true)).toBe("192.0.2.1");
   });
 
-  it("names an unknown peer as one shared key", () => {
-    expect(clientAddressOf({ forwardedFor: undefined, peer: undefined }, false)).toBe("unknown");
+  it("names an unknown peer, or a value that is not an address, as one shared address (#171)", () => {
+    expect(clientAddressOf({ forwardedFor: undefined, peer: undefined }, false)).toBe(
+      UNKNOWN_CLIENT,
+    );
+    expect(clientAddressOf({ forwardedFor: undefined, peer: "x::/64" }, false)).toBe(
+      UNKNOWN_CLIENT,
+    );
+    expect(clientAddressOf({ forwardedFor: "2001:db8::/64", peer: "192.0.2.1" }, true)).toBe(
+      UNKNOWN_CLIENT,
+    );
+    expect(UNKNOWN_CLIENT).toBe("0.0.0.0");
   });
+});
+
+describe("parseClientAddress (#171)", () => {
+  it("makes a ClientAddress of an IPv4 or IPv6 address, dropping a zone id", () => {
+    expect(parseClientAddress("203.0.113.9")).toBe("203.0.113.9");
+    expect(parseClientAddress("2001:db8::1")).toBe("2001:db8::1");
+    expect(parseClientAddress("fe80::1%eth0")).toBe("fe80::1");
+  });
+
+  it.each(["2001:db8:1:1::/64", "2001:0db8:0001::/48", "203.0.113.0/24", "x::/64", "unknown", ""])(
+    "refuses %j, which is not an address",
+    (value) => {
+      expect(parseClientAddress(value)).toBeUndefined();
+    },
+  );
 });
 
 describe("rateLimitKey (S2)", () => {

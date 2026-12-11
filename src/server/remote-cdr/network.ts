@@ -10,7 +10,7 @@ import { AddressRefusedError } from "../cdr/transport";
 import type { Resolver } from "../outbound/guarded-get";
 import { systemResolver } from "../outbound/guarded-get";
 import { isPublicAddress } from "../outbound/public-address";
-import { clientNetworkKey } from "./client-address";
+import { type ClientAddress, clientNetworkKey } from "./client-address";
 
 /** The most connections the launcher holds open to one remote CDR origin (SSRF R15). */
 export const MAX_CONNECTIONS_PER_ORIGIN = 8;
@@ -33,7 +33,7 @@ export interface SocketBudget {
    * Takes a place for one exchange of the client at `clientAddress` with `host`, or says which
    * share is full. The client counts by its /48 or /24 ({@link clientNetworkKey}).
    */
-  admit(clientAddress: string, host: string): Admission;
+  admit(clientAddress: ClientAddress, host: string): Admission;
 }
 
 /**

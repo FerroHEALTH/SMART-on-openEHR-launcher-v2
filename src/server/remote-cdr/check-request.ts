@@ -12,6 +12,7 @@ import {
   type CompatibilityReport,
   runCompatibilityCheck,
 } from "./check";
+import type { ClientAddress } from "./client-address";
 import type { RemoteCdrConfig } from "./config";
 import {
   CREDENTIAL_COOKIE,
@@ -22,7 +23,7 @@ import {
 } from "./credential";
 import { sealDescriptor } from "./descriptor";
 import type { SocketBudget } from "./network";
-import type { RateLimiter } from "./rate-limit";
+import type { AddressLimiter } from "./rate-limit";
 import { parseRemoteCdrUrl, type UrlPolicy, type UrlRule } from "./url";
 
 /** The body of `POST /remote-cdr/check`, as the launch form posts it. */
@@ -64,7 +65,7 @@ export interface CheckContext {
   readonly clock: Clock;
   readonly policy: UrlPolicy;
   readonly agent: Agent;
-  readonly limiter: RateLimiter;
+  readonly limiter: AddressLimiter;
   /** The shares of the remote CDR connections (#171). */
   readonly budget: SocketBudget;
 }
@@ -82,7 +83,7 @@ export interface CheckRequestMeta {
   /** The `Origin` header, or `undefined` when the browser sent none. */
   readonly origin: string | undefined;
   /** The client address, which the limiter keys by its /64 and its /48 (SSRF R15, #171). */
-  readonly clientAddress: string;
+  readonly clientAddress: ClientAddress;
 }
 
 function refused(rule: UrlRule | "input" | "mode", description: string): CheckOutcome {

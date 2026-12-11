@@ -3,6 +3,7 @@
 
 import "@tanstack/react-start/server-only";
 import { isIP } from "node:net";
+import { z } from "zod";
 
 /** What the server knows of where a request came from. */
 export interface RequestOrigin {
@@ -12,19 +13,55 @@ export interface RequestOrigin {
   readonly peer: string | undefined;
 }
 
+const clientAddressSchema = z
+  .string()
+  .transform((value) => value.split("%")[0] ?? value)
+  .refine((value) => isIP(value) !== 0)
+  .brand<"ClientAddress">();
+
+/**
+ * An IPv4 or IPv6 client address, made only by {@link parseClientAddress}, so a rate-limit key
+ * such as `2001:db8::/64` can never stand in for one (#171).
+ */
+export type ClientAddress = z.output<typeof clientAddressSchema>;
+
+/**
+ * Parses a client address: an IPv4 or IPv6 address (an IPv6 zone id dropped), or `undefined` for
+ * anything else, a prefix or a rate-limit key included.
+ */
+export function parseClientAddress(value: string): ClientAddress | undefined {
+  const parsed = clientAddressSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * The address a request counts under when the runtime names no usable peer: the unspecified
+ * address, one key that every such request shares, so they never escape the limits (#171).
+ */
+export const UNKNOWN_CLIENT: ClientAddress = parseUnknownClient();
+
+function parseUnknownClient(): ClientAddress {
+  const unknown = parseClientAddress("0.0.0.0");
+  if (unknown === undefined) throw new Error("0.0.0.0 is not an IPv4 address");
+  return unknown;
+}
+
 /**
  * Returns the client address of a request (SSRF R15): the last `X-Forwarded-For` hop only when
- * `trustProxy` says a reverse proxy appends it, else the socket's peer.
+ * `trustProxy` says a reverse proxy appends it, else the socket's peer; a value that is not an
+ * address counts as {@link UNKNOWN_CLIENT}.
  *
- * No specification governs this: our own design (S2); without a trusted proxy a client could
- * name any address in the header and so pick its own rate-limit key.
+ * No specification governs this: our own design (S2; #171); without a trusted proxy a client
+ * could name any address in the header and so pick its own rate-limit key.
  */
-export function clientAddressOf(origin: RequestOrigin, trustProxy: boolean): string {
+export function clientAddressOf(origin: RequestOrigin, trustProxy: boolean): ClientAddress {
   if (trustProxy) {
     const last = origin.forwardedFor?.split(",").at(-1)?.trim();
-    if (last !== undefined && last !== "") return last;
+    if (last !== undefined && last !== "") return parseClientAddress(last) ?? UNKNOWN_CLIENT;
   }
-  return origin.peer ?? "unknown";
+  return origin.peer === undefined
+    ? UNKNOWN_CLIENT
+    : (parseClientAddress(origin.peer) ?? UNKNOWN_CLIENT);
 }
 
 function expandIpv6(address: string): string[] | undefined {

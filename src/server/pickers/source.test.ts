@@ -8,6 +8,7 @@ import e2eFixture from "../../../tests/fixtures/pickers-fixture.json";
 import { STUB_BASE_PATH } from "../../../tests/fixtures/proxy-harness";
 import {
   checkedCdr,
+  ip,
   remoteContext,
   remoteKeys,
   remoteUrl,
@@ -79,7 +80,7 @@ function context(overrides: Partial<PickerSourceContext> = {}): PickerSourceCont
     sealing: keys.sealing,
     clock,
     cookieHeader: `${CREDENTIAL_COOKIE}=${checked.sealedCredential ?? ""}`,
-    request: { origin: undefined, fetchSite: "same-origin", clientAddress: "203.0.113.9" },
+    request: { origin: undefined, fetchSite: "same-origin", clientAddress: ip("203.0.113.9") },
     launcherOrigin: "https://launch.example.org",
     limiter: createRateLimiter(300, clock),
     ...overrides,
@@ -118,7 +119,7 @@ describe("pickerSource (docs/architecture.md 3.12)", () => {
     const before = stub.received.length;
     const source = await pickerSource(
       choice(),
-      context({ request: { ...headers, clientAddress: "203.0.113.9" } }),
+      context({ request: { ...headers, clientAddress: ip("203.0.113.9") } }),
     );
     expect(source).toEqual({
       ok: false,
@@ -134,7 +135,11 @@ describe("pickerSource (docs/architecture.md 3.12)", () => {
     const source = await pickerSource(
       choice(),
       context({
-        request: { origin: "https://launch.example.org", fetchSite: undefined, clientAddress: "a" },
+        request: {
+          origin: "https://launch.example.org",
+          fetchSite: undefined,
+          clientAddress: ip("198.51.100.20"),
+        },
       }),
     );
     expect(source.ok).toBe(true);

@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { STUB_HOST } from "../../../tests/fixtures/https-stub";
 import { CDR_AUTHORIZATION, PROXY_T0 } from "../../../tests/fixtures/proxy-harness";
-import { remoteKeys, stubNetwork } from "../../../tests/fixtures/remote-cdr";
+import { ip, remoteKeys, stubNetwork } from "../../../tests/fixtures/remote-cdr";
 import {
   createRemoteProxyHarness,
   REMOTE_FAMILY,
@@ -15,6 +15,7 @@ import {
 import { basicAuthorization, STUB_COMPOSITION, STUB_EHR } from "../../../tests/fixtures/stub-cdr";
 import { fixedClock } from "../clock";
 import { openCredential, sealCredential, sealTokenCredential } from "../remote-cdr/credential";
+import { limitOriginOf } from "./cdr-target";
 
 let h: RemoteProxyHarness;
 
@@ -274,7 +275,7 @@ describe("the remote network guards (SSRF R8, R15)", () => {
       const refused = await limited.call("GET", EHR, { token: minted });
       expect(refused.status).toBe(429);
       expect(await refused.text()).toContain("over its share of calls per minute");
-      const other = { remote: { ...limited.remote, client: "198.51.101.7" } };
+      const other = { remote: { ...limited.remote, client: ip("198.51.101.7") } };
       expect((await limited.call("GET", EHR, { token: minted }, other)).status).toBe(200);
       expect(limited.remoteStub.received).toHaveLength(3);
     } finally {
@@ -287,13 +288,47 @@ describe("the remote network guards (SSRF R8, R15)", () => {
     try {
       const token = await limited.token();
       for (let index = 0; index < 5; index += 1) {
-        const client = { remote: { ...limited.remote, client: `198.51.${100 + index}.7` } };
+        const client = { remote: { ...limited.remote, client: ip(`198.51.${100 + index}.7`) } };
         expect((await limited.call("GET", EHR, { token }, client)).status).toBe(200);
       }
-      const sixth = { remote: { ...limited.remote, client: "198.51.110.7" } };
+      const sixth = { remote: { ...limited.remote, client: ip("198.51.110.7") } };
       const response = await limited.call("GET", EHR, { token }, sixth);
       expect(response.status).toBe(429);
       expect(await response.text()).toContain(`${STUB_HOST}:`);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it("gives a client's share back when the origin refuses its call (admitCdr, R23)", async () => {
+    const limited = await createRemoteProxyHarness({ requestsPerMinute: 5 });
+    try {
+      const token = await limited.token();
+      for (let index = 0; index < 5; index += 1) {
+        const client = { remote: { ...limited.remote, client: ip(`198.51.${100 + index}.7`) } };
+        expect((await limited.call("GET", EHR, { token }, client)).status).toBe(200);
+      }
+      const victim = ip("2001:db8:1:1::1");
+      const refused = await limited.call(
+        "GET",
+        EHR,
+        { token },
+        {
+          remote: { ...limited.remote, client: victim },
+        },
+      );
+      expect(refused.status).toBe(429);
+      expect(await refused.text()).not.toContain("share");
+      // Share 1 per client and 4 per /48: had the refused call been kept, the victim would be
+      // refused now and its /48 would admit only 3 more /64s.
+      const origin = limitOriginOf(limited.remoteBase);
+      const shares = limited.remote.clientLimiter;
+      expect(shares.take(victim, origin)).toEqual({ ok: true });
+      expect(shares.take(victim, origin).ok).toBe(false);
+      for (const other of ["2001:db8:1:2::1", "2001:db8:1:3::1", "2001:db8:1:4::1"]) {
+        expect(shares.take(ip(other), origin)).toEqual({ ok: true });
+      }
+      expect(shares.take(ip("2001:db8:1:5::1"), origin).ok).toBe(false);
     } finally {
       await limited.close();
     }

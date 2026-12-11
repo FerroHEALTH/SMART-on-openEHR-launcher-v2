@@ -28,9 +28,9 @@ import type { UrlPolicy } from "./url";
 
 let config: Promise<RemoteCdrConfig> | undefined;
 let agent: Promise<Agent> | undefined;
-let checkLimiter: Promise<RateLimiter> | undefined;
+let checkLimiter: Promise<AddressLimiter> | undefined;
 let proxyLimiter: Promise<RateLimiter> | undefined;
-let pickerLimiter: Promise<RateLimiter> | undefined;
+let pickerLimiter: Promise<AddressLimiter> | undefined;
 let proxyClientLimiter: Promise<AddressLimiter> | undefined;
 const budget = createSocketBudget();
 
@@ -93,7 +93,7 @@ export async function getUrlPolicy(): Promise<UrlPolicy> {
 }
 
 /** Returns the limiter of compatibility checks per client address (SSRF R15). */
-export function getCheckLimiter(): Promise<RateLimiter> {
+export function getCheckLimiter(): Promise<AddressLimiter> {
   checkLimiter ??= getRemoteCdrConfig().then((loaded) =>
     createAddressLimiter(loaded.checksPerMinute, systemClock),
   );
@@ -109,7 +109,7 @@ export function getProxyLimiter(): Promise<RateLimiter> {
 }
 
 /** Returns the limiter of picker reads of a remote CDR per client address (SSRF R15, S3). */
-export function getPickerLimiter(): Promise<RateLimiter> {
+export function getPickerLimiter(): Promise<AddressLimiter> {
   pickerLimiter ??= getRemoteCdrConfig().then((loaded) =>
     createAddressLimiter(loaded.requestsPerMinute, systemClock),
   );

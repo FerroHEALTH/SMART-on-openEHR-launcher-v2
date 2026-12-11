@@ -9,7 +9,7 @@ import {
   startHttpsStub,
   testTlsIdentity,
 } from "../../../tests/fixtures/https-stub";
-import { stubNetwork } from "../../../tests/fixtures/remote-cdr";
+import { ip, stubNetwork } from "../../../tests/fixtures/remote-cdr";
 import { CdrTransportError, sendToCdr } from "../cdr/transport";
 import {
   createRemoteAgent,
@@ -82,15 +82,15 @@ describe("the total cap on remote CDR connections (SSRF R15, S3)", () => {
     const send = (client: string) =>
       sendToCdr(
         { method: "GET", url: new URL(`${stub.baseUrl}/ehr`), headers: {} },
-        { ...REMOTE_LIMITS, agent, admit: () => budget.admit(client, STUB_HOST) },
+        { ...REMOTE_LIMITS, agent, admit: () => budget.admit(ip(client), STUB_HOST) },
       );
-    const first = send("client-a");
-    const refused = await send("client-a").then(
+    const first = send("198.51.100.1");
+    const refused = await send("198.51.100.1").then(
       () => undefined,
       (error: unknown) => error,
     );
     expect(refused).toMatchObject({ kind: "busy" });
-    const other = send("client-b");
+    const other = send("203.0.113.2");
     await expect.poll(() => held.length).toBe(2);
     expect(stub.seen.length).toBe(before + 2);
     release();
@@ -104,7 +104,7 @@ describe("the total cap on remote CDR connections (SSRF R15, S3)", () => {
       ),
     );
     await new Promise((resolve) => setImmediate(resolve));
-    expect(typeof budget.admit("client-a", STUB_HOST)).toBe("function");
+    expect(typeof budget.admit(ip("198.51.100.1"), STUB_HOST)).toBe("function");
     agent.destroy();
   });
 });

@@ -3,7 +3,12 @@
 
 import "@tanstack/react-start/server-only";
 import type { Clock } from "../clock";
-import { rateLimitKey, wideRateLimitKey } from "./client-address";
+import {
+  type ClientAddress,
+  parseClientAddress,
+  rateLimitKey,
+  wideRateLimitKey,
+} from "./client-address";
 
 /** The answer of one {@link RateLimiter.take}: allowed, or refused with the seconds to wait. */
 export type RateDecision =
@@ -73,7 +78,10 @@ export function createRateLimiter(
     },
     giveBack(key) {
       const window = windows.get(key);
-      if (window !== undefined && window.count > 0) window.count -= 1;
+      if (window === undefined) return;
+      // A window back at 0 holds no call, so it gives its slot in the key table back too.
+      if (window.count <= 1) windows.delete(key);
+      else window.count -= 1;
     },
   };
 }
@@ -83,10 +91,13 @@ export const WIDE_TIER_FACTOR = 4;
 
 /** Counts requests per client address, optionally within a scope such as a CDR origin. */
 export interface AddressLimiter {
-  /** Counts one request of the client at `address` within `scope` (default: none). */
-  take(address: string, scope?: string): RateDecision;
+  /**
+   * Counts one request of the client at `address` within `scope` (default: none). A value that is
+   * not an address (a cast around the brand) is refused, never counted under a narrower key.
+   */
+  take(address: ClientAddress, scope?: string): RateDecision;
   /** Uncounts one admitted request of `address` within `scope` that a later limit refused. */
-  giveBack(address: string, scope?: string): void;
+  giveBack(address: ClientAddress, scope?: string): void;
 }
 
 /**
@@ -103,6 +114,9 @@ export function createAddressLimiter(
   const wide = createRateLimiter(limit * WIDE_TIER_FACTOR, clock, options);
   return {
     take(address, scope = "") {
+      if (parseClientAddress(address) === undefined) {
+        return { ok: false, retryAfterSeconds: options.windowSeconds ?? 60 };
+      }
       // NOTE: no specification governs this: our own design (#171); the narrowest key first, and
       // a call is counted only where it is admitted, so one address over its own limit never
       // fills its network's tier.

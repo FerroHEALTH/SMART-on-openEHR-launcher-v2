@@ -9,6 +9,7 @@ import { err, ok } from "../../lib/result";
 import type { CdrConfig } from "../cdr/config";
 import type { Clock } from "../clock";
 import type { SealingKeys } from "../keys/key-ring";
+import type { ClientAddress } from "./client-address";
 import type { RemoteCdrMode } from "./config";
 import {
   cdrCredentialOf,
@@ -44,7 +45,7 @@ export interface RemoteContext {
   /** The shares of the remote CDR connections (#171). */
   readonly budget: SocketBudget;
   /** The client address of the request this context serves (SSRF R15, S2). */
-  readonly client: string;
+  readonly client: ClientAddress;
 }
 
 /** Resolves the CDR a launch's options name, with the mode of `remote` (off when absent). */

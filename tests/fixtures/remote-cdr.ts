@@ -5,6 +5,7 @@ import { Agent } from "node:https";
 import type { Clock } from "../../src/server/clock";
 import type { SealingKeys } from "../../src/server/keys/key-ring";
 import { importSealingKey } from "../../src/server/keys/sealing-key";
+import { type ClientAddress, parseClientAddress } from "../../src/server/remote-cdr/client-address";
 import type { RemoteContext } from "../../src/server/remote-cdr/context";
 import type { RemoteAuthKind, RemoteCredential } from "../../src/server/remote-cdr/credential";
 import { sealCredential } from "../../src/server/remote-cdr/credential";
@@ -51,6 +52,13 @@ export function stubNetwork(cert: string): RemoteNetwork {
   };
 }
 
+/** Parses a client address for a test, failing the test on a value that is not one. */
+export function ip(value: string): ClientAddress {
+  const address = parseClientAddress(value);
+  if (address === undefined) throw new Error(`${value} is not a client address`);
+  return address;
+}
+
 /** Builds a remote context for a test, with a stub network or a never-connecting agent. */
 export function remoteContext(
   credentialKeys: SealingKeys | undefined,
@@ -61,7 +69,7 @@ export function remoteContext(
     requestsPerMinute?: number;
     maxResponseBytes?: number;
     budget?: SocketBudget;
-    client?: string;
+    client?: ClientAddress;
   } = {},
 ): RemoteContext {
   return {
@@ -72,7 +80,7 @@ export function remoteContext(
     limiter: createRateLimiter(options.requestsPerMinute ?? 300, clock),
     clientLimiter: createAddressLimiter(proxyClientLimit(options.requestsPerMinute ?? 300), clock),
     budget: options.budget ?? createSocketBudget(),
-    client: options.client ?? "203.0.113.9",
+    client: options.client ?? ip("203.0.113.9"),
   };
 }
 
