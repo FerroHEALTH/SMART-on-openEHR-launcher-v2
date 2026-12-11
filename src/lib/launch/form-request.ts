@@ -25,7 +25,7 @@ export interface LaunchRequest {
   readonly options: LaunchOptions;
   /** The context an EHR launch opens with; absent for the other launch types. */
   readonly context?: { readonly ehrId: EhrId; readonly episodeId?: EpisodeId };
-  /** The app's launch URL of an EHR launch. */
+  /** The app's launch URL of an EHR launch; absent to launch the bundled sample app. */
   readonly launchUrl?: string;
 }
 
@@ -252,9 +252,9 @@ function checkInteractiveForm(values: LaunchFormValues, issues: LaunchFormIssue[
   }
   if (values.launchType === "ehr") {
     const url = values.launchUrl.trim();
-    if (url === "") {
-      issues.push({ field: "launchUrl", message: "Enter the app's launch URL to launch it" });
-    } else if (!isSafeAppUrl(url)) {
+    // NOTE: no specification governs this: our own design; an empty launch URL launches the
+    // sample app the launcher bundles (#28).
+    if (url !== "" && !isSafeAppUrl(url)) {
       issues.push({
         field: "launchUrl",
         message:
@@ -346,10 +346,11 @@ export function toLaunchRequest(
       },
     ]);
   }
+  const launchUrl = values.launchUrl.trim();
   return ok({
     options,
     context: options.episodeId === undefined ? { ehrId } : { ehrId, episodeId: options.episodeId },
-    launchUrl: values.launchUrl.trim(),
+    ...(launchUrl === "" ? {} : { launchUrl }),
   });
 }
 

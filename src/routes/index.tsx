@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import { LaunchForm } from "@/components/launch/launch-form";
 import { PickerSkeleton } from "@/components/pickers/picker-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { REPOSITORY_URL } from "@/lib/build-info";
+import { withDefaultEhr } from "@/lib/launch/default-ehr";
 import { toLaunchRequest } from "@/lib/launch/form-request";
 import {
   DEFAULT_LAUNCH_SEARCH,
@@ -37,17 +39,18 @@ export const Route = createFileRoute("/")({
   search: { middlewares: [stripSearchParams({ ...DEFAULT_LAUNCH_SEARCH, tab: "launch" })] },
   loaderDeps: ({ search }) => valuesOf(search),
   loader: async ({ context: { queryClient }, deps }) => {
-    const only = onlyEhrId(deps.ehrIds);
-    // The episodes stream in behind the picker's own Suspense boundary.
-    if (only !== undefined) void queryClient.prefetchQuery(pickerQueries.episodeList(only));
-    await Promise.all([
+    const [ehrs] = await Promise.all([
       queryClient.ensureQueryData(pickerQueries.ehrList()),
       queryClient.ensureQueryData(pickerQueries.practitioners()),
-      // Values with a problem are shown in the form; only valid ones are encoded.
-      toLaunchRequest(deps).ok
-        ? queryClient.ensureQueryData(launchOutputQueryOptions(deps))
-        : undefined,
     ]);
+    const values = withDefaultEhr(deps, ehrs);
+    const only = onlyEhrId(values.ehrIds);
+    // The episodes stream in behind the picker's own Suspense boundary.
+    if (only !== undefined) void queryClient.prefetchQuery(pickerQueries.episodeList(only));
+    // Values with a problem are shown in the form; only valid ones are encoded.
+    if (toLaunchRequest(values).ok) {
+      await queryClient.ensureQueryData(launchOutputQueryOptions(values));
+    }
   },
   head: () => ({ meta: [{ title: pageTitle() }] }),
   pendingComponent: () => (
@@ -60,6 +63,7 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const search = Route.useSearch();
+  const { data: ehrs } = useSuspenseQuery(pickerQueries.ehrList());
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
@@ -93,7 +97,7 @@ function Home() {
         </p>
       </header>
       <main id="main">
-        <LaunchForm initialValues={valuesOf(search)} tab={search.tab} />
+        <LaunchForm initialValues={withDefaultEhr(valuesOf(search), ehrs)} tab={search.tab} />
       </main>
     </div>
   );

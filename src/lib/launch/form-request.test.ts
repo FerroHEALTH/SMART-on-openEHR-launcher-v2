@@ -66,9 +66,14 @@ function messagesOf(values: LaunchFormValues, field: LaunchFormIssue["field"]): 
 }
 
 describe("toLaunchRequest for an EHR launch", () => {
-  it("asks for an EHR id and the app's launch URL on an empty form", () => {
+  it("asks for an EHR id, and no launch URL, on an empty form", () => {
     const fields = issues(DEFAULT_LAUNCH_FORM_VALUES).map((issue) => issue.field);
-    expect(fields).toEqual(["ehrIds", "launchUrl"]);
+    expect(fields).toEqual(["ehrIds"]);
+  });
+
+  it("leaves the launch URL out of the request when it is empty, for the sample app", () => {
+    const request = value(toLaunchRequest(ehrForm({ launchUrl: "  " })));
+    expect(request.launchUrl).toBeUndefined();
   });
 
   it("builds the options, the context and the launch URL", () => {
@@ -406,7 +411,10 @@ describe("toLaunchRequest for a backend service", () => {
 
 describe("launchRequestSchema", () => {
   it("files each problem under the path of its field", () => {
-    const parsed = launchRequestSchema.safeParse(DEFAULT_LAUNCH_FORM_VALUES);
+    const parsed = launchRequestSchema.safeParse({
+      ...DEFAULT_LAUNCH_FORM_VALUES,
+      launchUrl: "javascript:alert(1)",
+    });
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([["ehrIds"], ["launchUrl"]]);
   });

@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { SampleAppPage } from "@/components/sample-app/sample-app-page";
+import { SessionView } from "@/components/sample-app/session-view";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { pageTitle } from "@/lib/page-title";
+import { clearSession, readSession, type SampleSession } from "@/lib/sample-app/storage";
+
+export const Route = createFileRoute("/sample-app/")({
+  head: () => ({ meta: [{ title: pageTitle("Sample app") }] }),
+  component: SampleAppHome,
+});
+
+type SessionState =
+  | { readonly kind: "reading" }
+  | { readonly kind: "none" }
+  | { readonly kind: "ready"; readonly session: SampleSession };
+
+function SampleAppHome() {
+  const [state, setState] = useState<SessionState>({ kind: "reading" });
+  useEffect(() => {
+    // The tokens live in this tab's sessionStorage, which only the browser can read.
+    const session = readSession(window.sessionStorage);
+    setState(session === undefined ? { kind: "none" } : { kind: "ready", session });
+  }, []);
+
+  return (
+    <SampleAppPage title="Sample app">
+      {state.kind === "reading" ? (
+        <div aria-busy="true" className="flex flex-col gap-3">
+          <p className="sr-only" role="status">
+            Reading the tokens of this tab.
+          </p>
+          <Skeleton className="h-6 w-2/3" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      ) : null}
+      {state.kind === "none" ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No launch in this tab</EmptyTitle>
+            <EmptyDescription>
+              The sample app keeps its tokens in this browser tab only. Launch it from the launcher,
+              with an EHR launch or a standalone launch.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent className="flex-row flex-wrap justify-center">
+            <Button asChild className="h-9">
+              <Link to="/">Go to the launcher</Link>
+            </Button>
+            <Button asChild variant="outline" className="h-9">
+              <Link to="/sample-app/launch">Start a standalone launch</Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : null}
+      {state.kind === "ready" ? (
+        <SessionView
+          session={state.session}
+          onForget={() => {
+            clearSession(window.sessionStorage);
+            setState({ kind: "none" });
+          }}
+        />
+      ) : null}
+    </SampleAppPage>
+  );
+}
