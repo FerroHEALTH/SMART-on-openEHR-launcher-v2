@@ -80,13 +80,18 @@ read -r -d '' CHECK_CONFIG_JS <<'JS' || true
 const [image, dir] = process.argv.slice(1);
 const problems = [];
 const fail = (what) => problems.push(what);
-const keysOnly = (where, value, allowed) => {
+// Compose writes some keys it was not given as null, [] or {}; those pass only empty.
+const isEmpty = (v) =>
+  v === null || (typeof v === "object" && Object.keys(v).length === 0);
+const keysOnly = (where, value, allowed, emptyOnly = []) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     fail(`${where} is not a mapping`);
     return;
   }
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) fail(`${where}.${key} is not allowed`);
+  for (const [key, v] of Object.entries(value)) {
+    if (allowed.includes(key)) continue;
+    if (emptyOnly.includes(key) && isEmpty(v)) continue;
+    fail(`${where}.${key} is not allowed`);
   }
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -105,7 +110,7 @@ const s = services["smart-launcher"] ?? {};
 keysOnly("smart-launcher", s, [
   "image", "container_name", "restart", "environment", "secrets", "networks", "user",
   "read_only", "tmpfs", "cap_drop", "security_opt", "ulimits", "deploy", "healthcheck",
-]);
+], ["command", "entrypoint"]);
 if (s.image !== image) fail("image is not the digest being deployed");
 if (s.container_name !== "smart-launcher") fail("container_name is not smart-launcher");
 if (s.restart !== "unless-stopped") fail("restart is not unless-stopped");
@@ -119,7 +124,7 @@ if (!same(Object.keys(s.networks ?? {}).sort(), [...nets].sort())) fail("the ser
 const topNets = config.networks ?? {};
 if (!same(Object.keys(topNets).sort(), [...nets].sort())) fail("networks is not exactly the two of the box contract");
 for (const [key, net] of Object.entries(topNets)) {
-  keysOnly(`networks.${key}`, net, ["name", "external"]);
+  keysOnly(`networks.${key}`, net, ["name", "external"], ["ipam"]);
   if (net?.external !== true || net?.name !== key) fail(`networks.${key} is not the external network ${key}`);
 }
 const topSecrets = config.secrets ?? {};
@@ -135,7 +140,7 @@ for (const ref of s.secrets ?? []) {
   if (ref?.target !== undefined && !/^\/run\/secrets\/[A-Za-z0-9._-]+$/.test(ref.target)) fail("a service secret is mounted outside /run/secrets");
 }
 if (s.deploy !== undefined) {
-  keysOnly("deploy", s.deploy, ["resources"]);
+  keysOnly("deploy", s.deploy, ["resources"], ["placement"]);
   keysOnly("deploy.resources", s.deploy?.resources, ["limits"]);
   keysOnly("deploy.resources.limits", s.deploy?.resources?.limits, ["memory"]);
 }
@@ -262,6 +267,11 @@ self_test() {
     }
     mutate() { node -e 'const c=JSON.parse(require("fs").readFileSync(0,"utf8"));const s=c.services["smart-launcher"];'"$1"';process.stdout.write(JSON.stringify(c))' <<<"$good"; }
     expect_check "the public instance" pass "$good"
+    expect_check "what compose writes empty" pass "$(mutate 's.command=null;s.entrypoint=[];c.networks["ferroehr-launcher-cdr"].ipam={};s.deploy.placement={}')"
+    expect_check "a command" refused "$(mutate 's.command=["/bin/sh"]')"
+    expect_check "an entrypoint" refused "$(mutate 's.entrypoint=["/bin/sh"]')"
+    expect_check "an ipam driver" refused "$(mutate 'c.networks["ferroehr-launcher-cdr"].ipam={driver:"x"}')"
+    expect_check "a placement" refused "$(mutate 's.deploy.placement={constraints:["x"]}')"
     expect_check "not JSON" refused "name: smart-launcher"
     expect_check "privileged" refused "$(mutate 's.privileged=true')"
     expect_check "cap_add" refused "$(mutate 's.cap_add=["SYS_ADMIN"]')"
