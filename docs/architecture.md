@@ -346,6 +346,9 @@ identity data").
   `sal scopes-and-launch-context` lets it "decide which launch context
   parameters to provide"; refusing the whole request would punish a valid
   one.
+- `launch/episode` is withheld the same way, with its own reason, when the
+  launch options choose no episode (episode mode `none`, S9), so no episode
+  picker follows and the token carries no `episodeId`.
 
 **Matching.** A granted scope `G` covers a requested scope `R` when the
 context and family are equal, `pattern(G)` contains `pattern(R)` and
@@ -504,8 +507,8 @@ the bug smart-launcher-v2 fixed in its issue #22.
 ### 3.3 The launch options code and the `launch` parameter
 
 **The launch options code.** The options the developer chooses (client
-registration, launch type, preselected EHR, user and episode, skipped
-screens, simulated errors, token lifetime, the remote CDR descriptor) travel
+registration, launch type, preselected EHR, user and episode, the episode
+mode, skipped screens, simulated errors, token lifetime, the remote CDR descriptor) travel
 in a sealed code, so any launch is a shareable URL and a visitor cannot forge
 context the launcher never offered (#10). It sits in the `/sim/{code}`
 segment of a standalone issuer and inside the `launch` value of an embedded
@@ -616,7 +619,8 @@ switch happens without a page.
     no EHR picker follows. The episode choice offers "No episode", the
     episodes of the EHR in context and a typed folder path, each checked
     against the EHR's directory (E9) (#97).
-    With no EHR in context `launch/episode` is withheld (S8), so no episode
+    With no EHR in context `launch/episode` is withheld (S8), and so it is
+    when the launch options choose no episode (S9); either way no episode
     picker is shown.
 - **Which options govern.** An embedded launch takes its options and
   context from the sealed `launch` value; otherwise the `/sim/{code}` options
@@ -1664,12 +1668,14 @@ Query cache (`pickerQueries` in `src/server/pickers/queries.ts`), and holds
 its own `Suspense` boundary. The launch form (#25) embeds `EhrField`, the
 `PractitionerCombobox` and the `EpisodePicker`, binds them to `ehrIds`,
 `practitionerIds` and `episodeId`, and resets the episode when the picked EHR
-changes. The launch options hold no "ask during the launch" episode: with no
-`episodeId`, the authorize step asks for one when the app requests
-`launch/episode`, so the form stores "Ask during the launch" as no episode.
-The page `/launch-context` still shows the pickers on their own, keeping the
-launch type and the picks in the search params `launch`, `ehr`,
-`practitioner`, `episode` and `askEpisode`.
+changes. Without an `episodeId` the launch options carry an episode mode
+(#128): absent or `ask` ("Ask during the launch") lets the authorize step
+show the episode picker when the app requests `launch/episode`, and `none`
+("No episode") withholds that scope (S9). The mode beside an `episodeId` is
+refused, and an embedded launch whose options choose `none` carries no
+`episodeId`. The form writes the mode as the search param `episodeMode`,
+left out at its default `ask`. The pickers have no page of their own; they
+live in the launch form.
 
 **The launch form (#25).** The home page is the launch form, laid out to
 the design on #25: two tabs, "Launch" and "Client registration", and a
@@ -1682,7 +1688,12 @@ design.
   open tab is the `tab` param. A param that does not parse opens the form at
   its default; the form's checks then run on the values. The client secret
   never enters the URL, so a shared link cannot leak it; it is entered again
-  after a reload.
+  after a reload. The router reads a search value as JSON only when it is a
+  scalar; an object or an array stays the text it was typed as, so a JWKS
+  in a shared link reaches the strict JSON parse (`rfc8259 §4`) and a
+  repeated member is refused with its name.
+- **The icon.** `/favicon.ico` and `/favicon.svg` serve a plain flask icon
+  drawn for the launcher, so no page logs a missing icon.
 - **Both tabs are one form.** Both panels stay mounted, so a field on the
   hidden tab keeps its value and its error, and a tab with a problem shows an
   icon and the text "has problems" to a screen reader.
@@ -1936,6 +1947,7 @@ corrected D6, S4 and S7 and changed P1.
 | S6: a refresh may ask for fewer scopes, narrowed by coverage | `rfc6749 §6`; `sal app-launch`; the coverage reading is our own | none |
 | S7: `profile` is offered with a UserInfo endpoint | `oidc core §5.3`, `§5.4`; `soe master04` lists `profile` | the UserInfo endpoint ships with #43 in v0.2.0 |
 | S8: `launch/episode` is withheld when the launch has no EHR in context (a standalone grant without `launch/patient`) | `rfc6749 §3.3`; `sal scopes-and-launch-context` | decided 2026-12-11 on #112 |
+| S9: `launch/episode` is withheld when the launch options choose no episode (episode mode `none`); "ask" shows the picker | `rfc6749 §3.3`; `sal scopes-and-launch-context`; the modes are our own design | decided 2026-12-11 on #128 |
 | P1: `GET /ehr/{ehr_id}` and EHR_STATUS reads need any resource scope for the EHR in context; directory, contribution and tag reads need `composition-*.r`; writes to them are refused | our own design (`soe master08` maps no endpoint) | none |
 | P2: patient-context AQL is parsed and checked (A1 to A7), refused on failure, never rewritten | `aql master03`, `aql grammar`; `its-rest docs/query/Request.md`; the check is our own design | none |
 | P3: a raw `+` in a checked AQL query string is refused with 400 naming `%20`, `%2B` or `POST` | our own design (no specification requires it) | none |

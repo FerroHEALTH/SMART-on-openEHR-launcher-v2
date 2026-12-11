@@ -37,7 +37,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       },
       { title: pageTitle() },
     ],
-    links: [{ rel: "stylesheet", href: appCss }],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      // The plain sandbox icon from public/; the ICO also answers the browser's own /favicon.ico.
+      { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+    ],
   }),
   loader: ({ context }) => context.queryClient.ensureQueryData(buildInfoQueryOptions()),
   shellComponent: RootDocument,

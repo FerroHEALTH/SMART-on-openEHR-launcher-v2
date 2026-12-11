@@ -278,6 +278,28 @@ describe("parseLaunchOptions: refusals of a combination", () => {
     );
   });
 
+  it.each(["ask", "none"])("takes the episode mode %s without an episode", (episodeMode) => {
+    const { episodeId: _episode, ...input } = ehrLaunchInput();
+    const parsed = parseLaunchOptions({ ...input, episodeMode });
+    expect(parsed.ok && parsed.value).toMatchObject({ episodeMode });
+  });
+
+  it("refuses an episode mode beside a chosen episode", () => {
+    expect(refusal({ ...ehrLaunchInput(), episodeMode: "none" })).toContain(
+      "episodeId: an episode is chosen, so episodeMode must be absent",
+    );
+  });
+
+  it("refuses an episode mode it does not know", () => {
+    expect(refusal({ ...standaloneLaunchInput(), episodeMode: "later" })).toContain("episodeMode");
+  });
+
+  it("refuses an episode mode in a backend-service launch", () => {
+    expect(refusal({ ...backendLaunchInput(), episodeMode: "none" })).toContain(
+      "`episodeMode` is not an option of the backend-service launch type",
+    );
+  });
+
   it("refuses a practitioner in a patient-facing launch", () => {
     expect(refusal({ ...standaloneLaunchInput(), practitionerIds: ["practitioner-01"] })).toContain(
       "practitionerIds",

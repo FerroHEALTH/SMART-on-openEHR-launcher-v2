@@ -32,6 +32,26 @@ test.describe("the home page", () => {
     );
   });
 
+  test("serves the icon at /favicon.ico and /favicon.svg, with no console error (#128)", async ({
+    page,
+  }) => {
+    const ico = await page.request.get("/favicon.ico");
+    expect(ico.status()).toBe(200);
+    expect(ico.headers()["content-type"]).toMatch(/^image\/(x-icon|vnd\.microsoft\.icon)/);
+    const svg = await page.request.get("/favicon.svg");
+    expect(svg.status()).toBe(200);
+    expect(svg.headers()["content-type"]).toMatch(/^image\/svg\+xml/);
+
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    expect(errors).toEqual([]);
+  });
+
   test("offers a skip link to the main content as the first stop (WCAG 2.4.1)", async ({
     page,
   }) => {

@@ -40,6 +40,7 @@ export const LaunchTab = withForm({
     const ehrIds = useStore(form.store, (state) => state.values.ehrIds);
     const ehrCount = splitList(ehrIds).length;
     const onlyEhr = onlyEhrId(ehrIds);
+    const episodeMode = useStore(form.store, (state) => state.values.episodeMode);
     const practitionerCount = useStore(
       form.store,
       (state) => splitList(state.values.practitionerIds).length,
@@ -97,7 +98,13 @@ export const LaunchTab = withForm({
               </form.AppField>
             )}
             <form.AppField name="episodeId">
-              {() => <EpisodePickerField ehrId={onlyEhr} />}
+              {() => (
+                <EpisodePickerField
+                  ehrId={onlyEhr}
+                  mode={episodeMode}
+                  onModeChange={(next) => form.setFieldValue("episodeMode", next)}
+                />
+              )}
             </form.AppField>
           </FieldGroup>
         )}

@@ -13,8 +13,9 @@ import {
 
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const PAGE = "/launch-context";
-const TITLE = "Pick the EHR, practitioner and episode · SMART on openEHR launcher";
+// The pickers live in the launch form; a standalone launch takes several EHRs.
+const PAGE = "/?launchType=standalone";
+const TITLE = "SMART on openEHR launcher";
 // playwright.config.ts picks the stub CDR port and stores it here for every worker.
 const STUB_CDR = `http://127.0.0.1:${process.env["LAUNCHER_E2E_STUB_CDR_PORT"] ?? ""}`;
 
@@ -34,8 +35,7 @@ async function failNext(page: Page, prefix: string) {
   expect(response.status()).toBe(204);
 }
 
-const withEhrs = (...ehrIds: string[]) =>
-  `${PAGE}?ehr=${encodeURIComponent(JSON.stringify(ehrIds))}`;
+const withEhrs = (...ehrIds: string[]) => `${PAGE}&ehrIds=${ehrIds.join(",")}`;
 const dialog = (page: Page) => page.getByRole("dialog");
 const row = (page: Page, text: string) => dialog(page).getByRole("row").filter({ hasText: text });
 
@@ -56,7 +56,7 @@ async function pressTo(page: Page, target: ReturnType<Page["getByRole"]>, key = 
 }
 const tabTo = (page: Page, target: ReturnType<Page["getByRole"]>) => pressTo(page, target);
 
-test.describe("the launch-context pickers", () => {
+test.describe("the pickers of the launch form", () => {
   test("render on the server with the title, heading, sandbox notice and picked EHR, and no CDR credential", async ({
     page,
   }) => {
@@ -70,11 +70,9 @@ test.describe("the launch-context pickers", () => {
     await page.goto(withEhrs(STUB_EHR.active));
     await expect(page).toHaveTitle(TITLE);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Pick the EHR, practitioner and episode" }),
+      page.getByRole("heading", { level: 1, name: "SMART on openEHR launcher" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("note", { name: "A test sandbox with synthetic demo data only" }),
-    ).toContainText("signed with sandbox keys");
+    await expect(page.getByText(/Tokens are signed with\s+sandbox keys/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
     await expectNoAxeViolations(page);
   });
@@ -172,20 +170,19 @@ test.describe("the launch-context pickers", () => {
     await page.keyboard.press("Enter");
     await expect(dialog(page)).toHaveCount(0);
     await expect(browse).toBeFocused();
-    await expect(page).toHaveURL(new RegExp(`ehr=.*${STUB_EHR.active}`));
+    await expect(page).toHaveURL(new RegExp(`ehrIds=.*${STUB_EHR.active}`));
 
     const episode = page.getByRole("combobox", { name: "Episode" });
     await tabTo(page, episode);
     await page.keyboard.press("Enter");
     const cardiology = page.getByRole("option", { name: /Cardiology outpatient episode/ });
-    await expect(page.getByRole("option", { name: "No episode" })).toBeFocused();
-    // Radix moves the focus after the key is up, so the journey waits for each step.
-    await page.keyboard.press("ArrowDown");
+    // With no episode chosen the form asks during the launch, so that option has the focus.
     await expect(page.getByRole("option", { name: "Ask during the launch" })).toBeFocused();
+    // Radix moves the focus after the key is up, so the journey waits for each step.
     await page.keyboard.press("ArrowDown");
     await expect(cardiology).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/episode=episodes%2Fepisode-1/);
+    await expect(page).toHaveURL(/episodeId=episodes%2Fepisode-1/);
 
     const practitioners = page.getByRole("combobox", { name: "Practitioners", exact: true });
     await tabTo(page, practitioners);
@@ -193,16 +190,12 @@ test.describe("the launch-context pickers", () => {
     await page.keyboard.type("okafor");
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/practitioner=.*practitioner-01/);
+    await expect(page).toHaveURL(/practitionerIds=.*practitioner-01/);
     await expect(practitioners).toContainText("Maren Okafor");
 
     await page.reload();
-    const summary = page
-      .getByRole("heading", { name: "The picked launch context" })
-      .locator("../../..");
-    await expect(summary).toContainText(STUB_EHR.active);
-    await expect(summary).toContainText("episodes/episode-1");
-    await expect(summary).toContainText("practitioner-01");
+    await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
+    await expect(practitioners).toContainText("Maren Okafor");
     await expect(episode).toContainText("Cardiology outpatient episode");
     await expectNoAxeViolations(page);
   });
@@ -230,7 +223,7 @@ test.describe("the launch-context pickers", () => {
   });
 
   test("takes exactly one EHR with radio items for an EHR launch", async ({ page }) => {
-    await page.goto(`${PAGE}?launch=ehr`);
+    await page.goto("/?launchType=ehr");
     await openDialog(page);
     await expect(dialog(page).getByRole("heading", { name: "Choose the EHR" })).toBeVisible();
     await expect(dialog(page).getByRole("checkbox")).toHaveCount(0);
@@ -247,7 +240,7 @@ test.describe("the launch-context pickers", () => {
     ).toBeDisabled();
     await expectNoAxeViolations(page);
     await dialog(page).getByRole("button", { name: "Use this EHR" }).click();
-    await expect(page).toHaveURL(new RegExp(`ehr=.*${STUB_EHR.notModifiable}`));
+    await expect(page).toHaveURL(new RegExp(`ehrIds=.*${STUB_EHR.notModifiable}`));
     await expect(page.getByText("This EHR has no directory, so it has no episodes.")).toBeVisible();
   });
 
@@ -256,8 +249,8 @@ test.describe("the launch-context pickers", () => {
     await expect(page.getByText("Pick exactly one EHR to choose its episode.")).toBeVisible();
     await page.getByRole("combobox", { name: "Episode" }).click();
     await expect(page.getByRole("option")).toHaveCount(2);
-    await page.getByRole("option", { name: "Ask during the launch" }).click();
-    await expect(page).toHaveURL(/askEpisode=true/);
+    await page.getByRole("option", { name: "No episode" }).click();
+    await expect(page).toHaveURL(/episodeMode=none/);
     await page.goto(withEhrs(STUB_EHR.active, STUB_EHR.notModifiable));
     await expect(page.getByText("Pick exactly one EHR to choose its episode.")).toBeVisible();
     await expectNoAxeViolations(page);
@@ -300,7 +293,7 @@ test.describe("the launch-context pickers", () => {
     ).toBeVisible();
     await entry.fill("summaries");
     await page.getByRole("button", { name: "Use episode" }).click();
-    await expect(page).toHaveURL(/episode=summaries/);
+    await expect(page).toHaveURL(/episodeId=summaries/);
     await expect(page.getByRole("combobox", { name: "Episode" })).toContainText("Typed by hand");
     await expectNoAxeViolations(page);
   });

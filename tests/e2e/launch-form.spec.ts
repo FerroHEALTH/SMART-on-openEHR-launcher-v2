@@ -8,6 +8,7 @@ import { EHR_1, EPISODE_1, testPublicJwks } from "../fixtures/launch-options";
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const APP_LAUNCH_URL = "https://app.example.test/launch";
+const REPEATED_JWKS = '{"keys":[{"kty":"RSA","kty":"EC","n":"AQAB","e":"AQAB"}]}';
 
 async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
@@ -66,10 +67,9 @@ test.describe("the launch form", () => {
     const episode = page.getByRole("combobox", { name: "Episode" });
     await tabTo(page, episode);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("option", { name: "No episode" })).toBeFocused();
-    // Radix moves the focus after the key is up, so the journey waits for each step.
-    await page.keyboard.press("ArrowDown");
+    // With no episode chosen the form asks during the launch, so that option has the focus.
     await expect(page.getByRole("option", { name: "Ask during the launch" })).toBeFocused();
+    // Radix moves the focus after the key is up, so the journey waits for each step.
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("option", { name: /Cardiology outpatient episode/ })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -286,6 +286,41 @@ test.describe("the launch form", () => {
       /over the limit of 3072; register a JWKS URL in place of an inline JWKS/,
     );
     await expectNoAxeViolations(page);
+  });
+
+  test("refuses a JWKS typed with a repeated member and names the member (RFC 8259 §4)", async ({
+    page,
+  }) => {
+    await page.goto(
+      "/?tab=client&launchType=backend-service&clientId=my-service&scope=system/composition-*.rs",
+    );
+    const jwks = page.getByRole("textbox", { name: "JWKS", exact: true });
+    await jwks.fill(REPEATED_JWKS);
+    await expect(page).toHaveURL(/jwks=/);
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await expect(jwks).toHaveAttribute("aria-invalid", "true");
+    await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
+    await expectNoAxeViolations(page);
+
+    // The page URL keeps the text as typed, so a reload still sees the repeated member.
+    await page.reload();
+    await expect(jwks).toHaveValue(REPEATED_JWKS);
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
+  });
+
+  test("refuses a JWKS with a repeated member written into a shared link", async ({ page }) => {
+    await page.goto(
+      `/?tab=client&launchType=backend-service&clientId=my-service&scope=system/composition-*.rs&jwks=${encodeURIComponent(REPEATED_JWKS)}`,
+    );
+    const jwks = page.getByRole("textbox", { name: "JWKS", exact: true });
+    await expect(jwks).toHaveValue(REPEATED_JWKS);
+    // Only valid options are encoded, so the refused key set gives no issuer.
+    await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).not.toHaveValue(
+      /\/sim\//,
+    );
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
   });
 
   test("reflows at 320 CSS px without horizontal scrolling (WCAG 1.4.10)", async ({ page }) => {

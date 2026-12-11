@@ -20,8 +20,8 @@ import { PERMISSION_ORDER } from "./types";
  *
  * In the authorization code flow, `launchType` `ehr` means the authorize request carried the
  * `launch` parameter, `episodeContext` says whether the launcher advertises
- * `context-openehr-episode`, and `userinfo` whether it serves the UserInfo endpoint that `profile`
- * needs. `registered` holds the scopes of a simulated client registration;
+ * `context-openehr-episode`, `noEpisode` whether the launch options choose no episode, and
+ * `userinfo` whether it serves the UserInfo endpoint that `profile` needs. `registered` holds the scopes of a simulated client registration;
  * without one, every offered scope may be granted.
  */
 export type GrantCircumstances =
@@ -29,6 +29,7 @@ export type GrantCircumstances =
       readonly flow: "authorization_code";
       readonly launchType: "ehr" | "standalone";
       readonly episodeContext: boolean;
+      readonly noEpisode?: boolean;
       readonly userinfo: boolean;
       readonly registered?: ScopeSet;
     }
@@ -39,6 +40,7 @@ export type WithheldReason =
   | UnsupportedReason
   | "episode-context-not-offered"
   | "episode-without-ehr-context"
+  | "episode-declined-by-options"
   | "profile-not-offered"
   | "online-access-needs-ehr-launch"
   | "online-access-with-offline-access"
@@ -132,9 +134,12 @@ function withheldReason(
   // NOTE: SMART on openEHR, "Experimental: Episode Context": `launch/episode` needs the
   // `context-openehr-episode` capability.
   if (scope.kind === "launch" && scope.value === "launch/episode") {
-    return circumstances.flow === "authorization_code" && circumstances.episodeContext
-      ? undefined
-      : "episode-context-not-offered";
+    if (circumstances.flow !== "authorization_code" || !circumstances.episodeContext) {
+      return "episode-context-not-offered";
+    }
+    // NOTE: RFC 6749 §3.3: the server "MAY fully or partially ignore the scope requested"; SMART App
+    // Launch 2.2, "Scopes and Launch Context": "A server can decide which launch context" to provide.
+    return circumstances.noEpisode === true ? "episode-declined-by-options" : undefined;
   }
   // NOTE: OpenID Connect Core 1.0 §5.4: the `profile` claims come from the UserInfo endpoint, so
   // `profile` is granted only while that endpoint is served, as discovery lists it (S7).
@@ -215,8 +220,8 @@ export function narrowToRegistration(
  * Refuses `system/` in the authorization code flow, every other scope but extensions in the client
  * credentials grant, `launch` outside an EHR launch, and `patient/` without `launch` or
  * `launch/patient` in the request or in the grant a registration leaves. Leaves
- * out the scopes the launcher does not offer and `launch/episode` when the launch has no EHR in
- * context. With a registration, grants each scope a registered scope covers and narrows the rest
+ * out the scopes the launcher does not offer, and `launch/episode` when the launch options choose no
+ * episode or the launch has no EHR in context. With a registration, grants each scope a registered scope covers and narrows the rest
  * to what the registration allows (SMART on openEHR,
  * "Scopes": validate "against the Application registration metadata"; RFC 6749 §3.3).
  */

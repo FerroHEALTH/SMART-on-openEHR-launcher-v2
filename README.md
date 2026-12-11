@@ -209,8 +209,8 @@ document at `/.well-known/smart-configuration`. Never commit a key. Without
 `LAUNCHER_SIGNING_KEY_FILE` the server generates a signing key at each start,
 so tokens from an earlier run stop verifying.
 
-The EHR, practitioner and episode pickers are at `/launch-context`. Their
-display names come from `fixtures/ferroehr-sandbox.json`, which fits the
+The EHR, practitioner and episode pickers are in the launch form at `/`.
+Their display names come from `fixtures/ferroehr-sandbox.json`, which fits the
 launch set of that CDR; point `LAUNCHER_FIXTURE_FILE` at your own fixture
 (schema: `fixtures/launch-fixture.schema.json`) for another CDR.
 

@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HealthzRouteImport } from './routes/healthz'
-import { Route as LaunchContextRouteImport } from './routes/launch-context'
 import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-known/jwks[.]json'
 import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
 import { Route as DotwellKnownSmartConfigurationRouteImport } from './routes/[.]well-known/smart-configuration'
@@ -38,11 +37,6 @@ const IndexRoute = IndexRouteImport.update({
 const HealthzRoute = HealthzRouteImport.update({
   id: '/healthz',
   path: '/healthz',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LaunchContextRoute = LaunchContextRouteImport.update({
-  id: '/launch-context',
-  path: '/launch-context',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownJwksDotjsonRoute = DotwellKnownJwksDotjsonRouteImport.update({
@@ -139,7 +133,6 @@ const SimCodeAuthUserinfoRoute = SimCodeAuthUserinfoRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
-  '/launch-context': typeof LaunchContextRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
@@ -161,7 +154,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
-  '/launch-context': typeof LaunchContextRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
@@ -184,7 +176,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
-  '/launch-context': typeof LaunchContextRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
@@ -208,7 +199,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/healthz'
-    | '/launch-context'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
@@ -230,7 +220,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/healthz'
-    | '/launch-context'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
@@ -252,7 +241,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/healthz'
-    | '/launch-context'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
@@ -275,7 +263,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HealthzRoute: typeof HealthzRoute
-  LaunchContextRoute: typeof LaunchContextRoute
   DotwellKnownJwksDotjsonRoute: typeof DotwellKnownJwksDotjsonRoute
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   DotwellKnownSmartConfigurationRoute: typeof DotwellKnownSmartConfigurationRoute
@@ -309,13 +296,6 @@ declare module '@tanstack/react-router' {
       path: '/healthz'
       fullPath: '/healthz'
       preLoaderRoute: typeof HealthzRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/launch-context': {
-      id: '/launch-context'
-      path: '/launch-context'
-      fullPath: '/launch-context'
-      preLoaderRoute: typeof LaunchContextRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/jwks.json': {
@@ -443,7 +423,6 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HealthzRoute: HealthzRoute,
-  LaunchContextRoute: LaunchContextRoute,
   DotwellKnownJwksDotjsonRoute: DotwellKnownJwksDotjsonRoute,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   DotwellKnownSmartConfigurationRoute: DotwellKnownSmartConfigurationRoute,

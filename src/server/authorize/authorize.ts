@@ -180,6 +180,8 @@ export function checkRequest(
     flow: "authorization_code",
     launchType: embedded ? "ehr" : "standalone",
     episodeContext: features.has("episode-context"),
+    // NOTE: an episode in the launch options or the launch value means "none" never applies.
+    noEpisode: client.options.episodeMode === "none",
     userinfo: features.has("userinfo"),
     ...(registered?.ok === true ? { registered: registered.value } : {}),
   });

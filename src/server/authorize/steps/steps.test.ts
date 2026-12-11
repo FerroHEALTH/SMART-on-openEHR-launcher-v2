@@ -290,6 +290,48 @@ describe("POST {iss}/auth/steps: the episode picker (SMART on openEHR, Episode C
     expect(grant.episodeId).toBeUndefined();
   });
 
+  it("is skipped, and consent names launch/episode as withheld, when the options choose No episode", async () => {
+    const b = await browser(
+      stepsInput({
+        ehrIds: [EHR_1],
+        skipLogin: true,
+        practitionerIds: ["practitioner-01"],
+        episodeMode: "none",
+      }),
+      { scope: EPISODE_SCOPE },
+      context(T0, EPISODES),
+    );
+    const consent = view(await b.get());
+    expect(consent).toMatchObject({ step: "consent", remaining: ["consent"] });
+    if (consent.step !== "consent") return;
+    expect(consent.withheld).toEqual([
+      { scope: "launch/episode", reason: expect.stringContaining("choose No episode") },
+    ]);
+    const grant = await codeOf(await b.post({ step_token: consent.token, decision: "approve" }));
+    expect(grant.scope).not.toContain("launch/episode");
+    expect(grant).toMatchObject({ ehrId: EHR_1 });
+    expect(grant.episodeId).toBeUndefined();
+  });
+
+  it("shows the episode picker after consent when the options ask during the launch", async () => {
+    const b = await browser(
+      stepsInput({
+        ehrIds: [EHR_1],
+        skipLogin: true,
+        practitionerIds: ["practitioner-01"],
+        episodeMode: "ask",
+      }),
+      { scope: EPISODE_SCOPE },
+      context(T0, EPISODES),
+    );
+    const consent = view(await b.get());
+    expect(consent).toMatchObject({ step: "consent", remaining: ["consent", "episode-picker"] });
+    if (consent.step !== "consent") return;
+    expect(consent.withheld).toEqual([]);
+    const picker = view(await b.post({ step_token: consent.token, decision: "approve" }));
+    expect(picker).toMatchObject({ step: "episode-picker" });
+  });
+
   it("continues without an episode", async () => {
     const b = await browser(episodeOnly(), { scope: EPISODE_SCOPE }, context(T0, EPISODES));
     const picker = view(await b.get());

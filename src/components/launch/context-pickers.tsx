@@ -13,6 +13,7 @@ import {
   type PractitionerId,
   practitionerIdSchema,
 } from "@/lib/launch/ids";
+import type { EpisodeMode } from "@/lib/launch/options";
 import type { EpisodeChoice } from "@/lib/pickers/types";
 
 /** Returns the ids of a list field that parse; the field's own check reports the rest. */
@@ -86,16 +87,26 @@ export function PractitionerPickerField() {
   );
 }
 
-function choiceOf(episodeId: string): EpisodeChoice {
+function choiceOf(episodeId: string, mode: EpisodeMode): EpisodeChoice {
   const parsed = episodeIdSchema.safeParse(episodeId);
-  return parsed.success ? { kind: "episode", episodeId: parsed.data } : { kind: "none" };
+  if (parsed.success) return { kind: "episode", episodeId: parsed.data };
+  return mode === "none" ? { kind: "none" } : { kind: "ask" };
 }
 
 /**
- * The episode of the launch form: the episode select bound to `episodeId`, offering the episodes
- * of the one picked EHR.
+ * The episode of the launch form: the episode select bound to `episodeId`, offering No episode,
+ * Ask during the launch and the episodes of the one picked EHR. `mode` and `onModeChange` carry
+ * the episode mode, which applies while no episode is chosen.
  */
-export function EpisodePickerField({ ehrId }: Readonly<{ ehrId: EhrId | undefined }>) {
+export function EpisodePickerField({
+  ehrId,
+  mode,
+  onModeChange,
+}: Readonly<{
+  ehrId: EhrId | undefined;
+  mode: EpisodeMode;
+  onModeChange: (next: EpisodeMode) => void;
+}>) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const wiring = useFieldWiring(false);
@@ -103,10 +114,11 @@ export function EpisodePickerField({ ehrId }: Readonly<{ ehrId: EhrId | undefine
     <div id={fieldControlId(field.name)} className="flex flex-col gap-2">
       <EpisodePicker
         ehrId={ehrId}
-        value={choiceOf(value)}
+        value={choiceOf(value, mode)}
         onChange={(next) => {
-          // NOTE: SMART on openEHR, "Context Selection": with no episodeId in the launch options the
-          // authorize step asks for one when the app requests launch/episode, so "ask" is no episode.
+          // NOTE: no specification governs the modes: our own design (#128); "none" withholds
+          // launch/episode at authorize, "ask" shows the episode picker there.
+          onModeChange(next.kind === "none" ? "none" : "ask");
           field.handleChange(next.kind === "episode" ? next.episodeId : "");
           field.handleBlur();
         }}

@@ -254,6 +254,13 @@ export async function encodeLaunchValue(
       description: `episodeId must be ${opt.episodeId}, the episode the launch options chose`,
     });
   }
+  if (opt.episodeMode === "none" && context.episodeId !== undefined) {
+    return err({
+      kind: "context-not-offered",
+      member: "episodeId",
+      description: "episodeId must be absent: the launch options choose no episode",
+    });
+  }
   const ctx =
     context.episodeId === undefined
       ? { ehrId: context.ehrId }

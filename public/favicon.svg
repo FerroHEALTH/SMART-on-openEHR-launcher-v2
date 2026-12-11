@@ -1,0 +1,7 @@
+<!-- SPDX-FileCopyrightText: Cadasto B.V. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <rect width="32" height="32" rx="7" fill="#1e293b"/>
+  <path d="M12 6h8v2.5h-1.5v5.2l6.3 10.4a2 2 0 0 1-1.7 3H8.9a2 2 0 0 1-1.7-3l6.3-10.4V8.5H12z" fill="#f8fafc"/>
+  <path d="M10.4 21h11.2l1.8 3H8.6z" fill="#38bdf8"/>
+</svg>

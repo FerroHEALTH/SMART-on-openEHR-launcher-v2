@@ -237,9 +237,36 @@ describe("toLaunchRequest for the context and the options", () => {
     expect(issues(values)).toEqual([
       {
         field: "episodeId",
-        message: "An episode belongs to one EHR: pick exactly one EHR, or choose No episode",
+        message:
+          "An episode belongs to one EHR: pick exactly one EHR, or choose No episode or Ask during the launch",
       },
     ]);
+  });
+
+  it("carries No episode as episodeMode none, and Ask during the launch as no episode mode", () => {
+    const none = value(toLaunchRequest(standaloneForm({ episodeMode: "none" })));
+    const ask = value(toLaunchRequest(standaloneForm({ episodeMode: "ask" })));
+    expect(none.options).toMatchObject({ episodeMode: "none" });
+    expect(ask.options).not.toHaveProperty("episodeMode");
+    expect(ask.options).not.toHaveProperty("episodeId");
+  });
+
+  it("drops the episode mode of an EHR launch with an episode, which needs none", () => {
+    const request = value(toLaunchRequest(ehrForm({ episodeId: EPISODE_1 })));
+    expect(request.options).not.toHaveProperty("episodeMode");
+    expect(request.context).toEqual({ ehrId: EHR_1, episodeId: EPISODE_1 });
+  });
+
+  it("refuses an episode together with No episode, and says which to keep", () => {
+    expect(messagesOf(ehrForm({ episodeId: EPISODE_1, episodeMode: "none" }), "episodeId")).toEqual(
+      ["Choose either an episode or No episode, not both"],
+    );
+  });
+
+  it("gives an EHR launch with No episode a context without an episode", () => {
+    const request = value(toLaunchRequest(ehrForm({ episodeMode: "none" })));
+    expect(request.options).toMatchObject({ episodeMode: "none" });
+    expect(request.context).toEqual({ ehrId: EHR_1 });
   });
 
   it("refuses to skip sign-in without exactly one practitioner", () => {
@@ -353,10 +380,20 @@ describe("launchSearchSchema", () => {
 });
 
 describe("launchSearchSchema for values the router parsed as JSON", () => {
-  it("reads a number, a flag and an object in a text param as text", () => {
-    expect(
-      launchSearchSchema.parse({ accessTokenLifetime: 600, clientId: true, jwks: { keys: [] } }),
-    ).toMatchObject({ accessTokenLifetime: "600", clientId: "true", jwks: '{"keys":[]}' });
+  it("reads a number and a flag in a text param as text", () => {
+    expect(launchSearchSchema.parse({ accessTokenLifetime: 600, clientId: true })).toMatchObject({
+      accessTokenLifetime: "600",
+      clientId: "true",
+    });
+  });
+
+  it("reads the episode mode, and falls back to ask for a value it does not know", () => {
+    expect(launchSearchSchema.parse({ episodeMode: "none" }).episodeMode).toBe("none");
+    expect(launchSearchSchema.parse({ episodeMode: "later" }).episodeMode).toBe("ask");
+  });
+
+  it("never re-serialises a parsed object, which would hide a repeated member", () => {
+    expect(launchSearchSchema.parse({ jwks: { keys: [] } }).jwks).toBe("");
   });
 });
 
