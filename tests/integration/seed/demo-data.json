@@ -1,0 +1,64 @@
+{
+  "synthetic": true,
+  "description": "The synthetic demo data the integration stack loads into its CDR: the first eight EHRs of fixtures/ferroehr-sandbox.json at their fixed ehr_ids, a note template, two notes in each EHR, an episode folder, and two stored queries.",
+  "subjectNamespace": "launcher.integration.example.test",
+  "template": {
+    "id": "Launcher integration note",
+    "file": "launcher-integration-note.opt"
+  },
+  "compositionsPerEhr": 2,
+  "ehrs": [
+    {
+      "ehrId": "c89b7177-a5be-41bd-9d4f-92815ff2b310",
+      "subject": "patient-01",
+      "status": "active"
+    },
+    {
+      "ehrId": "b6833da7-6206-498f-a240-bd009ebe7a0a",
+      "subject": "patient-02",
+      "status": "active"
+    },
+    {
+      "ehrId": "76bfd316-b226-4878-8992-ebedb523a30c",
+      "subject": "patient-03",
+      "status": "active"
+    },
+    {
+      "ehrId": "e98a9dd6-b070-47ee-a3e2-3623c5487ae5",
+      "subject": "patient-04",
+      "status": "active"
+    },
+    {
+      "ehrId": "2c35cf40-1a2f-4e70-8000-9266903068bf",
+      "subject": "patient-05",
+      "status": "active"
+    },
+    {
+      "ehrId": "ae2f92cf-9c6d-40ae-997f-8945e1f2f544",
+      "subject": "patient-06",
+      "status": "active"
+    },
+    {
+      "ehrId": "a00d80bb-6181-4ead-8705-d18b6d1f2a37",
+      "subject": "patient-07",
+      "status": "not-queryable"
+    },
+    {
+      "ehrId": "7c3c2bae-3e73-4ac2-b6b0-400e5253869b",
+      "subject": "patient-08",
+      "status": "not-modifiable"
+    }
+  ],
+  "storedQueries": [
+    {
+      "name": "org.example.launcher::ehr_notes",
+      "version": "1.0.0",
+      "q": "SELECT c/uid/value AS uid, e/ehr_id/value AS ehr_id FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c"
+    },
+    {
+      "name": "org.example.launcher::population",
+      "version": "1.0.0",
+      "q": "SELECT e/ehr_id/value AS ehr_id FROM EHR e CONTAINS COMPOSITION c"
+    }
+  ]
+}

@@ -38,7 +38,11 @@ Run the gate before you open a pull request:
 pnpm check                 # typecheck, Biome, Vitest
 pnpm test:e2e:install      # once: the Playwright browser
 pnpm test:e2e              # the production build, Playwright with the axe scan
+pnpm test:integration      # Docker: the launch flow and the proxy against a seeded FerroEHR CDR
 ```
+
+A change to the server, `docker/` or the integration lane runs
+`pnpm test:integration` in CI too; it needs Docker with Compose locally.
 
 A change to `pnpm configure`, the `dev` or `start` scripts or the startup
 checks also runs `pnpm test:setup`, which repeats the three commands in a

@@ -25,8 +25,8 @@
 # CI runs this file against the image it built, with LAUNCHER_IMAGE set and
 # `--no-build` (.github/workflows/ci.yml, job `image`).
 #
-# TODO(#30): add the CDR seeded with the demo EHRs once the proxy reads the
-# CDR_* variables (#22).
+# docker/compose.integration.yml adds a seeded FerroEHR CDR on top of this file
+# for the integration lane (`pnpm test:integration`).
 
 name: smart-launcher-dev
 

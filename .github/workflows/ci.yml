@@ -22,8 +22,8 @@
 #   6. The container image: docker/Dockerfile built without a push, run
 #      read-only through docker/compose.yml, probed, checked for secrets and
 #      scanned.
-# The integration lane against the Compose test stack joins when the proxy
-# lands.
+#   7. The integration lane: the launch flow and the proxy against a seeded
+#      FerroEHR CDR in the compose stack (docker/compose.integration.yml).
 name: CI
 
 on:
@@ -602,6 +602,97 @@ jobs:
           LAUNCHER_IMAGE: ${{ env.IMAGE }}
         run: docker compose -f docker/compose.yml down -v
 
+  # ── 7. The integration lane ─────────────────────────────────────────────────
+
+  # The launch flow and the proxy against a real CDR: the image built here, a
+  # seeded FerroEHR CDR beside it (docker/compose.integration.yml), and the
+  # Playwright specs of tests/integration/ (#30). It runs when the server, the
+  # stack or the lane changes, and on every push to main; otherwise it passes
+  # without starting the stack, so `conclusion` still sees a success.
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      IMAGE: smart-on-openehr-launcher:integration
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        name: Does the change touch the server, the stack or the lane?
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            merge_group) base="$QUEUE_BASE" ;;
+            *) echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          changed="$(git diff --name-only "$base" HEAD)"
+          if grep -qE '^(src/server/|src/lib/|src/routes/|docker/|fixtures/|scripts/integration/|tests/integration/|tests/integration-support/|playwright\.integration\.config\.ts$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<<"$changed"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no change to the server, the stack or the lane: the integration lane does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup-node-pnpm
+      - if: steps.scope.outputs.run == 'true'
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run == 'true'
+        id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.scope.outputs.run == 'true' && steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.scope.outputs.run == 'true' && steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - if: steps.scope.outputs.run == 'true'
+        name: Build the launcher image
+        env:
+          REVISION: ${{ github.sha }}
+        run: |
+          docker build --pull -f docker/Dockerfile -t "$IMAGE" \
+            --build-arg VERSION=ci --build-arg "REVISION=${REVISION}" .
+      - if: steps.scope.outputs.run == 'true'
+        name: Run the lane against the seeded CDR
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+          LAUNCHER_PORT: "8080"
+          INTEGRATION_KEEP_STACK: "1"
+        run: pnpm test:integration
+      - if: failure() && steps.scope.outputs.run == 'true'
+        name: Save the stack's logs
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+        run: node scripts/integration/stack.ts logs > integration-stack.log 2>&1 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.scope.outputs.run == 'true'
+        with:
+          name: integration-report
+          path: |
+            integration-stack.log
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+      - if: always() && steps.scope.outputs.run == 'true'
+        name: Remove the stack and its throwaway credentials
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+        run: node scripts/integration/stack.ts down
+
   # The ruleset requires this job alone, so jobs can come and go without a
   # settings change. A skipped job (a guard in the merge queue) counts as a
   # pass; a failure or a cancel fails it.
@@ -628,6 +719,7 @@ jobs:
       - guard-self-tests
       - vendored-specs
       - image
+      - integration
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
