@@ -22,7 +22,7 @@
 # The official Node.js image at the exact version in .node-version, pinned by
 # index digest. Dependabot (docker ecosystem) proposes the bumps; a bump moves
 # .node-version and both node FROM lines below in one change.
-FROM --platform=$BUILDPLATFORM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
 
 # Node.js 25 removed corepack, so pnpm comes from the npm registry at the exact
 # version package.json names in `packageManager`, checked against the
@@ -58,7 +58,7 @@ RUN pnpm build
 # ── node: the runtime binary for the target platform ─────────────────────────
 # The same image and digest as the build stage, so the server runs on exactly
 # the Node.js version of .node-version.
-FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS node
+FROM docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
 
 # ── runtime: the server ──────────────────────────────────────────────────────
 # distroless cc on Debian 13: glibc, libstdc++, ca-certificates, tzdata and
