@@ -139,6 +139,17 @@ describe("an EHR launch from authorize to token (SMART App Launch 2.2, Obtain ac
     });
   });
 
+  it("puts in the scope claim only scopes with meaning at aud, and names UserInfo in aud for openid (RFC 9068 §2.2.3, §5)", async () => {
+    const body: { access_token: string; scope: string } = await (
+      await h.postToken({ kind: "plain" }, exchange(await ehrCode()))
+    ).json();
+    expect(body.scope).toBe("launch openid offline_access patient/composition-*.crud");
+    expect(decodeJwt(body.access_token)).toMatchObject({
+      aud: [`${AUTH_ORIGIN}/openehr/rest/v1`, `${AUTH_ORIGIN}/auth/userinfo`],
+      scope: "openid patient/composition-*.crud",
+    });
+  });
+
   it("signs an id_token with sub, the client as aud and the nonce, and no context (OIDC Core §2)", async () => {
     const body: { id_token: string } = await (
       await h.postToken({ kind: "plain" }, exchange(await ehrCode()))
@@ -235,6 +246,7 @@ describe("a standalone launch under a /sim/{code} issuer", () => {
     expect(decodeJwt(body.access_token)).toMatchObject({
       iss: issuer,
       aud: `${issuer}/openehr/rest/v1`,
+      scope: "patient/composition-*.rs",
     });
   });
 

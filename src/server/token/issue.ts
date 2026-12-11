@@ -3,11 +3,11 @@
 
 import "@tanstack/react-start/server-only";
 import type { ClientId, EhrId, EpisodeId } from "../../lib/launch/ids";
-import { type ScopeSet, serializeScopeSet } from "../../lib/scopes";
+import { type ScopeSet, serializeScopeSet, toScopeSet } from "../../lib/scopes";
 import type { InteractiveOptions } from "../authorize/client";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
-import { type Issuer, openehrRestBase } from "../discovery/issuer";
+import { type Issuer, openehrRestBase, userinfoEndpoint } from "../discovery/issuer";
 import { signJwt } from "../jose/jwt";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
 import { smartStyleUrl } from "../style/smart-style";
@@ -68,6 +68,32 @@ function has(set: ScopeSet, scope: string): boolean {
   return set.some((s) => s.scope === scope);
 }
 
+/**
+ * Returns the `aud` and `scope` claims of an access token for the scopes it carries.
+ *
+ * `aud` is the `org.openehr.rest` base, plus the UserInfo endpoint when `openid` is granted.
+ * `scope` holds only the scopes with meaning at those audiences: the resource scopes for the
+ * base, `openid` and `profile` for UserInfo. It is left out when none remains.
+ */
+export function accessTokenAudience(
+  issuer: Issuer,
+  scope: ScopeSet,
+): { readonly aud: string | string[]; readonly scope: string | undefined } {
+  const openid = has(scope, "openid");
+  // NOTE: RFC 9068 §2.2.3: every scope in the claim "MUST have meaning for the resources
+  // indicated in the aud claim"; §5: a distinct aud per resource; §4: a resource server rejects a
+  // token whose aud does not name it. launch, launch/* and the refresh scopes act at the
+  // authorization server only, so they stay in the token response scope and out of the claim.
+  const meaningful = scope.filter(
+    (s) => s.kind === "resource" || (s.kind === "identity" && openid),
+  );
+  const base = openehrRestBase(issuer);
+  return {
+    aud: openid ? [base, userinfoEndpoint(issuer)] : base,
+    scope: meaningful.length === 0 ? undefined : serializeScopeSet(toScopeSet(meaningful)),
+  };
+}
+
 /** Returns the lifetime of the refresh tokens of a grant, or `undefined` when it grants none. */
 export function refreshLifetime(originalScope: ScopeSet): number | undefined {
   if (has(originalScope, "offline_access")) return OFFLINE_REFRESH_LIFETIME_SECONDS;
@@ -92,6 +118,7 @@ export async function issueTokens(
     ...(input.ehrId === undefined ? {} : { ehrId: input.ehrId }),
     ...(input.episodeId === undefined ? {} : { episodeId: input.episodeId }),
   };
+  const audience = accessTokenAudience(input.issuer, input.scope);
   // NOTE: RFC 9068 §2.2: iss, exp, aud, sub, client_id, iat and jti are required and scope SHOULD
   // be present; ehrId and episodeId are private claims the proxy reads (§2.2.2).
   const accessToken = await signJwt(
@@ -101,9 +128,9 @@ export async function issueTokens(
       claims: {
         iss: input.issuer,
         sub: input.sub,
-        aud: openehrRestBase(input.issuer),
+        aud: audience.aud,
         client_id: input.clientId,
-        scope,
+        ...(audience.scope === undefined ? {} : { scope: audience.scope }),
         jti: crypto.randomUUID(),
         auth_time: input.authTime,
         ...launchContext,

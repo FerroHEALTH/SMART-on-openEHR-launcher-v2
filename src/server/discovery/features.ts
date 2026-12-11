@@ -53,7 +53,7 @@ export type Feature = keyof typeof FEATURES;
  */
 // TODO(#16): add "client-secret-basic" and "private-key-jwt".
 // TODO(#18): add "client-credentials" with backend services.
-// TODO(#19): add "introspection"; TODO(#43) adds "userinfo".
+// TODO(#19): add "introspection".
 // TODO(#22): add "openehr-proxy" with the proxy.
 export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
   "launch-code",
@@ -64,6 +64,7 @@ export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
   "refresh",
   "id-token",
   "client-public",
+  "userinfo",
 ]);
 
 /** Every feature, for a test that builds the complete documents. */

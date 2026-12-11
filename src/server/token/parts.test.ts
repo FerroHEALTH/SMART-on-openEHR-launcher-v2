@@ -3,14 +3,24 @@
 
 import { describe, expect, it } from "vitest";
 import { s256, VERIFIER } from "../../../tests/fixtures/authorize";
+import { testOrigin } from "../../../tests/fixtures/origin";
 import { clientIdSchema } from "../../lib/launch/ids";
+import { parseScope, type ScopeSet } from "../../lib/scopes";
 import { toNumericDate } from "../clock";
+import { plainIssuer } from "../discovery/issuer";
 import { answerOptions } from "../http/method-policy";
 import { SpentIdStore } from "../spent-ids";
 import { SMART_STYLE, smartStyleResponse } from "../style/smart-style";
 import { authenticateClient, type GrantClient, readPresentedClient } from "./client-auth";
+import { accessTokenAudience } from "./issue";
 import { verifyPkce } from "./pkce";
 import { TOKEN_CROSS_ORIGIN } from "./response";
+
+function scopeSetOf(value: string): ScopeSet {
+  const parsed = parseScope(value);
+  if (!parsed.ok) throw new Error(parsed.error.description);
+  return parsed.value;
+}
 
 const basic = (text: string) => `Basic ${Buffer.from(text).toString("base64")}`;
 
@@ -198,6 +208,23 @@ describe("the token endpoint preflight", () => {
     expect(response.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
     expect(response.headers.get("access-control-allow-headers")).toBe(
       "Authorization, Content-Type",
+    );
+  });
+});
+
+describe("accessTokenAudience (RFC 9068 §2.2.3)", () => {
+  const issuer = plainIssuer(testOrigin());
+
+  it("leaves the scope claim out when no granted scope has meaning at aud", () => {
+    expect(accessTokenAudience(issuer, scopeSetOf("launch/patient offline_access"))).toEqual({
+      aud: "https://launch.ferrohealth.eu/openehr/rest/v1",
+      scope: undefined,
+    });
+  });
+
+  it("drops profile without openid, whose claims no audience of the token serves", () => {
+    expect(accessTokenAudience(issuer, scopeSetOf("profile user/aql-*.rs")).scope).toBe(
+      "user/aql-*.rs",
     );
   });
 });

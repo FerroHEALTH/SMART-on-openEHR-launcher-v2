@@ -47,3 +47,14 @@ export function simIssuer(origin: LauncherOrigin, code: string): Issuer {
 export function openehrRestBase(issuer: Issuer): string {
   return `${issuer}/openehr/rest/v1`;
 }
+
+/** The path of the UserInfo endpoint under an issuer. */
+export const USERINFO_PATH = "/auth/userinfo";
+
+/**
+ * The UserInfo endpoint of an issuer (OpenID Connect Core 1.0 §5.3), the second audience of an
+ * access token that carries `openid`.
+ */
+export function userinfoEndpoint(issuer: Issuer): string {
+  return `${issuer}${USERINFO_PATH}`;
+}
