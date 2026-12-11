@@ -3,21 +3,23 @@
 #
 # The public instance, launch.ferrohealth.eu: the compose project in
 # /opt/smart-launcher on the FerroEHR sandbox box. It matches the box contract
-# of FerroHEALTH/FerroEHR#7453 (docs/architecture.md §5): the container
+# of FerroHEALTH/FerroEHR#7453 (docs/architecture.md section 5): the container
 # `smart-launcher` on port 8080 on the external network
 # `ferroehr-sandbox-shared`, where Caddy reaches it, and a 512m memory limit.
 # It publishes no port; Caddy is the only way in. The CDR hop runs on its own
 # internal network, `ferroehr-launcher-cdr`, which only the launcher and the
 # CDR join, so no neighbour on the shared network sees the Basic credential
-# (#192, RFC 7617 §4). FerroHEALTH/FerroEHR#7522 creates that network.
+# (#192, RFC 7617 section 4). FerroHEALTH/FerroEHR#7522 creates that network.
 #
 # The release lane sends this file to deploy.sh on the box with the verb
 # `deploy sha256:<digest>`. deploy.sh checks it, writes LAUNCHER_IMAGE (the
 # release image by digest) into the project's .env, which compose reads for
 # interpolation only, and runs
 #   docker compose up -d --wait
-# README.md beside this file lists the files the box holds and how to make
-# them. Every secret is a file under ./secrets, never an environment value.
+# deploy.sh carries a copy of this file and accepts only a file that compose
+# resolves to the same configuration, so a change here is a change to the
+# deploy.sh on the box too. Keep it printable ASCII. README.md beside this
+# file lists the files the box holds and how to make them. Every secret is a file under ./secrets, never an environment value.
 
 name: smart-launcher
 
@@ -26,8 +28,7 @@ services:
     image: ${LAUNCHER_IMAGE:?LAUNCHER_IMAGE must name the release image, ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:...}
     container_name: smart-launcher
     restart: unless-stopped
-    # The configuration model of docs/architecture.md §4. deploy.sh holds this
-    # map value for value, so a change here is a change to deploy.sh too.
+    # The configuration model of docs/architecture.md section 4.
     environment:
       LAUNCHER_ORIGIN: https://launch.ferrohealth.eu
       LAUNCHER_SIGNING_KEY_FILE: /run/secrets/signing-key

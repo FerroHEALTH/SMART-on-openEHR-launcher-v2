@@ -65,28 +65,24 @@ accepts exactly these, refusing anything else without echoing it:
 The `deploy` user is in the `docker` group, which is root on the box in
 effect, so `deploy.sh` checks everything before it starts a container:
 
-- **The text.** A file larger than 64 KiB, one with a backslash, or one in
-  which `include`, `extends`, `env_file`, `label_file`, `build` or `models`
-  stands as a word anywhere, comments included, is refused. Without a
-  backslash no YAML escape can spell a key, so a key that makes compose read
+- **The text.** A file that is empty or larger than 64 KiB, that holds a
+  byte other than printable ASCII or whitespace, that holds a backslash, or
+  in which `include`, `extends`, `env_file`, `label_file`, `build` or
+  `models` stands as a word anywhere, comments included, is refused before
+  compose reads it. With only printable ASCII and no backslash, no YAML
+  escape or encoding can spell a key, so a key that makes compose read
   another file shows as that word whether it is plain, quoted or in a flow
   mapping.
-- **The configuration.** Compose resolves the file with `-f` and
-  `--env-file` named, so no override file on the box is read. A check in
-  `node` then reads the result, in the Node.js image `docker/Dockerfile`
-  pins (by digest, with no network, no capability, a read-only root,
-  `no-new-privileges` and user 65532), never in the image being deployed.
-  It passes only the public instance, value for value: one service
-  `smart-launcher` whose image is exactly
-  `ghcr.io/ferrohealth/smart-on-openehr-launcher@<the digest>`, the
-  environment of `compose.yml` with no variable added, removed or changed,
-  user `65532:65532`, a read-only root, `/tmp` as the only tmpfs,
-  `cap_drop: [ALL]`, `no-new-privileges`, a memory limit of at most 512m,
-  the two external networks with no alias or fixed address, and the three
-  secrets as `/opt/smart-launcher/secrets/signing-key.pem`, `seal-key` and
-  `cdr-password`. The forbidden words are refused as keys anywhere in the
-  result too. No port, volume, device, command, host namespace or added
-  capability passes.
+- **The configuration.** `deploy.sh` carries a copy of this `compose.yml`.
+  Compose resolves that copy and the file on stdin in the same directory,
+  with `-f` and the same `--env-file` (`LAUNCHER_IMAGE` set to the digest
+  being deployed, the only variable), so no override file is read. The two
+  results must be equal: every key and every value at every depth,
+  `healthcheck`, `ulimits`, `tmpfs`, `logging`, `deploy`, `networks` and the
+  rest. The comparison runs in `node` in the Node.js image
+  `docker/Dockerfile` pins (by digest, with no network, no capability, a
+  read-only root, `no-new-privileges` and user 65532), never in the image
+  being deployed, and the refusal names the first path that differs.
 - **The secret files.** Each must be a plain file of `65532:65532` with
   mode 0400.
 - **The CDR network.** `docker network inspect ferroehr-launcher-cdr` must
@@ -94,10 +90,15 @@ effect, so `deploy.sh` checks everything before it starts a container:
   `ferroehr-sandbox-issuer` whose network namespace the CDR shares) and no
   container but `smart-launcher` beside it. The refusal names what it found.
 
-So a change to the environment of `compose.yml` is a change to `deploy.sh`
-too, installed by hand. The `guard-self-tests` job runs
-`deploy.sh --self-test`, which holds the refusals above, and the `image` job
-of `ci.yml` runs the configuration check against this `compose.yml`.
+We embed the copy in `deploy.sh` and resolve it on the box at check time,
+rather than embedding the resolved document: the box's own Compose then
+resolves both sides, so a Compose upgrade on the box cannot make the
+untouched file differ, and the copy travels with the script that trusts it.
+So any change to `compose.yml` is a change to `deploy.sh` too, installed by
+hand; the self-test fails while the two copies differ. The
+`guard-self-tests` job runs `deploy.sh --self-test`, which holds the
+refusals above, and the `image` job of `ci.yml` runs the whole check against
+this `compose.yml`.
 
 `deploy.sh` is owned by `deploy`, as FerroEHR's own `deploy.sh` is, and no
 request ever writes it: it never updates itself, and a new copy is installed

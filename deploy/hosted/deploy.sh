@@ -11,8 +11,9 @@
 # sshd runs this whatever the client asked for, and the request arrives in
 # SSH_ORIGINAL_COMMAND. Exactly these are accepted, anything else is refused:
 #
-#   deploy sha256:<64 hex>  compose.yml on stdin (at most 64 KiB). Checks the
-#                           file and the CDR network, pulls the image by
+#   deploy sha256:<64 hex>  compose.yml on stdin (at most 64 KiB). Checks it
+#                           against the copy below, the secret files and the
+#                           CDR network, pulls the image by
 #                           digest, writes LAUNCHER_IMAGE into .env, keeps the
 #                           previous compose.yml and .env as *.prev, and runs
 #                           `docker compose up -d --wait`.
@@ -26,9 +27,7 @@
 # Locally, and never over SSH (sshd passes the client no arguments):
 #
 #   bash deploy/hosted/deploy.sh --self-test
-#   docker compose -f compose.yml config --format json \
-#     | bash deploy/hosted/deploy.sh --check-config sha256:<digest> <project-dir>
-#   bash deploy/hosted/deploy.sh --print-check   (the check, for node -e)
+#   bash deploy/hosted/deploy.sh --check-config sha256:<digest> <compose.yml>
 #   bash deploy/hosted/deploy.sh --print-node-image
 
 set -euo pipefail
@@ -41,15 +40,16 @@ readonly VERBS="deploy restart verbs"
 readonly MAX_COMPOSE_BYTES=65536
 readonly DIGEST_RE='^deploy (sha256:[0-9a-f]{64})$'
 # The Node.js image docker/Dockerfile pins (the `node` stage); the self-test
-# holds the two equal. The configuration check runs in it, never in the image
-# being deployed, so that image cannot pass its own check.
+# holds the two equal. The comparison runs in it, never in the image being
+# deployed, so that image cannot pass its own check.
 readonly NODE_IMAGE=docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 readonly CDR_NETWORK=ferroehr-launcher-cdr
 # The CDR's container on that network: `ferroehr-sandbox`, or the issuer
 # whose network namespace it shares (FerroHEALTH/FerroEHR#7522).
 readonly CDR_CONTAINERS="ferroehr-sandbox ferroehr-sandbox-issuer"
 readonly SECRET_FILES="signing-key.pem seal-key cdr-password"
-# Keys that make compose read another file or a remote source while it parses.
+# Keys that make compose read another file or a remote source while it parses;
+# the text gate refuses them before compose reads the file.
 readonly FORBIDDEN_WORDS_RE='(include|extends|env_file|label_file|build|models)'
 
 refuse() {
@@ -83,126 +83,169 @@ parse_request() {
   return 1
 }
 
-# The check of `docker compose config --format json`, run by node: argv is the
-# digest being deployed and the project directory. Only the public instance
-# passes, value for value, so the key cannot start any other container.
-read -r -d '' CHECK_CONFIG_JS <<'JS' || true
-const [digest, dir] = process.argv.slice(1);
-const problems = [];
-const fail = (what) => problems.push(what);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// Compose writes some keys it was not given as null, [] or {}; those pass only empty.
-const isEmpty = (v) => v === null || (typeof v === "object" && Object.keys(v).length === 0);
-const keysOnly = (where, value, allowed, emptyOnly = []) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    fail(`${where} is not a mapping`);
-    return;
+# deploy/hosted/compose.yml as this copy of deploy.sh was installed with it;
+# the self-test holds the two byte for byte equal. A compose file on stdin
+# passes only when compose resolves it to exactly what it resolves this copy
+# to, with the digest being deployed as the only variable.
+read -r -d '' REFERENCE_COMPOSE <<'COMPOSE_YML' || true
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The public instance, launch.ferrohealth.eu: the compose project in
+# /opt/smart-launcher on the FerroEHR sandbox box. It matches the box contract
+# of FerroHEALTH/FerroEHR#7453 (docs/architecture.md section 5): the container
+# `smart-launcher` on port 8080 on the external network
+# `ferroehr-sandbox-shared`, where Caddy reaches it, and a 512m memory limit.
+# It publishes no port; Caddy is the only way in. The CDR hop runs on its own
+# internal network, `ferroehr-launcher-cdr`, which only the launcher and the
+# CDR join, so no neighbour on the shared network sees the Basic credential
+# (#192, RFC 7617 section 4). FerroHEALTH/FerroEHR#7522 creates that network.
+#
+# The release lane sends this file to deploy.sh on the box with the verb
+# `deploy sha256:<digest>`. deploy.sh checks it, writes LAUNCHER_IMAGE (the
+# release image by digest) into the project's .env, which compose reads for
+# interpolation only, and runs
+#   docker compose up -d --wait
+# deploy.sh carries a copy of this file and accepts only a file that compose
+# resolves to the same configuration, so a change here is a change to the
+# deploy.sh on the box too. Keep it printable ASCII. README.md beside this
+# file lists the files the box holds and how to make them. Every secret is a file under ./secrets, never an environment value.
+
+name: smart-launcher
+
+services:
+  smart-launcher:
+    image: ${LAUNCHER_IMAGE:?LAUNCHER_IMAGE must name the release image, ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:...}
+    container_name: smart-launcher
+    restart: unless-stopped
+    # The configuration model of docs/architecture.md section 4.
+    environment:
+      LAUNCHER_ORIGIN: https://launch.ferrohealth.eu
+      LAUNCHER_SIGNING_KEY_FILE: /run/secrets/signing-key
+      LAUNCHER_SEAL_KEY_FILE: /run/secrets/seal-key
+      # `ferroehr-cdr` is the CDR's name on the internal network alone, so
+      # the hop never resolves to an address on the shared network.
+      CDR_BASE_URL: http://ferroehr-cdr:8080/ferroehr/rest/openehr/v1
+      CDR_PUBLIC_BASE_URL: https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1
+      CDR_AUTH: basic
+      CDR_USERNAME: ferroehr-launcher
+      CDR_PASSWORD_FILE: /run/secrets/cdr-password
+      REMOTE_CDR_MODE: "off"
+      # Caddy sets X-Forwarded-For to the client address it saw (Caddy docs,
+      # reverse_proxy "Defaults"), so its last hop keys the rate limits (S2).
+      REMOTE_CDR_TRUST_PROXY: "true"
+      # The V8 heap stays well inside the container limit below.
+      NODE_OPTIONS: --max-old-space-size=384
+    # Compose bind-mounts each file at /run/secrets/<name> with the owner and
+    # mode it has on the box, so each file is 65532:65532, the user below, with
+    # mode 0400 (README.md, "The files on the box").
+    secrets:
+      - signing-key
+      - seal-key
+      - cdr-password
+    networks:
+      - ferroehr-sandbox-shared
+      - ferroehr-launcher-cdr
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 16384
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test:
+        - CMD
+        - /usr/local/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+secrets:
+  signing-key:
+    file: ./secrets/signing-key.pem
+  seal-key:
+    file: ./secrets/seal-key
+  cdr-password:
+    file: ./secrets/cdr-password
+
+# Both networks belong to the FerroEHR project, which creates them on its own
+# `up -d`; this project only joins them. `ferroehr-launcher-cdr` is
+# `internal: true` and holds the launcher and the CDR alone (README.md, "The
+# CDR network").
+networks:
+  ferroehr-sandbox-shared:
+    external: true
+  ferroehr-launcher-cdr:
+    external: true
+COMPOSE_YML
+readonly REFERENCE_COMPOSE
+
+# Compares [expected, actual], two outputs of `docker compose config --format
+# json`, every key and value at every depth, and names the first path where
+# they differ. The values are never printed.
+read -r -d '' COMPARE_JS <<'JS' || true
+const show = (path) => (path.length === 0 ? "(the document)" : path.map((k) => (typeof k === "number" ? `[${k}]` : `.${k}`)).join("").replace(/^\./, ""));
+const first = (a, b, path) => {
+  if (a === b) return null;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return path;
+  if (Array.isArray(a) !== Array.isArray(b)) return path;
+  if (Array.isArray(a)) {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if (i >= a.length || i >= b.length) return [...path, i];
+      const found = first(a[i], b[i], [...path, i]);
+      if (found) return found;
+    }
+    return null;
   }
-  for (const [key, v] of Object.entries(value)) {
-    if (allowed.includes(key)) continue;
-    if (emptyOnly.includes(key) && isEmpty(v)) continue;
-    fail(`${where}.${key} is not allowed`);
+  for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+    if (!Object.hasOwn(a, key) || !Object.hasOwn(b, key)) return [...path, key];
+    const found = first(a[key], b[key], [...path, key]);
+    if (found) return found;
   }
+  return null;
 };
-const FORBIDDEN = ["include", "extends", "env_file", "label_file", "build", "models"];
-const walk = (where, value) => {
-  if (value === null || typeof value !== "object") return;
-  for (const [key, v] of Object.entries(value)) {
-    if (FORBIDDEN.includes(key)) fail(`${where}.${key} is not allowed`);
-    walk(`${where}.${key}`, v);
-  }
-};
-const ENVIRONMENT = {
-  LAUNCHER_ORIGIN: "https://launch.ferrohealth.eu",
-  LAUNCHER_SIGNING_KEY_FILE: "/run/secrets/signing-key",
-  LAUNCHER_SEAL_KEY_FILE: "/run/secrets/seal-key",
-  CDR_BASE_URL: "http://ferroehr-cdr:8080/ferroehr/rest/openehr/v1",
-  CDR_PUBLIC_BASE_URL: "https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1",
-  CDR_AUTH: "basic",
-  CDR_USERNAME: "ferroehr-launcher",
-  CDR_PASSWORD_FILE: "/run/secrets/cdr-password",
-  REMOTE_CDR_MODE: "off",
-  REMOTE_CDR_TRUST_PROXY: "true",
-  NODE_OPTIONS: "--max-old-space-size=384",
-};
-const SECRETS = { "signing-key": "signing-key.pem", "seal-key": "seal-key", "cdr-password": "cdr-password" };
-const NETWORKS = ["ferroehr-launcher-cdr", "ferroehr-sandbox-shared"];
-let config;
+let pair;
 try {
-  config = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  pair = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 } catch {
-  console.error("compose.yml refused: the compose configuration is not JSON");
+  console.error("compose.yml refused: the resolved configuration is not JSON");
   process.exit(1);
 }
-if (!/^sha256:[0-9a-f]{64}$/.test(digest ?? "")) fail("the digest argument is not sha256:<64 hex>");
-walk("the file", config);
-keysOnly("the file", config, ["name", "services", "networks", "secrets"]);
-if (config.name !== "smart-launcher") fail("name is not smart-launcher");
-const services = config.services ?? {};
-if (!same(Object.keys(services), ["smart-launcher"])) fail("services is not exactly smart-launcher");
-const s = services["smart-launcher"] ?? {};
-keysOnly("smart-launcher", s, [
-  "image", "container_name", "restart", "environment", "secrets", "networks", "user",
-  "read_only", "tmpfs", "cap_drop", "security_opt", "ulimits", "deploy", "healthcheck",
-], ["command", "entrypoint"]);
-if (s.image !== `ghcr.io/ferrohealth/smart-on-openehr-launcher@${digest}`) fail("image is not the digest being deployed");
-if (s.container_name !== "smart-launcher") fail("container_name is not smart-launcher");
-if (s.restart !== "unless-stopped") fail("restart is not unless-stopped");
-if (s.user !== "65532:65532") fail("user is not 65532:65532");
-if (s.read_only !== true) fail("read_only is not true");
-if (!same(s.cap_drop, ["ALL"])) fail("cap_drop is not [ALL]");
-if (!same(s.security_opt, ["no-new-privileges:true"])) fail("security_opt is not [no-new-privileges:true]");
-if (!same(s.tmpfs, ["/tmp"])) fail("tmpfs is not [/tmp]");
-const env = s.environment ?? {};
-for (const key of new Set([...Object.keys(env), ...Object.keys(ENVIRONMENT)])) {
-  if (!(key in ENVIRONMENT)) fail(`environment.${key} is not a variable of the public instance`);
-  else if (!(key in env)) fail(`environment.${key} is missing`);
-  else if (env[key] !== ENVIRONMENT[key]) fail(`environment.${key} is not the public instance's value`);
-}
-const serviceNets = s.networks ?? {};
-if (!same(Object.keys(serviceNets).sort(), NETWORKS)) fail("the service networks are not exactly the two of the box contract");
-for (const [key, value] of Object.entries(serviceNets)) {
-  if (!isEmpty(value)) fail(`the service's ${key} attachment sets ${Object.keys(value).join(", ")}`);
-}
-const topNets = config.networks ?? {};
-if (!same(Object.keys(topNets).sort(), NETWORKS)) fail("networks is not exactly the two of the box contract");
-for (const [key, net] of Object.entries(topNets)) {
-  keysOnly(`networks.${key}`, net, ["name", "external"], ["ipam"]);
-  if (net?.external !== true || net?.name !== key) fail(`networks.${key} is not the external network ${key}`);
-}
-const topSecrets = config.secrets ?? {};
-if (!same(Object.keys(topSecrets).sort(), Object.keys(SECRETS).sort())) fail("secrets is not exactly signing-key, seal-key and cdr-password");
-for (const [key, secret] of Object.entries(topSecrets)) {
-  keysOnly(`secrets.${key}`, secret, ["name", "file"]);
-  if (key in SECRETS && secret?.file !== `${dir}/secrets/${SECRETS[key]}`) fail(`secrets.${key} is not ${dir}/secrets/${SECRETS[key]}`);
-}
-const refs = Array.isArray(s.secrets) ? s.secrets : [];
-if (!same(refs.map((r) => r?.source).sort(), Object.keys(SECRETS).sort())) fail("the service secrets are not exactly the three of the box");
-for (const ref of refs) {
-  keysOnly("a service secret", ref, ["source", "target"]);
-  if (ref?.target !== undefined && ref.target !== `/run/secrets/${ref.source}`) fail(`the secret ${ref?.source} is mounted outside /run/secrets/${ref?.source}`);
-}
-keysOnly("deploy", s.deploy, ["resources"], ["placement"]);
-keysOnly("deploy.resources", s.deploy?.resources, ["limits"]);
-keysOnly("deploy.resources.limits", s.deploy?.resources?.limits, ["memory"]);
-const memory = Number(s.deploy?.resources?.limits?.memory);
-if (!(memory > 0 && memory <= 536870912)) fail("the memory limit is not set at most 512m");
-if (problems.length > 0) {
-  for (const p of problems) console.error(`compose.yml refused: ${p}`);
+const found = Array.isArray(pair) && pair.length === 2 ? first(pair[0], pair[1], []) : [];
+if (found) {
+  console.error(`compose.yml refused: it differs from the public instance at ${show(found)}`);
   process.exit(1);
 }
 JS
-readonly CHECK_CONFIG_JS
+readonly COMPARE_JS
 
-# Refuses a compose file whose text holds a backslash or a forbidden word.
-# Without a backslash no YAML escape can spell a key, so a key that makes
-# compose read something else appears as its own word wherever it stands:
-# plain, quoted or in a flow mapping. Comments count too.
+# Refuses a compose file before compose reads it: an empty or too large one,
+# a byte that is not printable ASCII or whitespace, a backslash, or a word
+# that names a key that reads another file. With only printable ASCII and no
+# backslash, no YAML escape or encoding can spell a key, so such a key shows
+# as its own word wherever it stands: plain, quoted, in a flow mapping or in
+# a comment.
 check_compose_text() {
   local file="$1" size
   size="$(wc -c <"$file" | tr -d ' ')"
   ((size > 0)) || { echo "deploy.sh: 'deploy' reads compose.yml on stdin, and stdin was empty" >&2; return 1; }
   ((size <= MAX_COMPOSE_BYTES)) || { echo "deploy.sh: compose.yml on stdin is larger than ${MAX_COMPOSE_BYTES} bytes" >&2; return 1; }
+  if LC_ALL=C grep -q '[^[:print:][:space:]]' "$file"; then
+    echo "deploy.sh: compose.yml holds a byte that is not printable ASCII or whitespace" >&2
+    return 1
+  fi
   if grep -q '[\]' "$file"; then
     echo "deploy.sh: compose.yml holds a backslash, which this lane refuses" >&2
     return 1
@@ -211,6 +254,47 @@ check_compose_text() {
     echo "deploy.sh: compose.yml names include, extends, env_file, label_file, build or models, which this lane refuses" >&2
     return 1
   fi
+}
+
+# Runs COMPARE_JS on stdin: in the pinned Node.js image on the box, or with
+# the local node when DEPLOY_COMPARE_LOCAL is set (the self-test).
+compare() {
+  if [[ -n "${DEPLOY_COMPARE_LOCAL:-}" ]]; then
+    node -e "$COMPARE_JS"
+    return
+  fi
+  # The reference names a digest, so a local copy is the same bytes.
+  docker image inspect "$NODE_IMAGE" >/dev/null 2>&1 \
+    || docker pull --quiet "$NODE_IMAGE" >/dev/null || refuse "could not pull ${NODE_IMAGE}"
+  docker run --rm -i --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges:true --user 65532:65532 --memory 128m \
+    --entrypoint node "$NODE_IMAGE" -e "$COMPARE_JS"
+}
+
+# Checks compose file $1 for the image digest $2: the text gate, then the
+# configuration compose resolves against that of REFERENCE_COMPOSE, both
+# resolved in the file's own directory with the same environment file.
+check_compose_file() {
+  local file="$1" digest="$2" dir reference env expected actual rc=0
+  check_compose_text "$file" || return 1
+  dir="$(cd "$(dirname "$file")" && pwd)"
+  reference="$(mktemp "${dir}/.reference.XXXXXX")"
+  env="$(mktemp "${dir}/.env.XXXXXX")"
+  expected="$(mktemp "${dir}/.expected.XXXXXX")"
+  actual="$(mktemp "${dir}/.actual.XXXXXX")"
+  printf '%s\n' "$REFERENCE_COMPOSE" >"$reference"
+  printf 'LAUNCHER_IMAGE=%s\n' "${REPOSITORY}@${digest}" >"$env"
+  if ! docker compose -f "$reference" --env-file "$env" config --format json >"$expected" 2>/dev/null; then
+    echo "deploy.sh: compose cannot resolve the reference copy of compose.yml" >&2
+    rc=1
+  elif ! docker compose -f "$file" --env-file "$env" config --format json >"$actual" 2>/dev/null; then
+    echo "deploy.sh: compose.yml does not parse" >&2
+    rc=1
+  else
+    { printf '['; cat "$expected"; printf ','; cat "$actual"; printf ']'; } | compare || rc=1
+  fi
+  rm -f "$reference" "$env" "$expected" "$actual"
+  return "$rc"
 }
 
 # Checks the CDR network from `docker network inspect`: $1 is its Internal
@@ -257,26 +341,18 @@ compose() {
 }
 
 do_deploy() {
-  local digest="$1" image next config
+  local digest="$1" image next
   image="${REPOSITORY}@${digest}"
   cd "$PROJECT_DIR"
   next="$(mktemp "${PROJECT_DIR}/.compose.XXXXXX")"
-  config="$(mktemp "${PROJECT_DIR}/.config.XXXXXX")"
   # NOTE: no specification governs this: our own design; the temporary files go whatever happens.
-  trap 'rm -f "$next" "$config" "${next}.env"' EXIT
+  trap 'rm -f "$next" "${next}.env"' EXIT
   head -c "$((MAX_COMPOSE_BYTES + 1))" >"$next"
-  check_compose_text "$next" || exit 1
+  check_compose_file "$next" "$digest" || refuse "compose.yml on stdin is not the public instance; nothing changed"
   check_secrets "${PROJECT_DIR}/secrets" || exit 1
   inspect_cdr_network
-  printf 'LAUNCHER_IMAGE=%s\n' "$image" >"${next}.env"
-  docker compose -f "$next" --env-file "${next}.env" config --format json >"$config" 2>/dev/null \
-    || refuse "compose.yml on stdin does not parse"
-  docker pull --quiet "$NODE_IMAGE" >/dev/null || refuse "could not pull ${NODE_IMAGE}"
-  docker run --rm -i --network none --read-only --cap-drop ALL \
-    --security-opt no-new-privileges:true --user 65532:65532 --memory 128m \
-    --entrypoint node "$NODE_IMAGE" -e "$CHECK_CONFIG_JS" "$digest" "$PROJECT_DIR" <"$config" \
-    || refuse "compose.yml on stdin is not the public instance; nothing changed"
   docker pull --quiet "$image" >/dev/null || refuse "could not pull ${image}"
+  printf 'LAUNCHER_IMAGE=%s\n' "$image" >"${next}.env"
   [[ -f compose.yml ]] && cp -p compose.yml compose.yml.prev
   [[ -f .env ]] && cp -p .env .env.prev
   chmod 0644 "$next" "${next}.env"
@@ -361,6 +437,11 @@ self_test() {
   expect_text "a unicode escape" refused $'"\\u0069nclude": [x.yml]'
   expect_text "the word in a comment" refused $'# build'
   expect_text "empty" refused ""
+  expect_text "a non-ASCII letter" refused $'services:\n  smart-launcher:\n    image: \u0131nclude'
+  expect_text "a control byte" refused $'name: smart-launcher\x01'
+  printf '\xff\xfe' >"${tmp}/utf16.yml"
+  printf 'name: smart-launcher\n' | iconv -f ASCII -t UTF-16LE >>"${tmp}/utf16.yml"
+  if check_compose_text "${tmp}/utf16.yml" 2>/dev/null; then failed "text: UTF-16 with a byte order mark passed"; fi
   head -c "$((MAX_COMPOSE_BYTES + 1))" /dev/zero | tr '\0' 'a' >"${tmp}/big.yml"
   if check_compose_text "${tmp}/big.yml" 2>/dev/null; then failed "text over 64 KiB passed"; fi
 
@@ -395,65 +476,54 @@ self_test() {
     echo "deploy.sh --self-test: no GNU stat here, so the secret file check is not exercised" >&2
   fi
 
-  # The configuration compose resolves.
+  # The reference copy is deploy/hosted/compose.yml, byte for byte.
+  if [[ "$(printf '%s\n' "$REFERENCE_COMPOSE")" != "$(cat "${here}/compose.yml")" ]] \
+    || ! printf '%s\n' "$REFERENCE_COMPOSE" | cmp -s - "${here}/compose.yml"; then
+    failed "REFERENCE_COMPOSE is not deploy/hosted/compose.yml; copy the file into deploy.sh"
+  fi
+
+  # The comparison, on documents shaped as compose resolves them.
   if command -v node >/dev/null 2>&1; then
-    local image="${REPOSITORY}@${digest}" dir=/opt/smart-launcher good
-    good='{"name":"smart-launcher","services":{"smart-launcher":{"image":"'"$image"'","container_name":"smart-launcher","restart":"unless-stopped","environment":{"LAUNCHER_ORIGIN":"https://launch.ferrohealth.eu","LAUNCHER_SIGNING_KEY_FILE":"/run/secrets/signing-key","LAUNCHER_SEAL_KEY_FILE":"/run/secrets/seal-key","CDR_BASE_URL":"http://ferroehr-cdr:8080/ferroehr/rest/openehr/v1","CDR_PUBLIC_BASE_URL":"https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1","CDR_AUTH":"basic","CDR_USERNAME":"ferroehr-launcher","CDR_PASSWORD_FILE":"/run/secrets/cdr-password","REMOTE_CDR_MODE":"off","REMOTE_CDR_TRUST_PROXY":"true","NODE_OPTIONS":"--max-old-space-size=384"},"secrets":[{"source":"signing-key","target":"/run/secrets/signing-key"},{"source":"seal-key"},{"source":"cdr-password"}],"networks":{"ferroehr-sandbox-shared":null,"ferroehr-launcher-cdr":null},"user":"65532:65532","read_only":true,"tmpfs":["/tmp"],"cap_drop":["ALL"],"security_opt":["no-new-privileges:true"],"deploy":{"resources":{"limits":{"memory":"536870912"}}},"healthcheck":{"test":["CMD","true"]}}},"networks":{"ferroehr-sandbox-shared":{"name":"ferroehr-sandbox-shared","external":true},"ferroehr-launcher-cdr":{"name":"ferroehr-launcher-cdr","external":true}},"secrets":{"signing-key":{"name":"smart-launcher_signing-key","file":"/opt/smart-launcher/secrets/signing-key.pem"},"seal-key":{"name":"smart-launcher_seal-key","file":"/opt/smart-launcher/secrets/seal-key"},"cdr-password":{"name":"smart-launcher_cdr-password","file":"/opt/smart-launcher/secrets/cdr-password"}}}'
-    expect_check() {
-      local label="$1" want="$2" json="$3" got
-      if node -e "$CHECK_CONFIG_JS" "$digest" "$dir" <<<"$json" >/dev/null 2>&1; then got=pass; else got=refused; fi
-      [[ "$got" == "$want" ]] || failed "check '${label}': got ${got}, want ${want}"
+    local doc
+    doc='{"name":"smart-launcher","services":{"smart-launcher":{"image":"x@'"$digest"'","environment":{"CDR_AUTH":"basic"},"healthcheck":{"test":["CMD","/usr/local/bin/node","-e","fetch()"],"interval":"30s"},"ulimits":{"nofile":{"soft":8192,"hard":16384}},"tmpfs":["/tmp"],"networks":{"ferroehr-sandbox-shared":null},"secrets":[{"source":"cdr-password","target":"/run/secrets/cdr-password"}]}}}'
+    expect_compare() {
+      local label="$1" want="$2" change="$3" path="${4:-}" got out
+      out="$(node -e 'const c=JSON.parse(process.argv[1]);const s=c.services["smart-launcher"];'"$change"';process.stdout.write(JSON.stringify([JSON.parse(process.argv[1]),c]))' "$doc" | DEPLOY_COMPARE_LOCAL=1 compare 2>&1)" && got=pass || got=refused
+      [[ "$got" == "$want" ]] || failed "compare '${label}': got ${got}, want ${want}"
+      [[ -z "$path" || "$out" == *"differs from the public instance at ${path}" ]] || failed "compare '${label}': named '${out}', want ${path}"
     }
-    mutate() { node -e 'const c=JSON.parse(require("fs").readFileSync(0,"utf8"));const s=c.services["smart-launcher"];const e=s.environment;'"$1"';process.stdout.write(JSON.stringify(c))' <<<"$good"; }
-    local sl='c.networks["ferroehr-sandbox-shared"]' cdr='c.networks["ferroehr-launcher-cdr"]'
-    local ss='s.networks["ferroehr-sandbox-shared"]' sc='s.networks["ferroehr-launcher-cdr"]'
-    expect_check "the public instance" pass "$good"
-    expect_check "what compose writes empty" pass "$(mutate "s.command=null;s.entrypoint=[];${cdr}.ipam={};s.deploy.placement={};${ss}={}")"
-    expect_check "not JSON" refused "name: smart-launcher"
-    expect_check "CDR_BASE_URL elsewhere" refused "$(mutate 'e.CDR_BASE_URL="https://x.example/"')"
-    expect_check "NODE_OPTIONS --inspect" refused "$(mutate 'e.NODE_OPTIONS="--inspect=0.0.0.0:9229"')"
-    expect_check "an extra variable" refused "$(mutate 'e.LD_PRELOAD="/tmp/x.so"')"
-    expect_check "a missing variable" refused "$(mutate 'delete e.REMOTE_CDR_MODE')"
-    expect_check "REMOTE_CDR_MODE open" refused "$(mutate 'e.REMOTE_CDR_MODE="open"')"
-    expect_check "another digest" refused "$(mutate "s.image=\"${REPOSITORY}@sha256:$(printf 'b%.0s' {1..64})\"")"
-    expect_check "another repository" refused "$(mutate "s.image=\"ghcr.io/x/y@${digest}\"")"
-    expect_check "a tag" refused "$(mutate "s.image=\"${REPOSITORY}:latest\"")"
-    expect_check "a secret file renamed" refused "$(mutate 'c.secrets["cdr-password"].file="/opt/smart-launcher/secrets/other"')"
-    expect_check "a secret outside secrets/" refused "$(mutate 'c.secrets["cdr-password"].file="/etc/shadow"')"
-    expect_check "a secret through .." refused "$(mutate 'c.secrets["cdr-password"].file="/opt/smart-launcher/secrets/../.env"')"
-    expect_check "a secret from the environment" refused "$(mutate 'c.secrets["cdr-password"]={name:"x",environment:"HOME"}')"
-    expect_check "a fourth secret" refused "$(mutate 'c.secrets.x={file:"/opt/smart-launcher/secrets/x"};s.secrets.push({source:"x"})')"
-    expect_check "a missing secret" refused "$(mutate 's.secrets.pop()')"
-    expect_check "a secret mounted elsewhere" refused "$(mutate 's.secrets[1].target="/etc/passwd"')"
-    expect_check "aliases on the shared network" refused "$(mutate "${ss}={aliases:[\"ferroehr\"]}")"
-    expect_check "ipv4_address on the shared network" refused "$(mutate "${ss}={ipv4_address:\"172.18.0.9\"}")"
-    expect_check "ipv6_address on the shared network" refused "$(mutate "${ss}={ipv6_address:\"fd00::9\"}")"
-    expect_check "aliases on the CDR network" refused "$(mutate "${sc}={aliases:[\"ferroehr-cdr\"]}")"
-    expect_check "a third network" refused "$(mutate 's.networks.bridge=null')"
-    expect_check "a non-external network" refused "$(mutate "${cdr}.external=false")"
-    expect_check "a network renamed" refused "$(mutate "${sl}.name=\"bridge\"")"
-    expect_check "an ipam driver" refused "$(mutate "${cdr}.ipam={driver:\"x\"}")"
-    expect_check "a command" refused "$(mutate 's.command=["/bin/sh"]')"
-    expect_check "an entrypoint" refused "$(mutate 's.entrypoint=["/bin/sh"]')"
-    expect_check "privileged" refused "$(mutate 's.privileged=true')"
-    expect_check "cap_add" refused "$(mutate 's.cap_add=["SYS_ADMIN"]')"
-    expect_check "no cap_drop" refused "$(mutate 'delete s.cap_drop')"
-    expect_check "network_mode host" refused "$(mutate 's.network_mode="host"')"
-    expect_check "pid host" refused "$(mutate 's.pid="host"')"
-    expect_check "a host volume" refused "$(mutate 's.volumes=[{type:"bind",source:"/",target:"/host"}]')"
-    expect_check "devices" refused "$(mutate 's.devices=["/dev/sda"]')"
-    expect_check "root user" refused "$(mutate 's.user="0:0"')"
-    expect_check "writable root" refused "$(mutate 's.read_only=false')"
-    expect_check "a second service" refused "$(mutate 'c.services.other={image:"x"}')"
-    expect_check "no memory limit" refused "$(mutate 'delete s.deploy')"
-    expect_check "a larger memory limit" refused "$(mutate 's.deploy.resources.limits.memory="1073741824"')"
-    expect_check "a placement" refused "$(mutate 's.deploy.placement={constraints:["x"]}')"
-    expect_check "a tmpfs elsewhere" refused "$(mutate 's.tmpfs=["/app"]')"
-    expect_check "configs" refused "$(mutate 'c.configs={x:{file:"/etc/shadow"}}')"
-    expect_check "a nested build key" refused "$(mutate 's.healthcheck.build={context:"."}')"
-    expect_check "a nested include key" refused "$(mutate 's.ulimits={include:1}')"
+    expect_compare "the same document" pass ''
+    expect_compare "another healthcheck.test" refused 's.healthcheck.test[3]="require(\"fs\").readFileSync(\"/run/secrets/cdr-password\")"' "services.smart-launcher.healthcheck.test[3]"
+    expect_compare "a changed ulimit" refused 's.ulimits.nofile.hard=1048576' "services.smart-launcher.ulimits.nofile.hard"
+    expect_compare "an added tmpfs" refused 's.tmpfs.push("/run")' "services.smart-launcher.tmpfs[1]"
+    expect_compare "a changed logging driver" refused 's.logging={driver:"syslog",options:{"syslog-address":"udp://x.example:514"}}' "services.smart-launcher.logging"
+    expect_compare "an added key" refused 's.privileged=true' "services.smart-launcher.privileged"
+    expect_compare "a removed key" refused 'delete s.environment' "services.smart-launcher.environment"
+    expect_compare "a changed variable" refused 's.environment.CDR_AUTH="none"' "services.smart-launcher.environment.CDR_AUTH"
+    expect_compare "null for an object" refused 's.networks["ferroehr-sandbox-shared"]={aliases:["x"]}' "services.smart-launcher.networks.ferroehr-sandbox-shared"
+    expect_compare "a string for a number" refused 's.ulimits.nofile.soft="8192"' "services.smart-launcher.ulimits.nofile.soft"
+    expect_compare "a top-level key" refused 'c.configs={}' "configs"
+    if printf 'not json' | DEPLOY_COMPARE_LOCAL=1 compare 2>/dev/null; then failed "compare: input that is not JSON passed"; fi
+    if printf '[{}]' | DEPLOY_COMPARE_LOCAL=1 compare 2>/dev/null; then failed "compare: one document passed"; fi
   else
-    failed "node is not on PATH, so the configuration check is not exercised"
+    failed "node is not on PATH, so the comparison is not exercised"
+  fi
+
+  # The whole check on compose.yml itself, where compose is installed.
+  if docker compose version >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+    cp "${here}/compose.yml" "${tmp}/compose.yml"
+    DEPLOY_COMPARE_LOCAL=1 check_compose_file "${tmp}/compose.yml" "$digest" 2>/dev/null \
+      || failed "check: the untouched compose.yml is refused"
+    sed 's|start_period: 20s|start_period: 21s|' "${here}/compose.yml" >"${tmp}/compose.yml"
+    if DEPLOY_COMPARE_LOCAL=1 check_compose_file "${tmp}/compose.yml" "$digest" 2>/dev/null; then
+      failed "check: a changed healthcheck passed"
+    fi
+    sed 's|soft: 8192|soft: 8193|' "${here}/compose.yml" >"${tmp}/compose.yml"
+    if DEPLOY_COMPARE_LOCAL=1 check_compose_file "${tmp}/compose.yml" "$digest" 2>/dev/null; then
+      failed "check: a changed ulimit passed"
+    fi
+  else
+    echo "deploy.sh --self-test: no docker compose here, so the check on compose.yml itself runs in CI's image job" >&2
   fi
 
   # The Node.js image the check runs in is the one docker/Dockerfile pins.
@@ -461,7 +531,7 @@ self_test() {
   pinned="$(sed -nE 's/^FROM ([^ ]+) AS node$/\1/p' "${here}/../../docker/Dockerfile")"
   [[ "$pinned" == "$NODE_IMAGE" ]] || failed "NODE_IMAGE is not the node stage of docker/Dockerfile (${pinned:-none found})"
 
-  rm -f "${tmp}/compose.yml" "${tmp}/big.yml"
+  rm -f "${tmp}/compose.yml" "${tmp}/big.yml" "${tmp}/utf16.yml"
   rmdir "$tmp"
   if ((failures > 0)); then
     echo "deploy.sh --self-test: ${failures} failure(s)" >&2
@@ -473,11 +543,12 @@ self_test() {
 case "${1:-}" in
   --self-test) self_test ;;
   --check-config)
-    [[ $# -eq 3 ]] || refuse "usage: deploy.sh --check-config sha256:<digest> <project-dir> < config.json"
-    node -e "$CHECK_CONFIG_JS" "$2" "$3"
+    [[ $# -eq 3 ]] || refuse "usage: deploy.sh --check-config sha256:<digest> <compose.yml>"
+    [[ "$2" =~ ^sha256:[0-9a-f]{64}$ ]] || refuse "--check-config takes a digest, sha256: and 64 lower-case hex digits"
+    check_compose_file "$3" "$2" || exit 1
+    echo "deploy.sh: $3 is the public instance"
     ;;
-  --print-check) printf '%s\n' "$CHECK_CONFIG_JS" ;;
   --print-node-image) printf '%s\n' "$NODE_IMAGE" ;;
   "") main ;;
-  *) refuse "this script takes no arguments over SSH; locally: --self-test, --check-config, --print-check or --print-node-image" ;;
+  *) refuse "this script takes no arguments over SSH; locally: --self-test, --check-config or --print-node-image" ;;
 esac
