@@ -30,6 +30,12 @@ const AGE_OPTIONS = [
   ["65+", "65 and over"],
 ] as const;
 
+const VITAL_OPTIONS = [
+  ["any", "Any"],
+  ["living", "Living"],
+  ["deceased", "Deceased"],
+] as const;
+
 const STATUS_OPTIONS = [
   ["any", "Any"],
   ["takes-writes", "Takes writes"],
@@ -115,6 +121,12 @@ export function EhrBrowseForm({ self, browse }: Readonly<{ self: SelfLink; brows
             label="Age"
             value={filters.age}
             options={AGE_OPTIONS}
+          />
+          <FilterSelect
+            name={EHR_BROWSE_PARAMS.vital}
+            label="Vital status"
+            value={filters.vital}
+            options={VITAL_OPTIONS}
           />
           <FilterSelect
             name={EHR_BROWSE_PARAMS.status}

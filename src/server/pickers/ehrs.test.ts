@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
+import bundled from "../../../fixtures/ferroehr-sandbox.json";
 import e2eFixture from "../../../tests/fixtures/pickers-fixture.json";
 import {
   basicAuthorization,
@@ -14,8 +15,15 @@ import { type EhrId, ehrIdSchema } from "../../lib/launch/ids";
 import { type CdrClient, createCdrClient, type Fetch } from "../cdr/client";
 import { CdrCredential } from "../cdr/config";
 import { fixedClock } from "../clock";
-import { type LaunchFixture, launchFixtureSchema } from "../fixture/schema";
-import { checkEhr, DISCOVERY_LIMIT, listEhrs, readNamedEhrs, serverDay } from "./ehrs";
+import { type FixturePatient, type LaunchFixture, launchFixtureSchema } from "../fixture/schema";
+import {
+  checkEhr,
+  DISCOVERY_LIMIT,
+  listEhrs,
+  patientBirthDate,
+  readNamedEhrs,
+  serverDay,
+} from "./ehrs";
 
 const BASE = "http://cdr.example.test/rest/openehr/v1";
 const AUTH = basicAuthorization("launcher", "pw");
@@ -65,6 +73,76 @@ describe("listEhrs", () => {
     expect(on.ehrs[0]?.display?.userId).toMatch(/^patient-/);
   });
 
+  it("counts a newborn's birth date back from the server's day, so it stays 9 days old", async () => {
+    for (const day of [Date.UTC(2026, 11, 11), Date.UTC(2027, 0, 3)]) {
+      const result = await listEhrs(stubClient(), withMode("fixture"), fixedClock(day / 1000));
+      if (!result.ok) throw new Error(result.problem.message);
+      const newborn = result.ehrs.find((ehr) => ehr.ehrId === STUB_EHR.newborn)?.display;
+      expect(newborn).toMatchObject({ age: 0, ageMonths: 0, ageDays: 9, deceasedDate: null });
+      expect(newborn?.name.given).toEqual([]);
+    }
+    const result = await listEhrs(
+      stubClient(),
+      withMode("fixture"),
+      fixedClock(Date.UTC(2027, 0, 3) / 1000),
+    );
+    if (!result.ok) throw new Error(result.problem.message);
+    const newborn = result.ehrs.find((ehr) => ehr.ehrId === STUB_EHR.newborn);
+    expect(newborn?.display?.birthDate).toBe("2026-12-25");
+  });
+
+  it("gives a deceased patient the age at death and the death date, whatever the day", async () => {
+    const result = await listEhrs(
+      stubClient(),
+      withMode("fixture"),
+      fixedClock(Date.UTC(2026, 11, 11) / 1000),
+    );
+    if (!result.ok) throw new Error(result.problem.message);
+    const infant = result.ehrs.find((ehr) => ehr.ehrId === STUB_EHR.deceasedInfant);
+    expect(infant?.display).toMatchObject({
+      birthDate: "2025-01-10",
+      deceasedDate: "2025-03-28",
+      age: 0,
+      ageMonths: 2,
+      ageDays: 77,
+    });
+    const longAgo = result.ehrs.find((ehr) => ehr.ehrId === STUB_EHR.deceasedLongAgo);
+    expect(longAgo?.display).toMatchObject({ deceasedDate: "2009-03-15", age: 77 });
+    expect(longAgo?.state).toMatchObject({ kind: "present", isModifiable: false });
+  });
+
+  it("shows the bundled fixture's EHRs the CDR does not hold yet as missing, never fewer rows", async () => {
+    const sandbox = launchFixtureSchema.parse(bundled);
+    // The stub holds six of the 24, as a CDR that runs a FerroEHR release without #7502 would
+    // hold only some of the launch set.
+    const held = new Set<string>([
+      STUB_EHR.active,
+      STUB_EHR.notQueryable,
+      STUB_EHR.notModifiable,
+      STUB_EHR.newborn,
+      STUB_EHR.deceasedInfant,
+      STUB_EHR.deceasedLongAgo,
+    ]);
+    const result = await listEhrs(stubClient(), {
+      ...sandbox,
+      cdr: { ...sandbox.cdr, ehrDiscovery: "fixture" },
+    });
+    if (!result.ok) throw new Error(result.problem.message);
+    expect(result.ehrs).toHaveLength(24);
+    for (const ehr of result.ehrs) {
+      expect(ehr.display).not.toBeNull();
+      if (held.has(ehr.ehrId)) {
+        expect(ehr.state.kind).toBe("present");
+      } else {
+        expect(ehr.state).toEqual({
+          kind: "missing",
+          detail: `The CDR answered 404 Not Found to GET /ehr/${ehr.ehrId}.`,
+        });
+      }
+    }
+    expect(result.ehrs.filter((ehr) => ehr.state.kind === "missing")).toHaveLength(18);
+  });
+
   it("lists the fixture's EHRs with their EHR_STATUS flags, then the EHRs AQL found", async () => {
     const result = await listEhrs(stubClient(), withMode("both"));
     if (!result.ok) throw new Error(result.problem.message);
@@ -74,6 +152,9 @@ describe("listEhrs", () => {
       [STUB_EHR.notModifiable, "fixture"],
       [STUB_EHR.missing, "fixture"],
       [STUB_EHR.markup, "fixture"],
+      [STUB_EHR.newborn, "fixture"],
+      [STUB_EHR.deceasedInfant, "fixture"],
+      [STUB_EHR.deceasedLongAgo, "fixture"],
       [STUB_EHR.discovered, "aql"],
     ]);
     expect(result.ehrs[1]?.state).toMatchObject({ isQueryable: false, isModifiable: true });
@@ -81,7 +162,7 @@ describe("listEhrs", () => {
     expect(result.ehrs[0]?.display?.name.family).toBe("Brandsma");
     expect(result.discovery).toEqual({
       mode: "both",
-      outcome: { ok: true, found: 4, truncated: false },
+      outcome: { ok: true, found: 7, truncated: false },
     });
   });
 
@@ -133,7 +214,7 @@ describe("listEhrs", () => {
       withMode("both"),
     );
     if (!result.ok) throw new Error(result.problem.message);
-    expect(result.ehrs).toHaveLength(5);
+    expect(result.ehrs).toHaveLength(fixture.patients.length);
     expect(result.discovery).toMatchObject({
       mode: "both",
       outcome: { ok: false, problem: { kind: "unexpected-status" } },
@@ -190,6 +271,25 @@ describe("listEhrs", () => {
       outcome: { ok: true, found: DISCOVERY_LIMIT, truncated: true },
     });
     expect(result.ehrs[0]?.state).toMatchObject({ timeCreated: null });
+  });
+});
+
+describe("patientBirthDate", () => {
+  const patient = (birth: Partial<FixturePatient>): FixturePatient =>
+    ({ ...fixture.patients[0], birthDate: undefined, ...birth }) as FixturePatient;
+
+  it("keeps a fixed birth date", () => {
+    expect(patientBirthDate(patient({ birthDate: "1961-04-17" }), "2026-12-11")).toBe("1961-04-17");
+  });
+
+  it("counts birthDaysAgo back from the day", () => {
+    expect(patientBirthDate(patient({ birthDaysAgo: 214 }), "2026-12-11")).toBe("2026-05-11");
+  });
+
+  it("fails loud for a patient the schema would refuse", () => {
+    expect(() => patientBirthDate(patient({}), "2026-12-11")).toThrow(
+      "The fixture patient patient-01 has no birthDate and no birthDaysAgo.",
+    );
   });
 });
 

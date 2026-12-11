@@ -15,6 +15,7 @@ import {
 import { EHR_1, EHR_2 } from "../../../tests/fixtures/launch-options";
 import { testOrigin } from "../../../tests/fixtures/origin";
 import { testPeople } from "../../../tests/fixtures/people";
+import { STUB_EHR } from "../../../tests/fixtures/stub-cdr";
 import { createTokenHarness, type TokenHarness } from "../../../tests/fixtures/token-harness";
 import { fixedClock } from "../clock";
 import { unlistedPatientSub } from "../demo/people";
@@ -203,6 +204,18 @@ describe("a patient sign-in (OpenID Connect Core 1.0 §2, §5.3.2, §5.7)", () =
       name: "Lotte Brandsma",
       given_name: "Lotte",
       family_name: "Brandsma",
+    });
+  });
+
+  it("names a deceased patient in UserInfo as any other", async () => {
+    const path = await patientPath(STUB_EHR.deceasedInfant);
+    const { access_token } = await tokens("launch/patient openid profile", path);
+    const response = await ask({ headers: bearer(access_token) }, T0, path);
+    expect(await response.json()).toEqual({
+      sub: "patient-12",
+      name: "Sanne Kuipers",
+      given_name: "Sanne",
+      family_name: "Kuipers",
     });
   });
 

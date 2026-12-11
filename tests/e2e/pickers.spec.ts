@@ -118,7 +118,7 @@ test.describe("the pickers of the launch form", () => {
     await search.fill("velsink");
     await expect(dialog(page).getByRole("row")).toHaveCount(2);
     await expect(
-      dialog(page).getByRole("status").filter({ hasText: "Showing 1 of 6 EHRs, 0 picked." }),
+      dialog(page).getByRole("status").filter({ hasText: "Showing 1 of 9 EHRs, 0 picked." }),
     ).toBeVisible();
     await search.fill("no such patient");
     await expect(dialog(page).getByText("No EHR matches “no such patient”")).toBeVisible();
@@ -128,10 +128,11 @@ test.describe("the pickers of the launch form", () => {
     await expect(row(page, "Found by AQL")).toBeVisible();
     await search.fill("");
 
-    await dialog(page).getByRole("combobox", { name: "Status" }).click();
+    await dialog(page).getByRole("combobox", { name: "Status", exact: true }).click();
     await page.getByRole("option", { name: "Not modifiable" }).click();
-    await expect(dialog(page).getByRole("row")).toHaveCount(2);
+    await expect(dialog(page).getByRole("row")).toHaveCount(3);
     await expect(row(page, "Teun Velsink")).toBeVisible();
+    await expect(row(page, "Dvořák van")).toBeVisible();
     await dialog(page).getByRole("button", { name: "Clear filters" }).click();
 
     await dialog(page).getByRole("combobox", { name: "Age" }).click();
@@ -149,6 +150,111 @@ test.describe("the pickers of the launch form", () => {
     await ageHeader.getByRole("button").click();
     await expect(ageHeader).toHaveAttribute("aria-sort", "ascending");
     await expect(nameHeader).toHaveAttribute("aria-sort", "none");
+    await expectNoAxeViolations(page);
+  });
+
+  test("badges a deceased patient with an icon and text, shows the age at death, and still picks it", async ({
+    page,
+  }) => {
+    await page.goto(PAGE);
+    await openDialog(page);
+    const infant = row(page, "Sanne Kuipers");
+    await expect(infant.getByRole("listitem")).toHaveText(["Deceased"]);
+    await expect(infant.getByRole("listitem").locator("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    await expect(infant).toContainText("Died aged 2 months");
+    await expect(infant).toContainText("born 2025-01-10, died 2025-03-28");
+    const longAgo = row(page, "Dvořák van");
+    await expect(longAgo.getByRole("listitem")).toHaveText(["Deceased", "Not modifiable"]);
+    await expect(longAgo).toContainText("Died aged 77");
+    await expect(row(page, "Lotte Brandsma")).not.toContainText("Deceased");
+    await expectNoAxeViolations(page);
+
+    const pick = dialog(page).getByRole("checkbox", { name: /^Select Sanne Kuipers/ });
+    await expect(pick).toBeEnabled();
+    await pick.check();
+    await dialog(page).getByRole("button", { name: "Use 1 EHR" }).click();
+    await expect(page).toHaveURL(new RegExp(`ehrIds=.*${STUB_EHR.deceasedInfant}`));
+    await expect(page.getByRole("button", { name: "Remove Sanne Kuipers" })).toBeVisible();
+  });
+
+  test("filters by vital status, and an age band keeps a deceased patient", async ({ page }) => {
+    await page.goto(PAGE);
+    await openDialog(page);
+    const vital = dialog(page).getByRole("combobox", { name: "Vital status" });
+    await vital.click();
+    await page.getByRole("option", { name: "Deceased" }).click();
+    await expect(dialog(page).getByRole("row")).toHaveCount(3);
+    await expect(row(page, "Sanne Kuipers")).toBeVisible();
+    await expect(row(page, "Dvořák van")).toBeVisible();
+    await expect(
+      dialog(page).getByRole("status").filter({ hasText: "Showing 2 of 9 EHRs" }),
+    ).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    await dialog(page).getByRole("combobox", { name: "Age" }).click();
+    await page.getByRole("option", { name: "65 and over" }).click();
+    await expect(dialog(page).getByRole("row")).toHaveCount(2);
+    await expect(row(page, "Dvořák van")).toBeVisible();
+
+    await dialog(page).getByRole("button", { name: "Clear filters" }).click();
+    await vital.click();
+    await page.getByRole("option", { name: "Living" }).click();
+    await expect(row(page, "Sanne Kuipers")).toHaveCount(0);
+    await expect(row(page, "Dvořák van")).toHaveCount(0);
+    await expect(row(page, "Lotte Brandsma")).toBeVisible();
+    await expect(row(page, "No display data")).toHaveCount(0);
+  });
+
+  test("shows a newborn with no given name, aged in days, and sorts it first by age", async ({
+    page,
+  }) => {
+    await page.goto(PAGE);
+    await openDialog(page);
+    const newborn = row(page, "No given name");
+    await expect(newborn).toContainText("Bakker");
+    await expect(newborn).toContainText("9 days");
+    await expect(newborn.getByRole("listitem")).toHaveCount(0);
+    await expect(
+      dialog(page).getByRole("checkbox", { name: /^Select Bakker, EHR db0394cf/ }),
+    ).toBeEnabled();
+    await dialog(page).getByRole("columnheader", { name: "Age" }).getByRole("button").click();
+    await expect(dialog(page).getByRole("row").nth(1)).toContainText("Bakker");
+    await expect(dialog(page).getByRole("row").nth(2)).toContainText("Sanne Kuipers");
+    await expectNoAxeViolations(page);
+  });
+
+  test("finds a name with diacritics typed with or without them, and sorts it by its letters", async ({
+    page,
+  }) => {
+    await page.goto(PAGE);
+    await openDialog(page);
+    const search = dialog(page).getByRole("searchbox", { name: "Search EHRs" });
+    for (const typed of ["dvorak van", "Łukasz", "lukasz wilhelmus"]) {
+      await search.fill(typed);
+      await expect(dialog(page).getByRole("row")).toHaveCount(2);
+      await expect(row(page, "Dvořák van")).toBeVisible();
+    }
+    await search.fill("");
+    await expect(dialog(page).getByRole("row")).toHaveCount(10);
+    // Sorted by name, Dvořák comes after Dijkhuis and before Kuipers, never after the Z.
+    const rows = await dialog(page).getByRole("row").allTextContents();
+    const at = (name: string) => rows.findIndex((text) => text.includes(name));
+    expect(at("Dijkhuis")).toBeLessThan(at("Dvořák"));
+    expect(at("Dvořák")).toBeLessThan(at("Kuipers"));
+  });
+
+  test("wraps a very long name and gives its control the full name", async ({ page }) => {
+    const full =
+      "Łukasz Wilhelmus Cornelis Theodorus Dvořák van Oldenbarnevelt-Rijnsburger tot Westerveld en Zuylenstein";
+    await page.goto(PAGE);
+    await openDialog(page);
+    await expect(row(page, "Zuylenstein")).toContainText(full);
+    await expect(
+      dialog(page).getByRole("checkbox", { name: `Select ${full}, EHR 82f031e7` }),
+    ).toBeEnabled();
     await expectNoAxeViolations(page);
   });
 
@@ -216,7 +322,7 @@ test.describe("the pickers of the launch form", () => {
 
     await openDialog(page);
     await dialog(page).getByRole("checkbox", { name: "Select all shown" }).check();
-    await expect(dialog(page).getByRole("button", { name: "Use 5 EHRs" })).toBeVisible();
+    await expect(dialog(page).getByRole("button", { name: "Use 8 EHRs" })).toBeVisible();
     await dialog(page).getByRole("button", { name: "Clear", exact: true }).click();
     await dialog(page).getByRole("button", { name: "Use no EHR" }).click();
     await expect(page.getByText("No EHR picked")).toBeVisible();
@@ -340,6 +446,9 @@ test.describe("the pickers of the launch form", () => {
     expect(await overflow()).toBeLessThanOrEqual(0);
     await openDialog(page);
     await expect(row(page, "Lotte Brandsma")).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await expect(row(page, "Zuylenstein")).toBeVisible();
+    await expect(row(page, "Sanne Kuipers")).toContainText("Deceased");
     expect(await overflow()).toBeLessThanOrEqual(0);
     await expectNoAxeViolations(page);
   });

@@ -71,6 +71,36 @@ describe("the profile claims (OpenID Connect Core 1.0 §5.1)", () => {
     });
   });
 
+  it("names a deceased patient as any other", () => {
+    expect(testPeople.profile("patient-12")).toEqual({
+      name: "Sanne Kuipers",
+      given_name: "Sanne",
+      family_name: "Kuipers",
+    });
+    expect(testPeople.subject("patient", "abf59e1d-1a7c-4f8b-baaf-9e578dac6777")).toBe(
+      "patient-12",
+    );
+  });
+
+  it("leaves out given_name for a newborn name with no given name (§5.3.2)", () => {
+    expect(testPeople.profile("patient-11")).toEqual({ name: "Bakker", family_name: "Bakker" });
+  });
+
+  it("puts a name prefix in name only", () => {
+    const fixture = launchFixtureSchema.parse(e2eFixture);
+    const first = fixture.patients[0];
+    if (first === undefined) throw new Error("the e2e fixture lists no patient");
+    const people = peopleFromFixture({
+      ...fixture,
+      patients: [{ ...first, name: { prefix: "Dr.", given: ["Lotte"], family: "Brandsma" } }],
+    });
+    expect(people.profile(first.id)).toEqual({
+      name: "Dr. Lotte Brandsma",
+      given_name: "Lotte",
+      family_name: "Brandsma",
+    });
+  });
+
   it("is undefined for a derived sub or an id the fixture does not list", () => {
     expect(testPeople.profile(unlistedPatientSub(EHR_2))).toBeUndefined();
     expect(testPeople.profile("practitioner:dr-typed")).toBeUndefined();

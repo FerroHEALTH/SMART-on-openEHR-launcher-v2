@@ -53,8 +53,13 @@
           "name": {
             "type": "object",
             "properties": {
+              "prefix": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "pattern": "^[^\\p{Cc}]+$"
+              },
               "given": {
-                "minItems": 1,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -73,7 +78,65 @@
             "required": ["given", "family"],
             "additionalProperties": false
           },
+          "otherNames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "use": {
+                  "type": "string",
+                  "enum": ["usual", "official", "temp", "nickname", "anonymous", "old", "maiden"]
+                },
+                "given": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\p{Cc}]+$"
+                  }
+                },
+                "family": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[^\\p{Cc}]+$"
+                }
+              },
+              "required": ["use", "family"],
+              "additionalProperties": false
+            }
+          },
+          "identifier": {
+            "type": "object",
+            "properties": {
+              "system": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^\\p{Cc}]+$"
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "^[^\\p{Cc}]+$"
+              }
+            },
+            "required": ["system", "value"],
+            "additionalProperties": false
+          },
           "birthDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "birthDaysAgo": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 54787
+          },
+          "deceasedDate": {
             "type": "string",
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
@@ -82,6 +145,17 @@
             "type": "string",
             "enum": ["female", "male", "other", "unknown"]
           },
+          "language": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,32}$"
+            }
+          },
           "note": {
             "type": "string",
             "minLength": 1,
@@ -89,7 +163,7 @@
             "pattern": "^[^\\p{Cc}]+$"
           }
         },
-        "required": ["ehrId", "id", "name", "birthDate", "sex"],
+        "required": ["ehrId", "id", "name", "sex"],
         "additionalProperties": false
       }
     },

@@ -266,7 +266,7 @@ test.describe("the simulated steps of the authorize flow", () => {
     await expect(page.getByRole("table", { name: "EHRs of the configured CDR" })).toBeVisible();
     await expect(page.getByText("Found by AQL").first()).toBeVisible();
 
-    await page.getByLabel("Status").selectOption("not-queryable");
+    await page.getByLabel("Status", { exact: true }).selectOption("not-queryable");
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByRole("radio")).toHaveCount(1);
     await expect(page.getByRole("radio", { name: /Sanne Dijkhuis/ })).toBeVisible();
@@ -290,6 +290,51 @@ test.describe("the simulated steps of the authorize flow", () => {
       page.getByRole("button", { name: "Continue" }).click(),
     );
     expect(query.get("code")).not.toBeNull();
+  });
+
+  test("the EHR choice filters by vital status, badges a deceased patient and still launches it", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto(await authorizeUrl(await simIssuer(baseURL ?? "", everyStep({ ehrIds: [] }))));
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Allow" }).click();
+    await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
+    await page.getByLabel("Vital status").selectOption("deceased");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByRole("radio")).toHaveCount(2);
+    const infant = page.getByRole("row").filter({ hasText: "Sanne Kuipers" });
+    await expect(infant.getByRole("listitem")).toHaveText(["Deceased"]);
+    await expect(infant).toContainText("Died aged 2 months");
+    await expect(page.getByLabel("Vital status")).toHaveValue("deceased");
+    await expectNoAxeViolations(page);
+
+    await page.getByRole("radio", { name: /Sanne Kuipers/ }).check();
+    const query = await arriveAtApp(page, () =>
+      page.getByRole("button", { name: "Continue" }).click(),
+    );
+    expect(query.get("code")).not.toBeNull();
+  });
+
+  test("the EHR choice shows a newborn and a very long name, and reflows at 320 CSS px", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(await authorizeUrl(await simIssuer(baseURL ?? "", everyStep({ ehrIds: [] }))));
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Allow" }).click();
+    await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
+    await expect(page.getByRole("row").filter({ hasText: "No given name" })).toContainText(
+      "9 days",
+    );
+    await expect(
+      page.getByRole("radio", {
+        name: "Select Łukasz Wilhelmus Cornelis Theodorus Dvořák van Oldenbarnevelt-Rijnsburger tot Westerveld en Zuylenstein, EHR 82f031e7",
+      }),
+    ).toBeVisible();
+    await expectNoPageScroll(page);
+    await expectNoAxeViolations(page);
   });
 
   test("shows a refused ehr_id at its field, and passes the axe scan", async ({

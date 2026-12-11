@@ -22,6 +22,7 @@ import { formatPersonName, type PickerEhr } from "@/lib/pickers/types";
 import { CopyButton } from "./copy-button";
 import { ehrLabel, SEX_LABEL } from "./ehr-labels";
 import { EhrStatusBadges } from "./ehr-status-badges";
+import { PatientAge, PatientNameLines } from "./patient-cells";
 import type { UnresolvedEhr } from "./use-ehr-rows";
 
 /** Whether the picker takes one EHR (an EHR launch) or any number (a standalone launch). */
@@ -126,31 +127,16 @@ function EhrRow({
         )}
       </TableCell>
       <TableCell className="whitespace-normal">
-        {name === null ? (
+        {ehr.display === null ? (
           <span className="text-muted-foreground">No display data</span>
         ) : (
           <div className="flex flex-col">
-            <span className="font-medium">{name}</span>
-            {ehr.display?.note ? (
-              <span className="text-xs text-muted-foreground">{ehr.display.note}</span>
-            ) : null}
+            <PatientNameLines display={ehr.display} />
           </div>
         )}
       </TableCell>
       <TableCell>{ehr.display === null ? null : SEX_LABEL[ehr.display.sex]}</TableCell>
-      <TableCell>
-        {ehr.display === null ? null : (
-          <div className="flex flex-col">
-            <span>
-              {ehr.display.age}
-              <span className="sr-only">, born {ehr.display.birthDate}</span>
-            </span>
-            <span aria-hidden="true" className="hidden text-xs text-muted-foreground md:inline">
-              {ehr.display.birthDate}
-            </span>
-          </div>
-        )}
-      </TableCell>
+      <TableCell>{ehr.display === null ? null : <PatientAge display={ehr.display} />}</TableCell>
       <TableCell>
         <span className="inline-flex items-center gap-1">
           <code className="font-mono text-xs">
@@ -165,7 +151,11 @@ function EhrRow({
         </span>
       </TableCell>
       <TableCell className="whitespace-normal">
-        <EhrStatusBadges state={ehr.state} source={ehr.source} />
+        <EhrStatusBadges
+          state={ehr.state}
+          source={ehr.source}
+          deceased={ehr.display?.deceasedDate != null}
+        />
       </TableCell>
     </TableRow>
   );

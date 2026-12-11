@@ -26,13 +26,19 @@ describe("parseEhrBrowse", () => {
   it("reads every parameter", () => {
     const parsed = parseEhrBrowse(
       new URLSearchParams(
-        "ehr_query=teun&ehr_sex=male&ehr_age=65%2B&ehr_status=not-modifiable&ehr_sort=-age&ehr_page=2",
+        "ehr_query=teun&ehr_sex=male&ehr_age=65%2B&ehr_vital=deceased&ehr_status=not-modifiable&ehr_sort=-age&ehr_page=2",
       ),
     );
     expect(parsed).toEqual({
       ok: true,
       value: {
-        filters: { query: "teun", sex: "male", age: "65+", status: "not-modifiable" },
+        filters: {
+          query: "teun",
+          sex: "male",
+          age: "65+",
+          vital: "deceased",
+          status: "not-modifiable",
+        },
         sort: { key: "age", direction: "descending" },
         page: 2,
       },
@@ -43,6 +49,10 @@ describe("parseEhrBrowse", () => {
     expect(parseEhrBrowse(new URLSearchParams("ehr_sex=x&ehr_page=0"))).toEqual({
       ok: false,
       error: "ehr_sex, ehr_page",
+    });
+    expect(parseEhrBrowse(new URLSearchParams("ehr_vital=dead"))).toEqual({
+      ok: false,
+      error: "ehr_vital",
     });
   });
 
@@ -58,7 +68,13 @@ describe("ehrBrowseParams", () => {
 
   it("round-trips through parseEhrBrowse", () => {
     const browse: EhrBrowse = {
-      filters: { query: "lotte", sex: "female", age: "18-64", status: "missing" },
+      filters: {
+        query: "lotte",
+        sex: "female",
+        age: "18-64",
+        vital: "deceased",
+        status: "missing",
+      },
       sort: { key: "name", direction: "descending" },
       page: 3,
     };

@@ -19,6 +19,7 @@ import {
   hasFilters,
   NO_FILTERS,
   type StatusFilter,
+  type VitalFilter,
 } from "@/lib/pickers/ehr-browse";
 import type { PatientSex } from "@/lib/pickers/types";
 
@@ -35,6 +36,12 @@ const AGE_OPTIONS: readonly [AgeBand, string][] = [
   ["0-17", "0 to 17"],
   ["18-64", "18 to 64"],
   ["65+", "65 and over"],
+];
+
+const VITAL_OPTIONS: readonly [VitalFilter, string][] = [
+  ["any", "Any"],
+  ["living", "Living"],
+  ["deceased", "Deceased"],
 ];
 
 const STATUS_OPTIONS: readonly [StatusFilter, string][] = [
@@ -84,7 +91,7 @@ function FilterSelect<T extends string>({
   );
 }
 
-/** The search box and the sex, age and status filters of the EHR picker. */
+/** The search box and the sex, age, vital status and status filters of the EHR picker. */
 export function EhrFilters({
   value,
   onChange,
@@ -130,6 +137,12 @@ export function EhrFilters({
           value={value.age}
           options={AGE_OPTIONS}
           onChange={(age) => onChange({ ...value, age })}
+        />
+        <FilterSelect
+          label="Vital status"
+          value={value.vital}
+          options={VITAL_OPTIONS}
+          onChange={(vital) => onChange({ ...value, vital })}
         />
         <FilterSelect
           label="Status"

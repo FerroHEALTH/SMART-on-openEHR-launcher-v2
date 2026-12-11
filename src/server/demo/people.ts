@@ -3,6 +3,7 @@
 
 import "@tanstack/react-start/server-only";
 import { createHash } from "node:crypto";
+import { formatPersonName, type PersonName } from "../../lib/pickers/types";
 import type { LaunchFixture } from "../fixture/schema";
 
 /** Who signs in on the simulated sign-in page. */
@@ -11,7 +12,8 @@ export type UserType = "patient" | "practitioner";
 /** The `profile` claims of one simulated user (OpenID Connect Core 1.0 §5.1). */
 export interface ProfileClaims {
   readonly name: string;
-  readonly given_name: string;
+  /** Left out for a name with no given name, such as a newborn's. */
+  readonly given_name?: string;
   readonly family_name: string;
 }
 
@@ -29,10 +31,11 @@ export interface PeopleDirectory {
 }
 
 // NOTE: OpenID Connect Core 1.0 §5.1: given_name may hold several given names "separated by space
-// characters".
-function profileOf(name: LaunchFixture["patients"][number]["name"]): ProfileClaims {
+// characters", and `name` includes "titles"; §5.3.2 leaves out a claim with no value.
+function profileOf(name: PersonName): ProfileClaims {
   const given = name.given.join(" ");
-  return { name: `${given} ${name.family}`, given_name: given, family_name: name.family };
+  const full = { name: formatPersonName(name), family_name: name.family };
+  return given === "" ? full : { ...full, given_name: given };
 }
 
 const UNLISTED_PATIENT_PREFIX = "patient:";

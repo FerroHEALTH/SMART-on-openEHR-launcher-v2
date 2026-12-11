@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { formatPersonName, type PatientSex, type PickerEhr } from "./types";
+import { formatPersonName, type PatientDisplay, type PatientSex, type PickerEhr } from "./types";
 
 /** The age bands of the EHR picker's age filter. */
 export const AGE_BANDS = ["any", "0-17", "18-64", "65+"] as const;
@@ -21,16 +21,29 @@ export const STATUS_FILTERS = [
 /** One status filter. */
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
+/** The values of the EHR picker's vital status filter. */
+export const VITAL_FILTERS = ["any", "living", "deceased"] as const;
+
+/** One vital status filter. */
+export type VitalFilter = (typeof VITAL_FILTERS)[number];
+
 /** The search and filters of the EHR picker. */
 export interface EhrFilters {
   readonly query: string;
   readonly sex: PatientSex | "any";
   readonly age: AgeBand;
+  readonly vital: VitalFilter;
   readonly status: StatusFilter;
 }
 
 /** The filters that match every EHR. */
-export const NO_FILTERS: EhrFilters = { query: "", sex: "any", age: "any", status: "any" };
+export const NO_FILTERS: EhrFilters = {
+  query: "",
+  sex: "any",
+  age: "any",
+  vital: "any",
+  status: "any",
+};
 
 /** The columns the EHR picker sorts by. */
 export type EhrSortKey = "name" | "age";
@@ -54,6 +67,36 @@ export function ageOn(birthDate: string, today: string): number {
   const [ty = 0, tm = 0, td = 0] = today.split("-").map(Number);
   const hadBirthday = tm > bm || (tm === bm && td >= bd);
   return ty - by - (hadBirthday ? 0 : 1);
+}
+
+const DAY_MS = 86_400_000;
+
+function utcDay(day: string): number {
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+/** Returns the `YYYY-MM-DD` day that lies a number of days before another. */
+export function daysBefore(day: string, days: number): string {
+  return new Date(utcDay(day) - days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Returns an age on a day from a `YYYY-MM-DD` birth date, in whole years, whole months and days.
+ *
+ * @param on - The day to count to, as `YYYY-MM-DD`: today, or the death date.
+ */
+export function agePartsOn(
+  birthDate: string,
+  on: string,
+): { years: number; months: number; days: number } {
+  const [by = 0, bm = 0, bd = 0] = birthDate.split("-").map(Number);
+  const [ty = 0, tm = 0, td = 0] = on.split("-").map(Number);
+  return {
+    years: ageOn(birthDate, on),
+    months: (ty - by) * 12 + (tm - bm) - (td < bd ? 1 : 0),
+    days: Math.round((utcDay(on) - utcDay(birthDate)) / DAY_MS),
+  };
 }
 
 /** Answers whether an age falls in a band. */
@@ -87,9 +130,45 @@ export function hasStatus(ehr: PickerEhr, status: StatusFilter): boolean {
   }
 }
 
+/** Answers whether an EHR's patient matches a vital status filter. */
+export function hasVitalStatus(ehr: PickerEhr, vital: VitalFilter): boolean {
+  switch (vital) {
+    case "any":
+      return true;
+    case "living":
+      return ehr.display !== null && ehr.display.deceasedDate === null;
+    case "deceased":
+      return ehr.display !== null && ehr.display.deceasedDate !== null;
+  }
+}
+
+// Letters that carry their stroke or ligature in the code point, so NFD leaves them whole.
+const UNSPLIT_LETTERS: Readonly<Record<string, string>> = {
+  ł: "l",
+  ø: "o",
+  đ: "d",
+  ħ: "h",
+  ı: "i",
+  ß: "ss",
+  æ: "ae",
+  œ: "oe",
+};
+
+/**
+ * Folds text for search: lower case, with diacritics removed, so "dvorak" finds "Dvořák" and
+ * "lukasz" finds "Łukasz".
+ */
+export function foldForSearch(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[łøđħıßæœ]/g, (letter) => UNSPLIT_LETTERS[letter] ?? letter);
+}
+
 /** Answers whether an EHR matches the search text: a part of the name or the id, or the start of the `ehr_id`. */
 export function matchesQuery(ehr: PickerEhr, query: string): boolean {
-  const needle = query.trim().toLowerCase();
+  const needle = foldForSearch(query.trim());
   if (needle === "") {
     return true;
   }
@@ -100,18 +179,23 @@ export function matchesQuery(ehr: PickerEhr, query: string): boolean {
     return false;
   }
   return (
-    formatPersonName(ehr.display.name).toLowerCase().includes(needle) ||
+    foldForSearch(formatPersonName(ehr.display.name)).includes(needle) ||
     ehr.display.userId.includes(needle)
   );
 }
 
 /**
- * Filters EHRs by the search and the filters. An EHR without display data matches a sex or an
- * age filter only when it is `any`.
+ * Filters EHRs by the search and the filters. An EHR without display data matches a sex, an age
+ * or a vital status filter only when it is `any`. A deceased patient's age band is their age at
+ * death.
  */
 export function filterEhrs(ehrs: readonly PickerEhr[], filters: EhrFilters): PickerEhr[] {
   return ehrs.filter((ehr) => {
-    if (!matchesQuery(ehr, filters.query) || !hasStatus(ehr, filters.status)) {
+    if (
+      !matchesQuery(ehr, filters.query) ||
+      !hasStatus(ehr, filters.status) ||
+      !hasVitalStatus(ehr, filters.vital)
+    ) {
       return false;
     }
     if (filters.sex !== "any" && ehr.display?.sex !== filters.sex) {
@@ -129,14 +213,20 @@ export function hasFilters(filters: EhrFilters): boolean {
     filters.query.trim() !== "" ||
     filters.sex !== "any" ||
     filters.age !== "any" ||
+    filters.vital !== "any" ||
     filters.status !== "any"
   );
 }
 
-function sortName(ehr: PickerEhr): string {
-  return ehr.display === null
-    ? `￿${ehr.ehrId}`
-    : `${ehr.display.name.family} ${ehr.display.name.given.join(" ")}`.toLowerCase();
+// NOTE: no specification governs this: our own design. Names sort by the English collation of
+// Unicode (CLDR root order), so "Dvořák" sorts with "Dv" and case does not decide the order.
+const NAME_COLLATOR = new Intl.Collator("en", { sensitivity: "base" });
+
+function compareNames(a: PatientDisplay, b: PatientDisplay): number {
+  return (
+    NAME_COLLATOR.compare(a.name.family, b.name.family) ||
+    NAME_COLLATOR.compare(a.name.given.join(" "), b.name.given.join(" "))
+  );
 }
 
 /**
@@ -152,7 +242,9 @@ export function sortEhrs(ehrs: readonly PickerEhr[], sort: EhrSort): PickerEhr[]
       return a.ehrId.localeCompare(b.ehrId);
     }
     const order =
-      sort.key === "age" ? a.display.age - b.display.age : sortName(a).localeCompare(sortName(b));
+      sort.key === "age"
+        ? a.display.ageDays - b.display.ageDays
+        : compareNames(a.display, b.display);
     return order === 0 ? a.ehrId.localeCompare(b.ehrId) : sign * order;
   });
 }

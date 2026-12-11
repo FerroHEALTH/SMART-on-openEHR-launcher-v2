@@ -3,7 +3,7 @@
 
 import type { z } from "zod";
 import { type EhrId, ehrIdSchema } from "../../lib/launch/ids";
-import { ageOn } from "../../lib/pickers/ehr-browse";
+import { agePartsOn, daysBefore } from "../../lib/pickers/ehr-browse";
 import type {
   EhrCheckResult,
   EhrDiscovery,
@@ -15,7 +15,7 @@ import type {
 import { ehrAnswerSchema, ehrStatusAnswerSchema, resultSetAnswerSchema } from "../cdr/answers";
 import { type CdrAnswer, type CdrClient, CdrError, malformedAnswer } from "../cdr/client";
 import { type Clock, systemClock } from "../clock";
-import type { LaunchFixture } from "../fixture/schema";
+import type { FixturePatient, LaunchFixture } from "../fixture/schema";
 
 /** The most EHRs AQL discovery lists; a developer types any other `ehr_id` by hand. */
 export const DISCOVERY_LIMIT = 200;
@@ -39,16 +39,34 @@ export function serverDay(clock: Clock): string {
   return new Date(clock.now() * 1000).toISOString().slice(0, 10);
 }
 
+/**
+ * Returns a patient's birth date as `YYYY-MM-DD`: the fixture's `birthDate`, or the day
+ * `birthDaysAgo` days before `today`, so a newborn stays a newborn on every day.
+ *
+ * @throws {@link Error} for a patient with neither, which the fixture schema refuses.
+ */
+export function patientBirthDate(patient: FixturePatient, today: string): string {
+  if (patient.birthDate !== undefined) return patient.birthDate;
+  if (patient.birthDaysAgo !== undefined) return daysBefore(today, patient.birthDaysAgo);
+  throw new Error(`The fixture patient ${patient.id} has no birthDate and no birthDaysAgo.`);
+}
+
 function displayOf(fixture: LaunchFixture, ehrId: EhrId, today: string): PatientDisplay | null {
   const patient = fixture.patients.find((entry) => entry.ehrId === ehrId);
   if (patient === undefined) {
     return null;
   }
+  const birthDate = patientBirthDate(patient, today);
+  const deceasedDate = patient.deceasedDate ?? null;
+  const age = agePartsOn(birthDate, deceasedDate ?? today);
   return {
     userId: patient.id,
     name: patient.name,
-    birthDate: patient.birthDate,
-    age: ageOn(patient.birthDate, today),
+    birthDate,
+    deceasedDate,
+    age: age.years,
+    ageMonths: age.months,
+    ageDays: age.days,
     sex: patient.sex,
     note: patient.note ?? null,
   };

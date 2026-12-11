@@ -6,8 +6,9 @@ import type { EhrId, EpisodeId, PractitionerId } from "../launch/ids";
 /** The sex a fixture gives a patient, for display only. */
 export type PatientSex = "female" | "male" | "other" | "unknown";
 
-/** A person's name as the fixture writes it. */
+/** A person's name as the fixture writes it; a newborn's name may have no given name. */
 export interface PersonName {
+  readonly prefix?: string | undefined;
   readonly given: readonly string[];
   readonly family: string;
 }
@@ -17,10 +18,19 @@ export interface PatientDisplay {
   /** The patient's user id in the fixture, the `sub` when the patient signs in. */
   readonly userId: string;
   readonly name: PersonName;
-  /** `YYYY-MM-DD`. */
+  /** `YYYY-MM-DD`, resolved on the server's day when the fixture counts it back from today. */
   readonly birthDate: string;
-  /** Whole years on the server's day, computed when the list was read. */
+  /** `YYYY-MM-DD` for a deceased patient, `null` for a living one. */
+  readonly deceasedDate: string | null;
+  /**
+   * Whole years on the server's day, or on the death date for a deceased patient, computed when
+   * the list was read.
+   */
   readonly age: number;
+  /** The same age in whole months, for a patient under two. */
+  readonly ageMonths: number;
+  /** The same age in days, for a patient under one month and for sorting. */
+  readonly ageDays: number;
   readonly sex: PatientSex;
   readonly note: string | null;
 }
@@ -142,9 +152,9 @@ export type EpisodeCheckResult =
   | { readonly ok: true; readonly match: "in-directory" | "opaque"; readonly episodeId: EpisodeId }
   | { readonly ok: false; readonly problem: CdrProblem };
 
-/** Formats a fixture name as "given family". */
+/** Formats a fixture name as "prefix given family", leaving out the parts it does not have. */
 export function formatPersonName(name: PersonName): string {
-  return [...name.given, name.family].join(" ");
+  return [name.prefix ?? "", ...name.given, name.family].filter((part) => part !== "").join(" ");
 }
 
 /**
