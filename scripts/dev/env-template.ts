@@ -195,11 +195,21 @@ export function quoteEnvValue(name: string, value: string): string {
   throw new Error(`${name} holds both a single quote and one of " \\ $ \`, which .env cannot keep`);
 }
 
-/** Renders `.env`: the values given are set, every other variable is commented out. */
+/**
+ * Renders `.env`: the values given are set, every other variable is commented out.
+ *
+ * @throws Error when a secret is given both as a value and as its `_FILE`, which stops the server.
+ */
 export function renderEnv(
   values: Readonly<Record<string, string | undefined>>,
   header: string,
 ): string {
+  for (const name of Object.keys(values)) {
+    const file = `${name}_FILE`;
+    if (values[name] !== undefined && values[file] !== undefined) {
+      throw new Error(`${name} and ${file} would both be set: keep one`);
+    }
+  }
   const blocks = ENV_SECTIONS.map((section) => {
     const lines = section.variables.map((variable) => {
       const value = values[variable.name];

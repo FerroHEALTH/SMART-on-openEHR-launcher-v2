@@ -10,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs, parseEnv } from "node:util";
 import type { Fetch } from "../../src/server/cdr/client.ts";
 import { checkCdr } from "./check-cdr.ts";
-import { ENV_HEADER, type EnvValues, renderEnv } from "./env-template.ts";
+import { ENV_HEADER, ENV_SECTIONS, type EnvValues, renderEnv } from "./env-template.ts";
 
 /** The ITS-REST root of the public FerroEHR sandbox CDR. */
 export const SANDBOX_CDR_URL = "https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1";
@@ -144,6 +144,41 @@ export interface ConfigureIo {
   readonly log: (line: string) => void;
   /** The `fetch` of the CDR check; tests pass the stub CDR. */
   readonly fetch: Fetch;
+  /** The environment `pnpm configure` runs in, which `pnpm dev` started there inherits. */
+  readonly env: Readonly<Record<string, string | undefined>>;
+}
+
+/**
+ * Lists the launcher variables `env` exports that would override the new `.env` or clash with
+ * it, each by name with `unset <NAME>` as the fix; a value is never shown.
+ *
+ * @param written the variables the new `.env` sets.
+ * @returns The lines to print, or none when the environment exports no launcher variable.
+ */
+export function describeExportedVariables(
+  env: Readonly<Record<string, string | undefined>>,
+  written: Readonly<Record<string, string | undefined>>,
+): readonly string[] {
+  const names = new Set(ENV_SECTIONS.flatMap((section) => section.variables.map((v) => v.name)));
+  const lines = [...names].flatMap((name) => {
+    if (env[name] === undefined) return [];
+    const pair = name.endsWith("_FILE") ? name.slice(0, -"_FILE".length) : `${name}_FILE`;
+    // NOTE: no specification governs this: our own design (owner, 2026-12-11); a secret set
+    // both as a value and as a file stops the server (src/server/config/secret-source.ts).
+    if (names.has(pair) && env[name]?.trim() !== "" && written[pair] !== undefined) {
+      return [
+        `  ${name} clashes with ${pair} in .env, so the launcher refuses to start: run \`unset ${name}\``,
+      ];
+    }
+    return [`  ${name} wins over .env: run \`unset ${name}\` to use the value in .env`];
+  });
+  if (lines.length === 0) return [];
+  return [
+    "",
+    "Warning: this terminal exports launcher variables that pnpm dev and pnpm start take over .env:",
+    ...lines,
+    "Or open a new terminal. A variable an earlier setup exported (for example from .keys.env) stays until then.",
+  ];
 }
 
 async function readIfExists(path: string): Promise<string | undefined> {
@@ -436,6 +471,7 @@ export async function runConfigure(argv: readonly string[], io: ConfigureIo): Pr
       ...(legacy !== undefined && earlier === legacy
         ? ["Took the keys and settings of .keys.env; nothing reads it now, so you can delete it."]
         : []),
+      ...describeExportedVariables(io.env, { ...values }),
       "",
       await checkCdr(cdr, io.fetch),
       "",

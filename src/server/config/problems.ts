@@ -7,6 +7,7 @@ import { loadFixture } from "../fixture/load";
 import { KeyConfigError } from "../keys/key-config-error";
 import { loadKeyRing } from "../keys/key-ring";
 import { ConfigError } from "./config-error";
+import { type DotenvFile, withOrigins } from "./env-origin";
 import { describeOriginProblem, parseLauncherOrigin } from "./origin";
 import type { ReadTextFile } from "./secret-source";
 
@@ -24,6 +25,11 @@ export interface ConfigInputs {
     readonly version: string | undefined;
     readonly revision: string | undefined;
   };
+  /**
+   * The dotenv files the environment was loaded from. When given, each problem names where each
+   * variable it names came from: a dotenv file, or the environment the process started with.
+   */
+  readonly dotenvFiles?: readonly DotenvFile[];
 }
 
 /**
@@ -65,11 +71,14 @@ export async function collectConfigProblems(inputs: ConfigInputs): Promise<reado
     check(() => loadCdrConfig(env, readTextFile)),
     check(() => loadFixture(env, readTextFile, inputs.bundledFixture)),
   ]);
-  return [
+  const problems = [
     ...(origin.ok ? [] : [describeOriginProblem(origin.error)]),
     ...(build.ok ? [] : [describeBuildInfoProblem(build.error)]),
     ...rest.flat(),
   ];
+  const { dotenvFiles } = inputs;
+  if (dotenvFiles === undefined) return problems;
+  return problems.map((problem) => withOrigins(problem, env, dotenvFiles));
 }
 
 /**

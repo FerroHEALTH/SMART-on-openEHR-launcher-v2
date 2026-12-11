@@ -65,6 +65,7 @@ try {
     readStdin,
     stdinIsTerminal: process.stdin.isTTY === true,
     fetch,
+    env: process.env,
     log: (line) => process.stdout.write(`${line}\n`),
   });
 } catch (error) {

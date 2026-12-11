@@ -2,19 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { definePlugin } from "nitro";
 import bundledFixture from "../../../fixtures/ferroehr-sandbox.json";
+import { readDotenvFiles } from "../config/env-origin";
 import {
   type ConfigInputs,
   collectConfigProblems,
   describeConfigProblems,
 } from "../config/problems";
 
-/** The inputs of the running server: its environment, its disk and its build's defaults. */
-export function runtimeConfigInputs(): ConfigInputs {
+/** The dotenv file `pnpm start` loads with Node's `--env-file-if-exists`, from the working directory. */
+export const START_DOTENV_FILES: readonly string[] = [".env"];
+
+/**
+ * Returns the inputs of the running server: its environment, its disk, its build's defaults and
+ * the dotenv file `pnpm start` loaded, so a problem names where each variable came from.
+ */
+export async function runtimeConfigInputs(dir: string = process.cwd()): Promise<ConfigInputs> {
+  const readTextFile = (path: string) => readFile(path, "utf8");
   return {
     env: process.env,
-    readTextFile: (path) => readFile(path, "utf8"),
+    readTextFile,
+    dotenvFiles: await readDotenvFiles(START_DOTENV_FILES, (name) =>
+      readTextFile(resolve(dir, name)),
+    ),
     bundledFixture,
     buildDefaults: {
       version: import.meta.env.LAUNCHER_BUILD_VERSION,
@@ -42,12 +54,12 @@ function errorName(error: unknown): string {
  */
 export async function checkConfigAtStartup(
   exit: (code: number) => never = process.exit,
-  inputs: ConfigInputs = runtimeConfigInputs(),
+  inputs: ConfigInputs | Promise<ConfigInputs> = runtimeConfigInputs(),
   collect: CollectProblems = collectConfigProblems,
 ): Promise<void> {
   let problems: readonly string[];
   try {
-    problems = await collect(inputs);
+    problems = await collect(await inputs);
   } catch (error) {
     // NOTE: no specification governs this: our own design. Nitro only logs a rejected plugin
     // promise, so a check that throws would leave the server running: fail closed instead,

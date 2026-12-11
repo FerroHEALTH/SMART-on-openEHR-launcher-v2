@@ -3,7 +3,7 @@
 
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { ENV_SECTIONS, renderExample } from "../../scripts/dev/env-template.ts";
+import { ENV_SECTIONS, renderEnv, renderExample } from "../../scripts/dev/env-template.ts";
 
 const names = ENV_SECTIONS.flatMap((section) => section.variables.map((variable) => variable.name));
 
@@ -24,5 +24,11 @@ describe("the .env template", () => {
 
   it("matches the tracked .env.example (run node scripts/dev/write-env-example.ts)", async () => {
     expect(await readFile(".env.example", "utf8")).toBe(renderExample());
+  });
+
+  it("refuses to render a secret as both a value and a _FILE, which stops the server", () => {
+    expect(() =>
+      renderEnv({ LAUNCHER_SEAL_KEY: "made-up", LAUNCHER_SEAL_KEY_FILE: "made-up-file" }, "#"),
+    ).toThrow("LAUNCHER_SEAL_KEY and LAUNCHER_SEAL_KEY_FILE would both be set: keep one");
   });
 });

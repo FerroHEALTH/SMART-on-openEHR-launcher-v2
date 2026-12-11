@@ -45,6 +45,7 @@ afterEach(async () => {
 const configure = (argv: string[], options: { stdin?: string; fetch?: Fetch; ask?: Ask } = {}) =>
   runConfigure(argv, {
     root,
+    env: {},
     ask: options.ask,
     readStdin: () => Promise.resolve(options.stdin ?? ""),
     stdinIsTerminal: false,
