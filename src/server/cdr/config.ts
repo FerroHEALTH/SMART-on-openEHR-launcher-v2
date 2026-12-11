@@ -49,6 +49,8 @@ export class CdrCredential {
     if (this.#header.toLowerCase().startsWith("basic ")) {
       const pair = Buffer.from(token, "base64").toString("utf8");
       const password = pair.slice(pair.indexOf(":") + 1);
+      // NOTE: no specification governs this: our own design; no minimum password length, since the
+      // sandbox's demo login is published, so redacting a short one exposes nothing secret.
       for (const plain of [pair, password]) {
         forms.push(plain, JSON.stringify(plain).slice(1, -1), encodeURIComponent(plain));
       }

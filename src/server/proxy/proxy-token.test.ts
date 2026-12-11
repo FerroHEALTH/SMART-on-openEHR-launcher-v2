@@ -84,7 +84,19 @@ describe("the proxy reads the bearer token from the Authorization header only (R
     await expectChallenge(response, 400, "invalid_request", "access_token");
   });
 
-  it("refuses access_token in a form body with 400 invalid_request (RFC 6750 §2.2)", async () => {
+  it("answers access_token in a form body with no header 401 and a bare challenge (RFC 6750 §3.1, P8)", async () => {
+    const before = forwarded();
+    const response = await harness.call("POST", `${EHR}/composition`, {
+      token: null,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "access_token=x",
+    });
+    expect(response.headers.get("www-authenticate")).toBe(`Bearer realm="${PROXY_BASE}"`);
+    await expectChallenge(response, 401, undefined);
+    expect(forwarded()).toBe(before);
+  });
+
+  it("refuses access_token in a form body next to the header with 400 invalid_request (RFC 6750 §2.2)", async () => {
     const response = await harness.call("POST", `${EHR}/composition`, {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: "access_token=abc",

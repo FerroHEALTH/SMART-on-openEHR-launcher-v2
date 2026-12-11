@@ -38,7 +38,7 @@ export function splitProxyPath(remainder: string): Result<readonly string[], str
       return err(`${at} is empty: the path holds // or ends in /`);
     }
     if (!PCHARS.test(segment)) {
-      return err(`${at} holds a character RFC 3986 §3.3 does not allow raw in a path`);
+      return err(`${at} holds a character RFC 3986 section 3.3 does not allow raw in a path`);
     }
     let value: string;
     try {

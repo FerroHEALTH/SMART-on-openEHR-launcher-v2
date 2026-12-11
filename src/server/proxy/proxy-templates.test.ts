@@ -118,6 +118,60 @@ describe("the template id of a composition write (ITS-REST 1.1.0, openehr-templa
     );
   });
 
+  it.each([
+    [
+      "a repeated value",
+      `{"archetype_details":{"template_id":{"value":"${STUB_TEMPLATE.vitals}","value":"${STUB_TEMPLATE.problems}"}}}`,
+    ],
+    [
+      "a case variant of template_id",
+      `{"archetype_details":{"template_id":{"value":"${STUB_TEMPLATE.vitals}"},"Template_Id":{"value":"${STUB_TEMPLATE.problems}"}}}`,
+    ],
+    [
+      "a repeated archetype_details",
+      `{"archetype_details":{"template_id":{"value":"${STUB_TEMPLATE.problems}"}},"archetype_details":{"template_id":{"value":"${STUB_TEMPLATE.vitals}"}}}`,
+    ],
+    [
+      "an escaped key that repeats value",
+      `{"archetype_details":{"template_id":{"value":"${STUB_TEMPLATE.vitals}","VALU\\u0045":"${STUB_TEMPLATE.problems}"}}}`,
+    ],
+  ])(
+    "refuses a canonical JSON body with %s (RFC 8259 §4), naming composition-*.c",
+    async (_, body) => {
+      await expectRefusal(
+        await create({ "Content-Type": "application/json" }, body),
+        "user/composition-*.c",
+        "repeats archetype_details, template_id or value",
+      );
+    },
+  );
+
+  it.each(["TemplateId", "TEMPLATE_ID", "templateid"])(
+    "refuses a case variant %s of the template query names, naming composition-*.c",
+    async (name) => {
+      await expectRefusal(
+        await create(
+          { "Content-Type": "application/json" },
+          CANONICAL(STUB_TEMPLATE.vitals),
+          `?${name}=${PL}`,
+        ),
+        "user/composition-*.c",
+        `the query parameter ${name} is a case variant`,
+      );
+    },
+  );
+
+  it("forwards a canonical body whose value keys repeat only in different objects", async () => {
+    const body = JSON.stringify({
+      name: { value: "x" },
+      archetype_details: { template_id: { value: STUB_TEMPLATE.vitals } },
+      items: [{ value: 1 }, { value: 2 }],
+    });
+    const outcome = await create({ "Content-Type": "application/json" }, body);
+    expect(outcome.response.status).toBe(201);
+    expect(outcome.forwarded).toBe(1);
+  });
+
   it("forwards a deprecated openehr-template_id alone for a simplified format body", async () => {
     const outcome = await create(
       { "Content-Type": FLAT, "openehr-template_id": STUB_TEMPLATE.vitals },

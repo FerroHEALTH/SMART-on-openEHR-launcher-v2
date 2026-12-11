@@ -47,18 +47,33 @@ export function sentTemplates(
   const header = current ?? deprecated;
   const ids = new Set<string>();
   // NOTE: no specification governs this: our own design; EHRbase and FerroEHR read a template id
-  // from these query parameters, so each one is checked as well.
-  for (const name of ["templateId", "template_id"]) {
-    for (const value of query.getAll(name)) ids.add(value.trim());
+  // from these query parameters, so each one is checked, and a case variant the proxy cannot
+  // tell from them is unknown.
+  for (const name of new Set(query.keys())) {
+    if (QUERY_NAMES.includes(name)) {
+      for (const value of query.getAll(name)) ids.add(value.trim());
+    } else if (QUERY_NAMES.some((known) => known.toLowerCase() === name.toLowerCase())) {
+      return {
+        kind: "unknown",
+        reason: `the query parameter ${name} is a case variant of templateId or template_id`,
+      };
+    }
   }
   const media = mediaType(headers);
   if (media === "application/json") {
+    const text = body === undefined ? "" : new TextDecoder().decode(body);
     let id: string | undefined;
     try {
-      id =
-        body === undefined ? undefined : templateIdOf(JSON.parse(new TextDecoder().decode(body)));
+      id = templateIdOf(JSON.parse(text));
     } catch {
       id = undefined;
+    }
+    if (id !== undefined && repeatsTemplateKey(text)) {
+      return {
+        kind: "unknown",
+        reason:
+          "the canonical JSON body repeats archetype_details, template_id or value in one object, also in another case",
+      };
     }
     if (id === undefined) {
       return {
@@ -87,6 +102,48 @@ export function sentTemplates(
   }
   ids.delete("");
   return { kind: "known", ids: [...ids] };
+}
+
+const QUERY_NAMES: readonly string[] = ["templateId", "template_id"];
+const TEMPLATE_KEYS: readonly string[] = ["archetype_details", "template_id", "value"];
+
+/**
+ * Tells whether one object of a JSON text that parses holds `archetype_details`, `template_id` or
+ * `value` twice, compared without case, since a CDR's parser may keep another duplicate than
+ * `JSON.parse` (RFC 8259 §4: names "SHOULD be unique").
+ */
+export function repeatsTemplateKey(text: string): boolean {
+  const objects: { keys: Set<string>; expectKey: boolean }[] = [];
+  const stack: ("object" | "array")[] = [];
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at];
+    const top = objects.at(-1);
+    if (char === '"') {
+      let end = at + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      const isKey = stack.at(-1) === "object" && top?.expectKey === true;
+      if (isKey && top !== undefined) {
+        const key: unknown = JSON.parse(text.slice(at, end + 1));
+        const folded = typeof key === "string" ? key.toLowerCase() : "";
+        if (TEMPLATE_KEYS.includes(folded)) {
+          if (top.keys.has(folded)) return true;
+          top.keys.add(folded);
+        }
+        top.expectKey = false;
+      }
+      at = end;
+    } else if (char === "{") {
+      stack.push("object");
+      objects.push({ keys: new Set(), expectKey: true });
+    } else if (char === "[") {
+      stack.push("array");
+    } else if (char === "}" || char === "]") {
+      if (stack.pop() === "object") objects.pop();
+    } else if (char === "," && stack.at(-1) === "object" && top !== undefined) {
+      top.expectKey = true;
+    }
+  }
+  return false;
 }
 
 /** Returns `archetype_details.template_id.value` of a canonical JSON composition, if it has one. */

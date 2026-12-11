@@ -7,6 +7,7 @@ import {
   createProxyHarness,
   PROXY_BASE,
   type ProxyHarness,
+  STUB_BASE_PATH,
 } from "../../../tests/fixtures/proxy-harness";
 import {
   STUB_CDR_PASSWORD,
@@ -14,6 +15,7 @@ import {
   STUB_EHR,
   STUB_TEMPLATE,
 } from "../../../tests/fixtures/stub-cdr";
+import { CdrCredential } from "../cdr/config";
 import { serveProxy } from "./proxy";
 
 let harness: ProxyHarness;
@@ -113,7 +115,115 @@ describe("what the proxy relays of the CDR's answer", () => {
   });
 });
 
+describe("the credential never leaves in a Location", () => {
+  const FORMS = new CdrCredential(CDR_AUTHORIZATION, "CDR_PASSWORD_FILE").echoForms();
+  const CREATE = `${EHR}/composition`;
+  const ECHOES = [
+    STUB_CDR_PASSWORD,
+    encodeURIComponent(`${STUB_CDR_USERNAME}:${STUB_CDR_PASSWORD}`),
+    CDR_AUTHORIZATION.slice("Basic ".length),
+  ];
+
+  async function expectClean(response: Response) {
+    const text = await textOf(response);
+    for (const form of FORMS) expect(text).not.toContain(form);
+  }
+
+  for (const status of [201, 303]) {
+    for (const [kind, base] of [
+      ["absolute", () => harness.cdrBase],
+      ["path-absolute", () => STUB_BASE_PATH],
+    ] as const) {
+      it.each(ECHOES)(`redacts an echo in a ${kind} Location of a ${status} (%s)`, async (echo) => {
+        harness.stub.answerNext(CREATE, {
+          status,
+          headers: { Location: `${base()}/ehr/${STUB_EHR.active}/composition/${echo}::x::1` },
+        });
+        const response = await harness.call("POST", CREATE, {
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        expect(response.status).toBe(status);
+        expect(response.headers.get("location")).toMatch(new RegExp(`^${PROXY_BASE}/ehr/`));
+        await expectClean(response);
+      });
+    }
+  }
+
+  it.each(ECHOES)(
+    "answers 502 for a redirect outside the base that echoes it (%s)",
+    async (echo) => {
+      harness.stub.answerNext(CREATE, {
+        status: 302,
+        headers: { Location: `https://elsewhere.example.test/${echo}` },
+      });
+      const response = await harness.call("POST", CREATE, {
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      expect(response.status).toBe(502);
+      expect(response.headers.get("location")).toBeNull();
+      await expectClean(response);
+    },
+  );
+});
+
 describe("request bodies", () => {
+  it("answers 413 from a declared Content-Length over CDR_MAX_REQUEST_BYTES without reading the body (RFC 9110 §15.5.14)", async () => {
+    const token = await harness.token();
+    const request = new Request(`${PROXY_BASE}${EHR}/composition`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Content-Length": "999999",
+      },
+      body: "{}",
+    });
+    const before = harness.stub.received.length;
+    const response = await serveProxy(
+      request,
+      { kind: "plain" },
+      harness.context({}, { maxRequestBytes: 16 }),
+    );
+    expect(response.status).toBe(413);
+    expect(request.bodyUsed).toBe(false);
+    expect(harness.stub.received.length).toBe(before);
+  });
+
+  const streamed = async (chunks: string[], maxRequestBytes: number) => {
+    const token = await harness.token();
+    // NOTE: WHATWG Fetch, RequestInit `duplex`: a stream body needs "half"; the DOM typings the
+    // project compiles against do not list it yet, so the init is a value, not a literal.
+    const init = {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    };
+    const request = new Request(`${PROXY_BASE}${EHR}/composition`, init);
+    expect(request.headers.get("content-length")).toBeNull();
+    return serveProxy(request, { kind: "plain" }, harness.context({}, { maxRequestBytes }));
+  };
+
+  it("answers 413 for a chunked body without Content-Length once it passes the limit", async () => {
+    const before = harness.stub.received.length;
+    const response = await streamed(["0123456789", "0123456789"], 16);
+    expect(response.status).toBe(413);
+    expect(harness.stub.received.length).toBe(before);
+  });
+
+  it("forwards a chunked body without Content-Length under the limit whole", async () => {
+    const response = await streamed(['{"a":', '"b"}'], 16);
+    expect(response.status).toBe(201);
+    expect(harness.stub.received.at(-1)?.body).toBe('{"a":"b"}');
+  });
+
   it("answers a 2 MiB body with no token 401 before it reads the body (RFC 6750 §3.1)", async () => {
     const request = new Request(`${PROXY_BASE}${EHR}/composition`, {
       method: "POST",

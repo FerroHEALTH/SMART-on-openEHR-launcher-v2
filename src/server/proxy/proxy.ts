@@ -174,7 +174,7 @@ async function handle(
     return fail({
       kind: "invalid_request",
       description:
-        "the access token is sent in more than one way: send it in the Authorization header only (RFC 6750 §2)",
+        "the access token is sent in more than one way: send it in the Authorization header only (RFC 6750 section 2)",
     });
   }
   const forwarding: ForwardContext = {

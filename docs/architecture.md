@@ -1163,7 +1163,8 @@ URI) shows on a launcher page and never redirects (`rfc6749 §4.1.2.1`).
 | Case | Status | `WWW-Authenticate` |
 |---|---|---|
 | no `Authorization` header, or one of another scheme (`Basic`) | 401 | `Bearer realm="<proxy base>"` (UserInfo: `realm="{origin}/auth/userinfo"`), no `error` (`rfc6750 §3.1`: an "unsupported authentication method" gets no error code) |
-| a token in `access_token` (query or form body), alone or with the header, or a `Bearer` header that is not `Bearer <b64token>` | 400 | `error="invalid_request"` (`rfc6750 §2.1`, `§3.1`) |
+| a token in `access_token` in the query, alone or with the header; in a form body with the header (at UserInfo also alone, T8); or a `Bearer` header that is not `Bearer <b64token>` | 400 | `error="invalid_request"` (`rfc6750 §2.1`, `§3.1`) |
+| at the proxy, a token in a form body `access_token` with no `Authorization` header (P8) | 401 | `Bearer realm="<proxy base>"`, no `error` (`rfc6750 §3.1`: an unsupported method carries no credential the proxy reads) |
 | bad signature, expired, wrong `aud`, wrong `typ`, malformed | 401 | `error="invalid_token"`, `error_description` naming the cause |
 | scope does not cover the request | 403 | `error="insufficient_scope"`, `scope="<the narrowest scope that would cover it>"`, `error_description` naming the needed and the held scopes |
 | `patient/` scope on another EHR | 403 | `error="insufficient_scope"`, `scope="user/composition-<T>.r"`, `error_description` naming the token's `ehrId` and the requested one |
@@ -1339,10 +1340,10 @@ specification governs these: our own design unless a section is cited):
   decoded segments in one canonical encoding (RFC 3986 §2.1, §2.3), never
   the bytes as sent, so the CDR reads the path the proxy checked.
 - **The token first.** The proxy checks the bearer token before it reads a
-  request body, so an unauthenticated request costs no buffering; an
-  `access_token` in a form body is therefore refused only next to a valid
-  header (400 `invalid_request`), and a form body without a header is 401
-  like any request without a token. An access token whose refresh family is
+  request body, so an unauthenticated request costs no buffering. An
+  `access_token` in the query is 400 `invalid_request`; one in a form body
+  is 400 `invalid_request` next to the header, and alone it is 401 with no
+  error code, like any request without a token (P8). An access token whose refresh family is
   revoked (a code or refresh token presented again) is 401
   `invalid_token`, as at introspection (RFC 6749 §4.1.2, section 1.2). The
   app's abort signal ends every CDR exchange of the request.
@@ -2029,7 +2030,8 @@ asserted negative test.
 | a composition write whose template the proxy cannot read (canonical XML, differing template headers) under a template pattern; a read at `version_at_time` under one | 403 naming `composition-*` | `its-rest docs/overview/Requests_and_responses.md`; our own design | 3.10 |
 | EHR creation, EHR_STATUS, directory and contribution writes, lookup by subject, Demographic and Admin APIs | 403 | no family names them | 3.10 |
 | a path outside ITS-REST 1.1.0, an empty or dot segment, a bad percent-encoding, a segment that decodes to `/`, `\`, `;` or a control character, a version of another versioned composition | 404, never forwarded | the proxy is not an open proxy | 3.10 |
-| `access_token` in the query or a form body at the proxy | 400 `invalid_request` | `rfc6750 §2.2`, `§3.1` | 3.10 |
+| `access_token` in the query at the proxy, or in a form body next to the `Authorization` header | 400 `invalid_request` | `rfc6750 §2.2`, `§3.1` | 3.10 |
+| `access_token` in a form body at the proxy with no `Authorization` header | 401, bare `Bearer` challenge | `rfc6750 §3.1` (an unsupported method); P8 | 3.10 |
 | a CDR that refuses the launcher's credential, redirects, is unreachable, answers too much, breaks off a buffered answer, or answers a list read with a status other than 200 | 502 | `rfc9110 §15.6.3` | 3.10 |
 | a CDR past the connect or request timeout | 504 | `rfc9110 §15.6.5` | 3.10 |
 | a proxy request body over `CDR_MAX_REQUEST_BYTES` | 413 | `rfc9110 §15.5.14` | 3.10 |
@@ -2100,6 +2102,7 @@ corrected D6, S4 and S7 and changed P1.
 | P5: `OPTIONS /` is forwarded for any valid token | our own design (capability data, no record data) | none |
 | P6: `user/` scopes are held to the patient's own EHR when the simulated user is a patient | `sal scopes-and-launch-context`; the policy is our own design | none |
 | P7: template and stored-query lists are filtered to what the scopes cover | `sal scopes-and-launch-context` (results omitted) | none |
+| P8: the proxy checks the token before it reads a body, so `access_token` in the query is 400 `invalid_request`, in a form body with the header 400 `invalid_request`, and in a form body alone 401 with a bare challenge; this differs from UserInfo (T8), which reads its small form first and answers 400 | `rfc6750 §2.2`, `§3.1`; the order is our own design | decided on #22 (owner delegated), 2026-12-11 |
 | D1: the launch options code, `launch`, the code, the refresh token and the session are sealed with JWE (`dir`, `A256GCM`) | RFC 7516; `rfc7518 §4.5`, `§5.3`; `rfc9700 §4.3` | none |
 | D2: an in-memory store of spent ids for codes, assertion `jti`s and refresh families, lost on restart, one replica | `rfc6749 §4.1.2`; `sal client-confidential-asymmetric`; `rfc9700 §4.14.2`; the store is our own design | none |
 | D3: `prompt=none` uses a sealed session cookie from the simulated sign-in | `oidc core §3.1.2.1`, `§3.1.2.6` | none |

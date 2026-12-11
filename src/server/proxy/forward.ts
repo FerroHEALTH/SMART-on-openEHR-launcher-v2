@@ -359,9 +359,11 @@ export async function forward(
   }
   const location = reply.value.headers.location;
   if (typeof location === "string") {
-    const rewritten = rewriteCdrUrl(location, url, rewrite);
+    // NOTE: no specification governs this: our own design; the Location is redacted before it is
+    // resolved and again after, since resolving may percent-encode an echo of the credential.
+    const rewritten = rewriteCdrUrl(replaceText(location, split.secrets), url, rewrite);
     if (rewritten !== undefined) {
-      out.set("location", rewritten);
+      out.set("location", replaceText(rewritten, split.secrets));
     } else if (status >= 300 && status < 400) {
       body.resume();
       return err({
