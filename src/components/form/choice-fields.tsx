@@ -110,7 +110,11 @@ export function SelectField<C extends string>({
   );
 }
 
-/** Renders a radio group as a fieldset with a legend, a description per choice and an error. */
+/**
+ * Renders a radio group with a legend, a description per choice and an error. The radiogroup is
+ * the one group: it takes its name from the legend and its description from the help line and the
+ * error, and the fieldset around it is layout only (WCAG 2.2 SC 1.3.1, 4.1.2).
+ */
 export function RadioGroupField<T extends string>({
   label,
   description,
@@ -119,11 +123,15 @@ export function RadioGroupField<T extends string>({
   const field = useFieldContext<T>();
   const value = useStore(field.store, (state) => state.value);
   const wiring = useFieldWiring(description !== undefined);
+  const legendId = `${wiring.id}-legend`;
   return (
-    <FieldSet data-invalid={wiring.invalid || undefined}>
-      <FieldLegend variant="label">{label}</FieldLegend>
+    <FieldSet role="none" data-invalid={wiring.invalid || undefined}>
+      <FieldLegend id={legendId} variant="label">
+        {label}
+      </FieldLegend>
       <FieldHelp id={wiring.descriptionId}>{description}</FieldHelp>
       <RadioGroup
+        aria-labelledby={legendId}
         name={field.name}
         value={value}
         onValueChange={(next) => {
@@ -136,7 +144,7 @@ export function RadioGroupField<T extends string>({
         {choices.map((choice) => {
           const id = `${wiring.id}-${choice.value}`;
           return (
-            <Field key={choice.value} orientation="horizontal">
+            <Field key={choice.value} role="none" orientation="horizontal">
               <RadioGroupItem
                 id={id}
                 value={choice.value}
@@ -162,8 +170,9 @@ export function RadioGroupField<T extends string>({
 }
 
 /**
- * Renders a single-choice toggle group with a legend. The chosen item shows a check icon, so
- * the choice never rests on colour alone (WCAG 2.2 SC 1.4.1).
+ * Renders a single-choice toggle group with a legend. Radix gives a single-choice toggle group the
+ * radiogroup role, so it takes the name and description as {@link RadioGroupField} does. The
+ * chosen item shows a check icon, so the choice never rests on colour alone (WCAG 2.2 SC 1.4.1).
  */
 export function ToggleGroupField<T extends string>({
   label,
@@ -173,10 +182,14 @@ export function ToggleGroupField<T extends string>({
   const field = useFieldContext<T>();
   const value = useStore(field.store, (state) => state.value);
   const wiring = useFieldWiring(description !== undefined);
+  const legendId = `${wiring.id}-legend`;
   return (
-    <FieldSet data-invalid={wiring.invalid || undefined}>
-      <FieldLegend variant="label">{label}</FieldLegend>
+    <FieldSet role="none" data-invalid={wiring.invalid || undefined}>
+      <FieldLegend id={legendId} variant="label">
+        {label}
+      </FieldLegend>
       <ToggleGroup
+        aria-labelledby={legendId}
         type="single"
         variant="outline"
         spacing={0}
