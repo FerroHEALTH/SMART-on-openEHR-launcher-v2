@@ -166,6 +166,7 @@ export const smartConfigurationSchema = z
       z.enum(["RS384", "ES384"]),
     ).optional(),
     response_types_supported: nonEmpty(z.literal("code")).optional(),
+    response_modes_supported: z.tuple([z.literal("query")]).optional(),
     // NOTE: SMART App Launch 2.2, Conformance: "S256 SHALL be included ... plain SHALL NOT".
     code_challenge_methods_supported: nonEmpty(z.literal("S256")),
     scopes_supported: nonEmpty(offeredScope).optional(),
@@ -206,6 +207,18 @@ export const smartConfigurationSchema = z
         code: "custom",
         path: ["authorization_endpoint"],
         message: "is required with launch-ehr or launch-standalone",
+      });
+    }
+    // NOTE: RFC 8414 §2, response_modes_supported: "If omitted, the default is
+    // ["query", "fragment"]", and the authorize endpoint answers in the query only.
+    if (
+      document.authorization_endpoint !== undefined &&
+      document.response_modes_supported === undefined
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["response_modes_supported"],
+        message: "is required with authorization_endpoint, or it defaults to query and fragment",
       });
     }
   });
@@ -275,6 +288,10 @@ export function buildSmartConfiguration(
     // NOTE: SMART on openEHR, Authentication, "Deprecated Flows": the authorization code flow
     // only, so code is the one response type.
     response_types_supported: isServed(["authorize"], features) ? ["code"] : undefined,
+    // NOTE: RFC 8414 §2: an omitted response_modes_supported defaults to ["query", "fragment"];
+    // SMART App Launch 2.2, Conformance, neither requires nor forbids the member. The authorize
+    // endpoint redirects with its parameters in the query only.
+    response_modes_supported: isServed(["authorize"], features) ? ["query"] : undefined,
     // NOTE: SMART App Launch 2.2, App Launch, PKCE: S256 is checked at authorize and token.
     code_challenge_methods_supported: isServed(["authorize", "token"], features)
       ? ["S256"]

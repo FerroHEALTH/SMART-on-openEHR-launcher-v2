@@ -35,6 +35,7 @@ const COMPLETE: SmartConfiguration = {
   token_endpoint_auth_methods_supported: ["client_secret_basic", "private_key_jwt"],
   token_endpoint_auth_signing_alg_values_supported: ["RS384", "ES384"],
   response_types_supported: ["code"],
+  response_modes_supported: ["query"],
   code_challenge_methods_supported: ["S256"],
   scopes_supported: [
     "openid",
@@ -182,6 +183,15 @@ describe("buildSmartConfiguration with features pending", () => {
     expect(document.code_challenge_methods_supported).toBeUndefined();
     expect(document.response_types_supported).toEqual(["code"]);
   });
+
+  it("states the query response mode only while authorize is served (RFC 8414 §2)", () => {
+    expect(buildSmartConfiguration(ISSUER, without("token")).response_modes_supported).toEqual([
+      "query",
+    ]);
+    expect(
+      buildSmartConfiguration(ISSUER, without("authorize")).response_modes_supported,
+    ).toBeUndefined();
+  });
 });
 
 describe("the served document", () => {
@@ -276,6 +286,14 @@ describe("smartConfigurationSchema refuses", () => {
   it("sso-openid-connect without an issuer or a jwks_uri", () => {
     expect(refused({ issuer: undefined })).toBe(false);
     expect(refused({ jwks_uri: undefined })).toBe(false);
+  });
+
+  it.each([
+    ["an omitted response_modes_supported, which means query and fragment", undefined],
+    ["the fragment mode", ["query", "fragment"]],
+    ["the form_post mode", ["form_post"]],
+  ])("an authorization_endpoint with %s (RFC 8414 §2, response_modes_supported)", (_, modes) => {
+    expect(refused({ response_modes_supported: modes })).toBe(false);
   });
 
   it("a launch capability without an authorization_endpoint", () => {

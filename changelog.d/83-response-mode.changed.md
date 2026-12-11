@@ -1,0 +1,1 @@
+- `smart-configuration` states `response_modes_supported: ["query"]` once `authorization_endpoint` is listed, because an omitted list means `["query", "fragment"]` and the authorize endpoint answers in the query only (RFC 8414 §2).
