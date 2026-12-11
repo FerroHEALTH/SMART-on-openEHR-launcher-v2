@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { z } from "zod";
+import { type ClientId, clientIdSchema } from "../../lib/launch/ids";
 import {
   REMOTE_CDR_AUTH_KINDS,
   REQUEST_SIMULATED_ERRORS,
@@ -22,7 +23,7 @@ import type { ProxyFailure } from "./errors";
 /** What a verified access token grants at the proxy. */
 export interface ProxyToken {
   readonly sub: string;
-  readonly clientId: string;
+  readonly clientId: ClientId;
   readonly scopes: ScopeSet;
   /** The EHR in context, when the launch had one. */
   readonly ehrId: string | undefined;
@@ -39,7 +40,7 @@ export interface ProxyToken {
 /** The claims of a verified access token the proxy reads; the rest are ignored. */
 const claimsSchema = z.object({
   sub: z.string().min(1),
-  client_id: z.string().min(1),
+  client_id: clientIdSchema,
   aud: z.union([z.string(), z.array(z.string())]),
   scope: z.string().optional(),
   ehrId: z.string().min(1).optional(),

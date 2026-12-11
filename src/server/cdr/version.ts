@@ -2,15 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Clock } from "../clock";
+import { type Logger, serverLog } from "../log/logger";
 import { type CdrAnswer, type CdrClient, CdrError, createCdrClient } from "./client";
 import type { CdrConfig } from "./config";
 import { transportFetch } from "./fetch";
-import {
-  type ItsRestVersion,
-  optionsSchema,
-  SUPPORTED_ITS_REST_VERSIONS,
-  supportedItsRestVersion,
-} from "./its-rest-version";
+import { type ItsRestVersion, optionsSchema, supportedItsRestVersion } from "./its-rest-version";
 
 /** Returns the ITS-REST release of the configured CDR, or `undefined` while it is unknown. */
 export type ItsRestVersionSource = () => Promise<ItsRestVersion | undefined>;
@@ -34,7 +30,7 @@ export function itsRestVersionSource(
   config: Pick<CdrConfig, "itsRestVersion">,
   client: CdrClient,
   clock: Clock,
-  warn: (line: string) => void = console.warn,
+  logger: Logger = serverLog,
 ): ItsRestVersionSource {
   const configured = config.itsRestVersion;
   if (configured !== undefined) return () => Promise.resolve(configured);
@@ -46,7 +42,7 @@ export function itsRestVersionSource(
     if (failedAt !== undefined && clock.now() < failedAt + VERSION_RETRY_SECONDS) {
       return Promise.resolve(undefined);
     }
-    pending ??= detect(client, warn).then(
+    pending ??= detect(client, logger).then(
       (version) => {
         detected = version;
         failedAt = version === undefined ? clock.now() : undefined;
@@ -81,12 +77,7 @@ export function configuredVersionSource(config: CdrConfig, clock: Clock): ItsRes
   return itsRestVersionSource(config, client, clock);
 }
 
-const HINT = "discovery leaves version out; set CDR_ITS_REST_VERSION to name the release";
-
-async function detect(
-  client: CdrClient,
-  warn: (line: string) => void,
-): Promise<ItsRestVersion | undefined> {
+async function detect(client: CdrClient, logger: Logger): Promise<ItsRestVersion | undefined> {
   let answer: CdrAnswer;
   try {
     answer = await client.options();
@@ -94,19 +85,17 @@ async function detect(
     if (!(error instanceof CdrError)) throw error;
     // NOTE: SMART on openEHR, Service Discovery, "Services": version is optional, so a CDR that
     // cannot answer leaves it out of discovery rather than failing it.
-    warn(`cdr: OPTIONS / failed (${error.kind}); ${HINT}`);
+    logger.log({ event: "cdr.version-unknown", reason: "options-failed", problem: error.kind });
     return undefined;
   }
   const parsed = answer.kind === "json" ? optionsSchema.safeParse(answer.body) : undefined;
   if (parsed === undefined || !parsed.success) {
-    warn(`cdr: OPTIONS / answered without restapi_specs_version; ${HINT}`);
+    logger.log({ event: "cdr.version-unknown", reason: "no-version" });
     return undefined;
   }
   const version = supportedItsRestVersion(parsed.data.restapi_specs_version);
   if (version === undefined) {
-    warn(
-      `cdr: OPTIONS / reports a release outside ${SUPPORTED_ITS_REST_VERSIONS.join(", ")}; ${HINT}`,
-    );
+    logger.log({ event: "cdr.version-unknown", reason: "unsupported-version" });
   }
   return version;
 }

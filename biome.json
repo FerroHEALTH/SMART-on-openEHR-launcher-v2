@@ -75,6 +75,16 @@
   },
   "overrides": [
     {
+      "includes": ["src/server/**", "src/routes/**", "src/lib/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": { "level": "error", "options": { "allow": [] } }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/components/ui/**", "src/hooks/**", "src/lib/highlighter.tsx"],
       "linter": {
         "rules": {

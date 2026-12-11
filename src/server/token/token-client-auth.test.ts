@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { type CryptoKey, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AUTH_ORIGIN,
   directStandaloneInput,
@@ -13,6 +13,7 @@ import {
   VERIFIER,
 } from "../../../tests/fixtures/authorize";
 import { TEST_CLIENT_SECRET } from "../../../tests/fixtures/launch-options";
+import { captureStderr } from "../../../tests/fixtures/log-capture";
 import { createTokenHarness, type TokenHarness } from "../../../tests/fixtures/token-harness";
 import { toErrorDescription } from "../authorize/outcome";
 import { JWT_BEARER_ASSERTION } from "./client-assertion";
@@ -449,5 +450,101 @@ describe("the client assertion audience of a launch (decision T10; RFC 10070 §4
       exchange(await code(kind), assertionForm(await assertion(kind, { aud: aud(kind) }, typ))),
     );
     await expectExact(response, 400, "invalid_client", description(kind));
+  });
+});
+
+describe("what the token endpoint logs (reliability.md, Secrets and data)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("logs a wrong secret as one refusal, with no secret, code, verifier or token (ASVS 5.0 16.3.1)", async () => {
+    const good = await code("symmetric");
+    const wrong = await code("symmetric");
+    const stderr = captureStderr();
+    const issued = await h.postToken(
+      path("symmetric"),
+      exchange(good),
+      T0,
+      basic("my-app", TEST_CLIENT_SECRET),
+    );
+    expect(issued.status).toBe(200);
+    const body: { access_token: string; refresh_token: string } = await issued.json();
+    const refused = await h.postToken(
+      path("symmetric"),
+      exchange(wrong),
+      T0,
+      basic("my-app", "wrong-secret-Zp3"),
+    );
+    expect(refused.status).toBe(401);
+    const text = stderr.text();
+    for (const secret of [
+      TEST_CLIENT_SECRET,
+      "wrong-secret-Zp3",
+      good,
+      wrong,
+      VERIFIER,
+      body.access_token,
+      body.refresh_token,
+    ]) {
+      expect(text).not.toContain(secret);
+    }
+    expect(stderr.lines()).toEqual([
+      {
+        time: expect.any(Number),
+        level: "info",
+        msg: "the token endpoint refused the client",
+        event: "token.client-auth-failed",
+        requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        clientId: "my-app",
+        method: "client_secret_basic",
+        status: 401,
+        reason: "invalid_client",
+      },
+    ]);
+  });
+
+  it("logs a replayed client assertion as one refusal, never the assertion", async () => {
+    const used = await assertion("asymmetric");
+    const stderr = captureStderr();
+    const first = await h.postToken(
+      path("asymmetric"),
+      exchange(await code("asymmetric"), assertionForm(used)),
+    );
+    expect(first.status).toBe(200);
+    const replayed = await h.postToken(
+      path("asymmetric"),
+      exchange(await code("asymmetric"), assertionForm(used)),
+    );
+    expect(replayed.status).toBe(400);
+    expect(stderr.text()).not.toContain(used);
+    expect(stderr.lines()).toMatchObject([
+      {
+        event: "token.client-auth-failed",
+        method: "private_key_jwt",
+        status: 400,
+        reason: "invalid_client",
+      },
+    ]);
+    expect(stderr.lines()).toHaveLength(1);
+  });
+
+  it("drops a client_id that does not parse, and logs no secret sent with it", async () => {
+    const stderr = captureStderr();
+    const response = await h.postToken(
+      path("symmetric"),
+      exchange(await code("symmetric"), {
+        client_id: "bad\u00e9id",
+        client_secret: "post-secret-W8k",
+      }),
+      T0,
+    );
+    expect(response.status).toBe(400);
+    expect(stderr.text()).not.toContain("post-secret-W8k");
+    const lines = stderr.lines();
+    expect(lines).toMatchObject([
+      { event: "token.client-auth-failed", method: "client_secret_post", reason: "invalid_client" },
+    ]);
+    expect(lines[0]).not.toHaveProperty("clientId");
   });
 });

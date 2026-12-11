@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { type CryptoKey, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AUTH_ORIGIN,
   directEhrInput,
@@ -15,6 +15,7 @@ import {
   VERIFIER,
 } from "../../../tests/fixtures/authorize";
 import { backendLaunchInput, TEST_CLIENT_SECRET } from "../../../tests/fixtures/launch-options";
+import { captureStderr } from "../../../tests/fixtures/log-capture";
 import { createTokenHarness, type TokenHarness } from "../../../tests/fixtures/token-harness";
 import {
   BACKEND_SIMULATED_ERRORS,
@@ -213,6 +214,10 @@ async function expectTokenError(response: Response, status: number, error: strin
 }
 
 describe("token-invalid-client at the code exchange (RFC 6749 §5.2)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("answers a public client with 400 invalid_client", async () => {
     const { sim: s, code } = await codeOf(
       withError(directStandaloneInput(), "token-invalid-client"),
@@ -244,6 +249,23 @@ describe("token-invalid-client at the code exchange (RFC 6749 §5.2)", () => {
     );
     expect(response.headers.get("www-authenticate")).toBe('Basic realm="token"');
     await expectTokenError(response, 401, "invalid_client");
+  });
+
+  it("logs the simulated refusal as simulated, so it never reads as a real one", async () => {
+    const { sim: s, code } = await codeOf(
+      withError(directStandaloneInput(), "token-invalid-client"),
+    );
+    const stderr = captureStderr();
+    await exchange(s, code);
+    expect(stderr.lines()).toMatchObject([
+      {
+        event: "token.client-auth-failed",
+        clientId: "my-app",
+        method: "none",
+        status: 400,
+        reason: "simulated-invalid_client",
+      },
+    ]);
   });
 
   it("lets a real refusal win: a wrong code_verifier is still invalid_grant", async () => {

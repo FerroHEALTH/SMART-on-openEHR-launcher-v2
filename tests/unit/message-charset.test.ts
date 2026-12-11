@@ -27,6 +27,7 @@ const NOT_MESSAGES: ReadonlyArray<readonly [string, string, string]> = [
   ["src/server/config/problems.ts", "\n    fix: run `", "the startup console layout"],
   ["src/server/config/problems.ts", "\n", "the startup console layout"],
   ["src/server/health/health-response.ts", "ok\n", "the plain-text health body"],
+  ["src/server/log/logger.ts", "\n", "the line end of a JSON Lines log line"],
   ["src/server/http/method-policy.ts", ".\n", "the line end of the plain-text 405 and 501 body"],
   ["src/server/introspect/response.ts", 'Basic realm="', "the RFC 7617 challenge quoting"],
   ["src/server/introspect/response.ts", '"', "the RFC 7617 challenge quoting"],

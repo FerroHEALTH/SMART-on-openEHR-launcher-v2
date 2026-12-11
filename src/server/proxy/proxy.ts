@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { ClientId } from "../../lib/launch/ids";
 import { err, ok, type Result } from "../../lib/result";
 import type { CdrConfig } from "../cdr/config";
 import type { CreateConnection } from "../cdr/transport";
@@ -9,6 +10,13 @@ import { type DiscoveryContext, type IssuerPath, resolveIssuerOptions } from "..
 import { openehrRestBase, plainIssuer } from "../discovery/issuer";
 import { answerOptions } from "../http/method-policy";
 import type { SigningKeys } from "../keys/key-ring";
+import {
+  cdrHostOf,
+  newRequestId,
+  type ProxyTokenRefusal,
+  type RequestId,
+  serverLog,
+} from "../log/logger";
 import { cdrTargetOf, type RemoteContext } from "../remote-cdr/context";
 import type { CdrTarget } from "../remote-cdr/descriptor";
 import type { SpentIdStore } from "../spent-ids";
@@ -154,6 +162,13 @@ function subjectOf(token: ProxyToken, context: ProxyContext, target: CdrTarget):
   };
 }
 
+/** A refused request, with the `client_id` of its token once the token verified. */
+interface HandleFailure {
+  readonly failure: ProxyFailure;
+  readonly realm: string;
+  readonly clientId?: ClientId | undefined;
+}
+
 async function handle(
   request: Request,
   issuerPath: IssuerPath,
@@ -161,7 +176,8 @@ async function handle(
   match: Extract<EndpointMatch, { kind: "endpoint" }>,
   segments: readonly string[],
   url: URL,
-): Promise<Result<Response, { failure: ProxyFailure; realm: string }>> {
+  requestId: RequestId,
+): Promise<Result<Response, HandleFailure>> {
   const plainRealm = openehrRestBase(plainIssuer(context.origin));
   const resolved = await resolveIssuerOptions(issuerPath, context);
   if (!resolved.ok) {
@@ -175,7 +191,8 @@ async function handle(
   }
   const issuer = resolved.value.issuer;
   const realm = openehrRestBase(issuer);
-  const fail = (failure: ProxyFailure) => err({ failure, realm });
+  let clientId: ClientId | undefined;
+  const fail = (failure: ProxyFailure) => err({ failure, realm, clientId });
   // NOTE: no specification governs this: our own design; the token is checked before a body is
   // read, so an unauthenticated request costs no buffering (docs/architecture.md section 3.10).
   const bearer = bearerFromHeader(
@@ -191,6 +208,7 @@ async function handle(
     context.spent,
   );
   if (!token.ok) return fail(token.error);
+  clientId = token.value.clientId;
   const issuerCdr = resolved.value.options.cdr;
   const tokenCdr = token.value.cdrChoice;
   if (
@@ -268,15 +286,18 @@ async function handle(
     forwarding,
   );
   if (!relayed.ok) {
-    if (relayed.error.kind === "bad-gateway" || relayed.error.kind === "gateway-timeout") {
-      // NOTE: reliability.md, logs carry ids and status codes only, never a token or a body.
-      // NOTE: SSRF R16: the host of a remote CDR is logged, never the credential or a body.
-      // NOTE: OWASP Logging Cheat Sheet, "Event data sources": the client id comes from the app,
-      // so it is logged as a JSON string, which escapes a line break.
-      const host = cdr.value.label === undefined ? "" : ` (${new URL(cdr.value.baseUrl).host})`;
-      console.error(
-        `proxy: ${request.method} for client ${JSON.stringify(token.value.clientId)}${host} failed: ${relayed.error.kind}`,
-      );
+    const kind = relayed.error.kind;
+    if (kind === "bad-gateway" || kind === "gateway-timeout") {
+      // NOTE: reliability.md, Secrets and data: the line carries ids and the status, never a token
+      // or a body; SSRF R16: a remote CDR is named by its host alone.
+      serverLog.log({
+        event: "proxy.relay-failed",
+        requestId,
+        clientId: token.value.clientId,
+        endpoint: match.endpoint.kind,
+        status: kind === "bad-gateway" ? 502 : 504,
+        remoteCdrHost: cdr.value.label === undefined ? undefined : cdrHostOf(cdr.value.baseUrl),
+      });
     }
     return fail(relayed.error);
   }
@@ -365,6 +386,7 @@ export async function serveProxy(
 ): Promise<Response> {
   const route = routeProxyRequest(request, issuerPath, await routeFlags(issuerPath, context));
   if (route.kind === "answer") return route.response;
+  const requestId = newRequestId();
   const outcome = await handle(
     request,
     issuerPath,
@@ -372,8 +394,33 @@ export async function serveProxy(
     route.match,
     route.segments,
     route.url,
+    requestId,
   );
-  return outcome.ok
-    ? outcome.value
-    : toProxyResponse(outcome.error.failure, outcome.error.realm, request.method.toUpperCase());
+  if (outcome.ok) return outcome.value;
+  const { failure, realm, clientId } = outcome.error;
+  const response = toProxyResponse(failure, realm, request.method.toUpperCase());
+  const reason = refusalOf(failure);
+  if (reason !== undefined) {
+    // NOTE: ASVS 5.0 16.3.1, 16.3.2: a refused token or scope is logged by its kind, never the
+    // token itself.
+    serverLog.log({
+      event: "proxy.token-refused",
+      requestId,
+      clientId,
+      status: reason === "insufficient_scope" ? 403 : 401,
+      reason,
+    });
+  }
+  return response;
+}
+
+function refusalOf(failure: ProxyFailure): ProxyTokenRefusal | undefined {
+  switch (failure.kind) {
+    case "no-token":
+    case "invalid_token":
+    case "insufficient_scope":
+      return failure.kind;
+    default:
+      return undefined;
+  }
 }
