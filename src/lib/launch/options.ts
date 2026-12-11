@@ -26,6 +26,18 @@ export const SIMULATED_ERRORS = [
 /** One simulated error. */
 export type SimulatedError = (typeof SIMULATED_ERRORS)[number];
 
+/**
+ * The simulated errors the proxy answers on every call, as `invalid_token` (RFC 6750 §3.1). They
+ * travel in the access token as the signed private claim `sim_error`.
+ */
+export const REQUEST_SIMULATED_ERRORS = [
+  "request-invalid-token",
+  "request-expired-token",
+] as const satisfies readonly SimulatedError[];
+
+/** One simulated error the proxy answers. */
+export type RequestSimulatedError = (typeof REQUEST_SIMULATED_ERRORS)[number];
+
 /** The simulated errors a backend service can meet: it has no authorize step and no refresh. */
 export const BACKEND_SIMULATED_ERRORS = [
   "token-invalid-client",

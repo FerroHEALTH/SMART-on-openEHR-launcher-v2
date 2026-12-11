@@ -214,6 +214,21 @@ export const SIMULATED_ERROR_LABELS: Readonly<Record<SimulatedError, string>> = 
   "request-expired-token": "Proxy: the access token has expired (invalid_token)",
 };
 
+/**
+ * The help text of the simulated error field: what the chosen error does, or the general rule
+ * when no error or a step error is chosen.
+ */
+export function simulatedErrorHelp(value: LaunchFormValues["simulatedError"]): string {
+  switch (value) {
+    case "request-invalid-token":
+      return "The token endpoint issues normal tokens, then the proxy refuses every call with 401 invalid_token, as for a token it cannot accept. Its error_description says the error was simulated.";
+    case "request-expired-token":
+      return "The token endpoint issues normal tokens with their real expiry, then the proxy refuses every call with 401 invalid_token, as for an expired token. Its error_description says the error was simulated.";
+    default:
+      return "The launcher answers with this error at its step.";
+  }
+}
+
 const errorChoice = (value: SimulatedError): Choice<SimulatedError> => ({
   value,
   label: SIMULATED_ERROR_LABELS[value],

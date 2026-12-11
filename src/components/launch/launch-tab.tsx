@@ -20,6 +20,7 @@ import {
   launchKindOf,
   launchKindParts,
   simulatedErrorChoices,
+  simulatedErrorHelp,
 } from "./choices";
 import {
   EhrPickerField,
@@ -56,6 +57,7 @@ export const LaunchTab = withForm({
       (state) => (state.fieldMeta.accessTokenLifetime?.errors.length ?? 0) > 0,
     );
     const framed = useStore(form.store, (state) => state.values.simulateEhrFrame);
+    const simulatedError = useStore(form.store, (state) => state.values.simulatedError);
     const cdrDescriptor = useStore(form.store, (state) => state.values.cdrDescriptor);
     const cdrAuth = useStore(form.store, (state) => state.values.cdrAuth);
     const cdrNamed = useStore(form.store, (state) => state.values.cdrUrl !== "");
@@ -135,7 +137,7 @@ export const LaunchTab = withForm({
             {(field) => (
               <field.SelectField
                 label="Simulated error"
-                description="The launcher answers with this error at its step."
+                description={simulatedErrorHelp(simulatedError)}
                 groups={simulatedErrorChoices(backend)}
               />
             )}

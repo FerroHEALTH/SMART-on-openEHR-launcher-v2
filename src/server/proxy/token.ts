@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { z } from "zod";
-import { REMOTE_CDR_AUTH_KINDS, type RemoteCdrChoice } from "../../lib/launch/options";
+import {
+  REMOTE_CDR_AUTH_KINDS,
+  REQUEST_SIMULATED_ERRORS,
+  type RemoteCdrChoice,
+  type RequestSimulatedError,
+} from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
 import { parseScope, type ScopeSet, toScopeSet } from "../../lib/scopes";
 import type { Clock } from "../clock";
@@ -10,6 +15,7 @@ import { type Issuer, openehrRestBase } from "../discovery/issuer";
 import { ArtefactError } from "../jose/artefact-error";
 import { verifyJwt } from "../jose/jwt";
 import type { SigningKeys } from "../keys/key-ring";
+import { simulatedDescription } from "../launch/simulated";
 import type { SpentIdStore } from "../spent-ids";
 import type { ProxyFailure } from "./errors";
 
@@ -26,6 +32,8 @@ export interface ProxyToken {
   readonly fam: string | undefined;
   /** The remote CDR the launch named, which an EHR launch's plain issuer does not (R1). */
   readonly cdrChoice: RemoteCdrChoice | undefined;
+  /** The request-time error the launch options ask the proxy to simulate, from `sim_error`. */
+  readonly simulatedError: RequestSimulatedError | undefined;
 }
 
 /** The claims of a verified access token the proxy reads; the rest are ignored. */
@@ -40,6 +48,7 @@ const claimsSchema = z.object({
   cdr_choice: z
     .strictObject({ auth: z.enum(REMOTE_CDR_AUTH_KINDS), descriptor: z.string().min(1) })
     .optional(),
+  sim_error: z.enum(REQUEST_SIMULATED_ERRORS).optional(),
 });
 
 function invalidToken(description: string): ProxyFailure {
@@ -109,5 +118,27 @@ export async function verifyProxyToken(
       claims.data.cdr_choice === undefined
         ? undefined
         : { kind: "remote", ...claims.data.cdr_choice },
+    simulatedError: claims.data.sim_error,
   });
+}
+
+const SIMULATED_PROBLEMS: Readonly<Record<RequestSimulatedError, string>> = {
+  "request-invalid-token": "the access token is invalid",
+  "request-expired-token": "the access token is expired",
+};
+
+/**
+ * Returns the refusal a verified token's launch options ask the proxy to simulate, or `undefined`
+ * when they ask for none.
+ *
+ * The caller asks only once every real check of the token has passed, and before the scopes and
+ * the CDR, so a real refusal always wins and a simulated one never reaches the CDR.
+ */
+export function simulatedTokenRefusal(token: ProxyToken): ProxyFailure | undefined {
+  if (token.simulatedError === undefined) return undefined;
+  // NOTE: RFC 6750 §3.1: invalid_token covers a token "expired, revoked, malformed, or invalid
+  // for other reasons", answered 401; the description says the launch options asked for it.
+  return invalidToken(
+    simulatedDescription(token.simulatedError, SIMULATED_PROBLEMS[token.simulatedError]),
+  );
 }

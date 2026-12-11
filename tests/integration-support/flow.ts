@@ -6,7 +6,11 @@ import { readFile } from "node:fs/promises";
 import { importJWK, SignJWT } from "jose";
 import { z } from "zod";
 import { ehrIdSchema, episodeIdSchema } from "../../src/lib/launch/ids";
-import { type LaunchOptions, parseLaunchOptions } from "../../src/lib/launch/options";
+import {
+  type LaunchOptions,
+  parseLaunchOptions,
+  type SimulatedError,
+} from "../../src/lib/launch/options";
 import { fixedClock } from "../../src/server/clock";
 import { importSealingKey } from "../../src/server/keys/sealing-key";
 import { encodeLaunchValue, encodeOptionsCode } from "../../src/server/launch/codec";
@@ -74,6 +78,8 @@ export interface LaunchSpec {
   readonly ehrId: string;
   readonly episodeId?: string;
   readonly userType?: "practitioner" | "patient";
+  /** A simulated error of the launch options; absent means a normal launch. */
+  readonly simulatedError?: SimulatedError;
 }
 
 /** The client id the lane registers for each client type. */
@@ -101,6 +107,7 @@ function launchOptions(spec: LaunchSpec): LaunchOptions {
     skipConsent: true,
     pkce: "s256-required",
     ...(spec.launchType === "ehr" ? { simulateEhrFrame: false } : {}),
+    ...(spec.simulatedError === undefined ? {} : { simulatedError: spec.simulatedError }),
   });
   if (!parsed.ok) throw new Error(parsed.error.description);
   return parsed.value;

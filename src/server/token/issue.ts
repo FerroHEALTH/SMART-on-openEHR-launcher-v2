@@ -11,6 +11,7 @@ import type { LauncherOrigin } from "../config/origin";
 import { type Issuer, openehrRestBase, userinfoEndpoint } from "../discovery/issuer";
 import { signJwt } from "../jose/jwt";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
+import { simulatedErrorClaim } from "../launch/simulated";
 import { smartStyleUrl } from "../style/smart-style";
 import {
   encodeRefreshToken,
@@ -144,6 +145,7 @@ export async function issueTokens(
         ...(input.ehrId === undefined ? {} : { need_patient_banner: banner }),
         fam: input.family,
         grant_scope: scope,
+        ...simulatedErrorClaim(input.options),
         // NOTE: RFC 9068 §6: a claim the app should not read is encrypted; `cdr` stays sealed
         // with the remote CDR key, which only the launcher holds (R1).
         ...(input.cdr === undefined ? {} : { cdr: input.cdr }),

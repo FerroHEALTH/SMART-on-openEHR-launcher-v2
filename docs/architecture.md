@@ -913,8 +913,10 @@ tokens SHOULD NOT be issued"; `expires_in` "SHOULD NOT exceed 300").
 - `fam`, `grant_scope` and `need_patient_banner` are private claims
   (`rfc9068 §2.2.2`) that introspection reads back (I3): the refresh
   family, the token response `scope` and the banner value.
-- A simulated request-time error (#24) travels as one more private claim.
-  Our own design.
+- A simulated request-time error (#24) travels as one more private claim,
+  `sim_error` (`request-invalid-token` or `request-expired-token`), in every
+  access token of the launch, refreshed ones included. The signature lets
+  the proxy trust it without trusting the app (G1). Our own design.
 
 **Refresh rotation.** Every refresh answer carries a new refresh token and
 spends the old one; a spent token presented again revokes its whole family
@@ -1197,6 +1199,20 @@ passed, so a real refusal always wins, and its `error_description` ends with
 | `authorize-invalid-scope` | authorize | redirect with `error=invalid_scope` and `state` (`rfc6749 §4.1.2.1`) |
 | `token-invalid-client` | code exchange, `client_credentials` | `invalid_client`: 401 with a `Basic` challenge after HTTP Basic, else 400; the code stays unspent (`rfc6749 §5.2`) |
 | `token-expired-refresh-token` | refresh | 400 `invalid_grant`; the code exchange succeeds and the refresh token is neither spent nor its family revoked (`rfc6749 §5.2`, `§6`) |
+
+The request-time errors (#24) are answered by the proxy on every call, for
+every client and launch type:
+
+| Option | Where | Answer |
+|---|---|---|
+| `request-invalid-token` | every proxied call | 401 `invalid_token`, `error_description` "the access token is invalid: simulated by the launch options (simulatedError request-invalid-token)" (`rfc6750 §3.1`) |
+| `request-expired-token` | every proxied call | 401 `invalid_token`, `error_description` "the access token is expired: simulated by the launch options (simulatedError request-expired-token)" (`rfc6750 §3.1`) |
+
+The proxy reads the choice from the token's signed `sim_error` claim after
+every real check of the token (signature, `typ`, `iss`, `aud`, `exp`, the
+claims, a revoked family, the CDR the token names), so a forged or really
+expired token gets its real refusal, and before it resolves the CDR, reads a
+body or checks a scope, so no simulated call reaches a CDR (G1).
 
 **Methods.** Every route states the methods it supports, and the launcher
 answers any other method before a handler or a page runs. A method RFC 9110
@@ -2279,6 +2295,7 @@ corrected D6, S4 and S7 and changed P1.
 | P6: `user/` scopes are held to the patient's own EHR when the simulated user is a patient | `sal scopes-and-launch-context`; the policy is our own design | none |
 | P7: template and stored-query lists are filtered to what the scopes cover | `sal scopes-and-launch-context` (results omitted) | none |
 | P9: the strict choices of patient AQL (A1 to A10 in section 3.10): no reverse solidus and a lexed subset of the grammar, containment `AND` and `OR` only in parentheses and no `NOT CONTAINS`, exact `EHR` and `ehr_id/value`, bindings only from the app, rebuilt `GET` query strings, latest by SEMVER and a stated tolerance for a CDR that overwrites a version in place, parameter values limited to numbers, booleans and `[A-Za-z0-9._:-]+`, parameters only as `WHERE` comparison values and the root predicate, an ITS-REST-only request shape with no body on `GET` and no leading zeros; and a path call's `openehr-ehr-id` or `ehr_id` held to its `{ehr_id}` for every token | `aql grammar`, `aql master03`; `its-rest docs/query/Request.md`; our own design, the strict option where A1 to A7 left a choice | decided on #23 (owner delegated, after the security review of #162), 2026-12-11 |
+| G1: `request-invalid-token` and `request-expired-token` travel as the signed private claim `sim_error` of every access token of the launch; the proxy answers 401 `invalid_token` after the token's real checks and before the CDR and the scopes. An expired token is pretended at the proxy only: the token keeps its real `exp` and `expires_in`, so the token endpoint, refresh, introspection (still active) and UserInfo behave as for a normal launch, and an app that refreshes ahead of `exp` still sends the call and meets the 401 | `rfc6750 §3.1`; `rfc9068 §2.2.2`; no specification governs this: our own design | decided on #24 (owner delegated), 2026-12-11 |
 | P8: the proxy checks the token before it reads a body, so `access_token` in the query is 400 `invalid_request`, in a form body with the header 400 `invalid_request`, and in a form body alone 401 with a bare challenge; this differs from UserInfo (T8), which reads its small form first and answers 400 | `rfc6750 §2.2`, `§3.1`; the order is our own design | decided on #22 (owner delegated), 2026-12-11 |
 | D1: the launch options code, `launch`, the code, the refresh token and the session are sealed with JWE (`dir`, `A256GCM`) | RFC 7516; `rfc7518 §4.5`, `§5.3`; `rfc9700 §4.3` | none |
 | D2: an in-memory store of spent ids for codes, assertion `jti`s and refresh families, lost on restart, one replica | `rfc6749 §4.1.2`; `sal client-confidential-asymmetric`; `rfc9700 §4.14.2`; the store is our own design | none |

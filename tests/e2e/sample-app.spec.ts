@@ -167,6 +167,36 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await expectNoAxeViolations(app);
   });
 
+  test("shows a simulated expired token as the proxy's 401 invalid_token (RFC 6750 §3.1)", async ({
+    page,
+    context,
+  }) => {
+    await page.goto(
+      "/?userType=patient&skipLogin=true&skipConsent=true&simulatedError=request-expired-token",
+    );
+    const opened = context.waitForEvent("page");
+    await page.getByRole("button", { name: "Launch", exact: true }).click();
+    const app = await opened;
+    await expect(app).toHaveURL(/\/sample-app\/?$/);
+    await expect(app.getByRole("region", { name: "Access token claims" })).toContainText(
+      '"sim_error": "request-expired-token"',
+    );
+    await app.getByRole("button", { name: "Read the EHR" }).click();
+    await expect(app.getByRole("status").filter({ hasText: /^EHR read: / })).toHaveText(
+      "EHR read: refused with status 401, error invalid_token.",
+    );
+    await expect(
+      app.getByRole("heading", { name: /WWW-Authenticate challenge \(Bearer/ }),
+    ).toBeVisible();
+    await expect(
+      app.getByRole("definition").filter({
+        hasText:
+          "the access token is expired: simulated by the launch options (simulatedError request-expired-token)",
+      }),
+    ).toBeVisible();
+    await expectNoAxeViolations(app);
+  });
+
   test("says when the tab holds no launch, and offers the ways to start one", async ({ page }) => {
     await page.goto("/sample-app/");
     await expect(page.getByText("No launch in this tab")).toBeVisible();
