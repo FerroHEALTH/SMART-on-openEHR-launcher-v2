@@ -16,46 +16,29 @@ there. Until then, run the launcher locally.
 
 ## Run it locally
 
-You need Node.js at the version in `.node-version` (26.15.0) and pnpm at the
-version `packageManager` in `package.json` names (12.28.0). Node.js 25 and
-later no longer bundle Corepack, so install it from npm once; it then
-provides the pinned pnpm:
+With Node.js at the version in `.node-version` (26.15.0) and pnpm at the
+version `packageManager` in `package.json` names (12.28.0)[^pnpm], clone the
+repository and run three commands in it:
 
 ```sh
-git clone https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2.git
-cd SMART-on-openEHR-launcher-v2
-npm install --global corepack
-corepack enable
 pnpm install
-```
-
-The server refuses to start without its sealing key, `LAUNCHER_ORIGIN` (the
-external origin every issuer and discovery URL is built from) and the CDR it
-reads demo EHRs from. Generate sandbox keys into `.keys/`, which git
-ignores, and load the environment the script prints. It sets
-`LAUNCHER_ORIGIN` to `http://localhost:3000` (`--port=<port>` changes the
-port):
-
-```sh
-pnpm keys:generate --print-env > .keys.env
-set -a && . ./.keys.env && set +a
-```
-
-Then name the CDR. `CDR_BASE_URL` is the ITS-REST root, ending in `/v1`.
-`CDR_AUTH` is `basic` or `none`; with `basic`, put the password in a file
-under `.keys/` and name it in `CDR_PASSWORD_FILE`, because a password in an
-environment variable is refused. For the public FerroEHR sandbox CDR, use
-the public demo login its documentation gives:
-
-```sh
-export CDR_BASE_URL=https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1
-export CDR_AUTH=basic CDR_USERNAME=<demo user> CDR_PASSWORD_FILE=.keys/cdr-password
+pnpm configure
 pnpm dev
 ```
 
-The launcher then answers at `http://localhost:3000`. Never commit a key.
-Without `LAUNCHER_SIGNING_KEY_FILE` the server generates a signing key at
-each start, so tokens from an earlier run stop verifying.
+`pnpm configure` asks which CDR to use (the public FerroEHR sandbox by
+default) and its login, then writes one git-ignored `.env` with every
+variable the launcher reads and a sandbox signing key in `.keys/`. The
+FerroEHR sandbox's public demo login is on its sign-in page,
+<https://sandbox.ferroehr.eu/>. `pnpm dev` reads `.env` itself, and a
+variable set in your environment wins over it. The launcher then answers at
+`http://localhost:3000`. When a value is missing or wrong, the server lists
+every problem at once and stops. `pnpm configure --help` shows the flags,
+and [Run your own instance](../run/self-hosting/) lists every variable.
+
+[^pnpm]: If `pnpm` is missing: Node.js 25 and later no longer bundle
+    Corepack, so install it once with `npm install --global corepack` and
+    `corepack enable`; it then provides the pinned pnpm.
 
 ## Or run the container
 
@@ -68,8 +51,9 @@ docker compose -f docker/compose.yml up --build --wait
 
 The launcher then answers at `http://localhost:8080`, on the loopback
 interface only. It points at the FerroEHR sandbox CDR without a credential,
-so the pickers show the CDR's 401 until you add `CDR_AUTH=basic`,
-`CDR_USERNAME` and `CDR_PASSWORD_FILE` in a compose override file.
+so the pickers show the CDR's 401 until you pass the CDR and the login
+`pnpm configure` wrote:
+`docker compose --env-file .env -f docker/compose.yml up --build --wait`.
 `LAUNCHER_PORT=8090` picks another port, and
 `docker compose -f docker/compose.yml down -v` throws the keys away.
 

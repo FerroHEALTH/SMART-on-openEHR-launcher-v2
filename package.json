@@ -27,9 +27,9 @@
     }
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node --env-file-if-exists=.env node_modules/vite/bin/vite.js dev",
     "build": "vite build",
-    "start": "node .output/server/index.mjs",
+    "start": "node --env-file-if-exists=.env .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "fix": "biome check --write .",
@@ -38,8 +38,10 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:setup": "node tests/setup/fresh-checkout.ts",
     "test:e2e:install": "playwright install --with-deps chromium",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "configure": "node scripts/dev/configure.ts",
     "keys:generate": "node scripts/dev/generate-sandbox-keys.mjs",
     "docs:dev": "pnpm --filter @smart-on-openehr-launcher/website dev",
     "docs:build": "pnpm --filter @smart-on-openehr-launcher/website build"

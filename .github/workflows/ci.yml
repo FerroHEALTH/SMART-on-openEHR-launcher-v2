@@ -198,7 +198,7 @@ jobs:
     name: build
     needs: install
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -207,6 +207,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm build
+      # A new developer's three commands (pnpm install, pnpm configure, pnpm dev),
+      # then pnpm build and pnpm start, in a temporary copy of the checkout.
+      - run: pnpm test:setup
 
   # The browser journeys: Playwright with the axe WCAG 2.2 AA scan, against
   # a production build of their own (`pnpm test:e2e` builds it per run).

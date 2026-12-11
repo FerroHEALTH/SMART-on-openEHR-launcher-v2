@@ -7,18 +7,17 @@
 // 32 random bytes in unpadded base64url for the JWE sealing key. Each file is mode 0600. It
 // refuses to overwrite a key unless `--replace` is given, so a setup never loses its keys by
 // accident; `--keep` leaves a complete set alone and succeeds. `--owner=<uid>:<gid>` hands the
-// keys to that user, such as the image's 65532. `--print-env` prints the matching environment,
-// with `LAUNCHER_ORIGIN` set to `http://localhost:<port>` (default 3000, the port of `pnpm dev`).
+// keys to that user, such as the image's 65532. The compose stack and the e2e journeys use it;
+// a local run uses `pnpm configure`, which writes `.env`.
 
 // Usage: node scripts/dev/generate-sandbox-keys.mjs [directory] [--replace | --keep]
-//        [--owner=<uid>:<gid>] [--print-env] [--port=<port>]
+//        [--owner=<uid>:<gid>]
 
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { chownSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const args = process.argv.slice(2);
-const printEnv = args.includes("--print-env");
 const keep = args.includes("--keep");
 const flag = args.includes("--replace") ? "w" : "wx";
 if (keep && flag === "w") {
@@ -35,12 +34,6 @@ if (owner === null) {
   process.exit(1);
 }
 const dir = resolve(args.find((arg) => !arg.startsWith("--")) ?? ".keys");
-const portArg = args.find((arg) => arg.startsWith("--port="));
-const port = portArg === undefined ? "3000" : portArg.slice("--port=".length);
-if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535) {
-  console.error(`--port must be a TCP port from 1 to 65535, not ${JSON.stringify(port)}`);
-  process.exit(1);
-}
 
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 
@@ -66,11 +59,4 @@ if (owner !== undefined) {
   for (const path of [dir, signingPath, sealPath]) chownSync(path, uid, gid);
 }
 
-if (printEnv) {
-  process.stdout.write(
-    `LAUNCHER_SIGNING_KEY_FILE=${signingPath}\nLAUNCHER_SEAL_KEY_FILE=${sealPath}\n` +
-      `LAUNCHER_ORIGIN=http://localhost:${port}\n`,
-  );
-} else {
-  console.warn(`${kept ? "kept the" : "wrote"} sandbox keys in ${dir}; never commit them`);
-}
+console.warn(`${kept ? "kept the" : "wrote"} sandbox keys in ${dir}; never commit them`);

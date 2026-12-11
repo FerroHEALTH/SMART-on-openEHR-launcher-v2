@@ -149,7 +149,7 @@ The artefacts the app or anyone else reads are signed with JWS.
 Each artefact names its `typ` in the protected header, and every endpoint
 refuses an artefact whose `typ` is not the one it expects (`rfc8725 §3.11`).
 An altered or expired artefact is refused, never repaired. The sealing key is
-a 256-bit symmetric key read from a file at start, never published, chosen by
+a 256-bit symmetric key read at start from `.env` or a file (section 4, C1), never published, chosen by
 `kid` so a rotated-out key still opens artefacts until they expire. Unlike the
 signing key it is secret-grade configuration, because it protects sandbox
 client secrets (section 3.8).
@@ -1102,13 +1102,14 @@ returns a remote CDR credential.
   secret-grade; it is still configuration, and the launch page and the
   discovery `description` say that tokens are signed with sandbox keys.
 - **The sealing key.** A 256-bit symmetric key for the JWE artefacts of
-  section 1.1, read from a file as one line of unpadded base64url, never
+  section 1.1, one line of unpadded base64url read from `LAUNCHER_SEAL_KEY` or
+  the file `LAUNCHER_SEAL_KEY_FILE` names (C1), never
   published, with a current and a previous key chosen by `kid`, the key's
   SHA-256 JWK thumbprint (`rfc7638 §3.2`). It protects sandbox client secrets, so it is
   secret-grade configuration.
 - **The remote CDR sealing key (R3).** A separate 32-byte key for the remote
-  CDR credential (section 3.12), read from a file, never an environment
-  value, never the signing or the sealing key. It protects other people's
+  CDR credential (section 3.12), read from `REMOTE_CDR_SEAL_KEY` or the file
+  `REMOTE_CDR_SEAL_KEY_FILE` names (C1), never the signing or the sealing key. It protects other people's
   CDR credentials, so it is secret-grade.
 
 A missing or unreadable key stops the server at startup (section 4).
@@ -1326,7 +1327,8 @@ request host, also on `GET`. Headers pass through by an allowlist that keeps
 "HTTP headers").
 
 **The CDR credential.** The proxy sends the launcher's own HTTP Basic
-credential, read from a file at start (section 4), and never the app's
+credential, read at start from `CDR_PASSWORD` or the file `CDR_PASSWORD_FILE`
+names (section 4, C1), and never the app's
 token. The credential never reaches a response, a log line, the client
 bundle, an image layer or a fixture, and a test asserts that no proxy
 response echoes it. Every CDR call has a connect and a request timeout; past
@@ -1726,27 +1728,36 @@ design.
 ## 4. The configuration model
 
 The server reads its configuration from the environment at start and
-validates it with a schema. A missing required value, a value that fails
-parsing or an unreadable file stops the server; no value falls back to a
-guess. A secret is always a file named by a `_FILE` variable, never an
-environment value. No specification governs the names: our own design.
+validates it with a schema. `pnpm dev` and `pnpm start` load a `.env` in the
+repository root first (Node's `--env-file-if-exists`), and a variable set in
+the environment wins over it; `pnpm configure` writes that `.env`, with every
+variable below, the optional ones commented out (`.env.example` shows the
+layout). A missing required value, a value that fails parsing or an
+unreadable file stops the server with every problem at once, each naming its
+variable and its fix; no value falls back to a guess. A secret other than the
+signing key comes from its variable or from the file its `_FILE` variable
+names, and both at once is refused (C1); the signing key, a multi-line PEM,
+comes from a file only. No specification governs the names: our own design.
 
 | Variable | Required | Example (public instance) | Meaning |
 |---|---|---|---|
-| `PORT` | no, default `8080` | `8080` | the listening port (the box contract) |
+| `PORT` | no, default `8080` in the image, `3000` outside it | `8080` | the listening port (the box contract); `pnpm dev` listens on it too |
 | `LAUNCHER_VERSION` | no | `0.2.0` | the version the footer shows; a release version (SemVer, no build metadata) links to its `v` tag; `0.0.0`, `dev`, `ci` or another build label shows `dev`; any other value stops the server; the image sets it from its `VERSION` build argument, and unset falls back to the `package.json` version of the build |
 | `LAUNCHER_REVISION` | no | `64374254…` (40 hex digits) | the full commit SHA the footer shows and links; `unknown` shows `unknown`, and any other value stops the server; the image sets it from its `REVISION` build argument, and unset falls back to `git rev-parse HEAD` at build time |
 | `LAUNCHER_ORIGIN` | yes | `https://launch.ferrohealth.eu` | the external origin, the base of every `iss`; never taken from a request header |
 | `LAUNCHER_SIGNING_KEY_FILE` | no | `/run/secrets/signing-key.pem` | the RSA signing key; unset generates one at start (section 3.8) |
 | `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` | no | | the previous signing key, published until its tokens expire |
-| `LAUNCHER_SEAL_KEY_FILE` | yes | `/run/secrets/seal-key` | the 256-bit sealing key of section 1.1, base64url |
-| `LAUNCHER_SEAL_KEY_PREVIOUS_FILE` | no | | the previous sealing key, used to open only |
+| `LAUNCHER_SEAL_KEY` | this or its `_FILE` | | the 256-bit sealing key of section 1.1, base64url; `pnpm configure` writes it into `.env` |
+| `LAUNCHER_SEAL_KEY_FILE` | this or the value | `/run/secrets/seal-key` | a file that holds the sealing key |
+| `LAUNCHER_SEAL_KEY_PREVIOUS` | no | | the previous sealing key, used to open only |
+| `LAUNCHER_SEAL_KEY_PREVIOUS_FILE` | no | | a file that holds the previous sealing key |
 | `LAUNCHER_FIXTURE_FILE` | no | the bundled `fixtures/ferroehr-sandbox.json` | the display fixture (section 3.11) |
 | `CDR_BASE_URL` | yes | `http://ferroehr:8080/ferroehr/rest/openehr/v1` | the full ITS-REST root including `/v1`; the proxy forwards only below it |
 | `CDR_PUBLIC_BASE_URL` | no | `https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1` | a further prefix the CDR uses in `Location` and `meta._href`, rewritten to the proxy base |
 | `CDR_AUTH` | yes | `basic` | `basic` or `none` |
 | `CDR_USERNAME` | with `basic` | `ferroehr-launcher` | not secret |
-| `CDR_PASSWORD_FILE` | with `basic` | `/run/secrets/cdr-password` | the CDR password; a password in an environment variable is refused |
+| `CDR_PASSWORD` | with `basic`, this or its `_FILE` | | the CDR password; `pnpm configure` writes it into `.env` |
+| `CDR_PASSWORD_FILE` | with `basic`, this or the value | `/run/secrets/cdr-password` | a file that holds the CDR password |
 | `CDR_CA_FILE` | no | | a PEM bundle for a configured CDR on a private CA; never applies to remote CDRs |
 | `CDR_CONNECT_TIMEOUT_MS` | no, default `2000` | `2000` | |
 | `CDR_REQUEST_TIMEOUT_MS` | no, default `30000` | `30000` | past it the proxy answers 504 |
@@ -1755,8 +1766,10 @@ environment value. No specification governs the names: our own design.
 | `CDR_STORED_QUERIES` | no, default `true` | `true` | `false` leaves out stored queries |
 | `CDR_ITS_REST_VERSION` | no | detected | overrides the `restapi_specs_version` read from `OPTIONS /` |
 | `REMOTE_CDR_MODE` | no, default `off` | `off` | `off`, `open` or `session` (section 3.12) |
-| `REMOTE_CDR_SEAL_KEY_FILE` | with `session` | `/run/secrets/remote-cdr-key` | the secret-grade key of R3, 32 bytes base64url |
-| `REMOTE_CDR_SEAL_KEY_PREVIOUS_FILE` | no | | for rotation |
+| `REMOTE_CDR_SEAL_KEY` | with `session`, this or its `_FILE` | | the secret-grade key of R3, 32 bytes base64url |
+| `REMOTE_CDR_SEAL_KEY_FILE` | with `session`, this or the value | `/run/secrets/remote-cdr-key` | a file that holds that key |
+| `REMOTE_CDR_SEAL_KEY_PREVIOUS` | no | | the previous key, for rotation |
+| `REMOTE_CDR_SEAL_KEY_PREVIOUS_FILE` | no | | a file that holds the previous key |
 | `REMOTE_CDR_ALLOW_HOSTS` | no | | when set, only these hostnames (OWASP Case 1) |
 | `REMOTE_CDR_DENY_CIDRS` | no | `167.233.172.220/32,2a01:4f8:1c16:5d4::1/128` | extra refused ranges |
 | `REMOTE_CDR_ALLOWED_PORTS` | no, default `443` | `443` | |
@@ -1764,9 +1777,11 @@ environment value. No specification governs the names: our own design.
 | `REMOTE_CDR_CHECKS_PER_MINUTE` | no, default `10` | | per client address |
 | `REMOTE_CDR_REQUESTS_PER_MINUTE` | no, default `300` | | per access token |
 
-The CDR password and the two sealing keys are secrets: they come from files
-only, are read under `src/server/`, and never reach a response, a log line,
-the client bundle, an image layer, a fixture or an issue. Logs carry request
+The CDR password and the two sealing keys are secrets: they come from their
+variable or a file (C1), are read under `src/server/`, and never reach a
+response, a log line, an error message, the client bundle, an image layer, a
+fixture or an issue. The deployed instances keep them in files (compose
+secrets); a local run keeps them in the git-ignored `.env`. Logs carry request
 ids, client ids and status codes, never a token, a client secret, a client
 assertion, a request body or a CDR response body.
 
@@ -1992,6 +2007,7 @@ corrected D6, S4 and S7 and changed P1.
 | E8: a missing fixture EHR is listed and cannot be newly picked; the table badges exceptions only | RM EHR IM §4.8.5; our own design | delegated to #26 |
 | E9: the episodes path counts below the directory root; a typed `episodeId` names any directory folder, or is opaque without a directory | `its-rest parameters/query/path.yaml`; our own design | delegated to #26 |
 | E10: `sub` is the fixture `id` of the signed-in patient or practitioner, never an `ehr_id`; an unlisted EHR's patient gets `patient:` and the base64url SHA-256 of `patient-sub:{ehr_id}`, an unlisted practitioner `practitioner:{id}`; neither is refused | `oidc core §2`, `§5.7`; the derivation is our own design | decided on #110 (owner delegated), 2026-12-11 |
+| C1: a sealing key or the CDR password may come from its environment variable (`.env` for a local run) or from the file its `_FILE` variable names; both at once is refused; the signing key stays a file; none ever reaches a response, a log line or an error message | no specification governs this: our own design; owner decision 2026-12-11 | decided 2026-12-11 on #123 |
 | M1: a method RFC 9110 Table 4 defines gets 405 with `Allow` where the route or page does not support it, an unrecognised method gets 501; a page allows `GET`, `HEAD` and `OPTIONS`; a path no route serves stays 404 | `rfc9110 §9.1`, `§10.2.1`, `§15.5.6`, `§15.6.2` | decided 2026-12-11 on #87 |
 | R1: a remote CDR credential is held for the browser session in a sealed cookie, never in a launch code or URL, and needs a registered client with exact redirect URIs | `rfc9700 §4.3`; ASVS 5.0 14.2.1; `rfc9068 §6`; RFC 7516; the model is our own design | none |
 | R2: the public instance runs `REMOTE_CDR_MODE=off` until #42's negative tests and a security review pass, then `session` | owner decision 2026-12-10 | the owner switches the mode |

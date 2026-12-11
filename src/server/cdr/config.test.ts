@@ -103,22 +103,71 @@ describe("loadCdrConfig", () => {
     expect((await refusal({ ...basic, CDR_BASE_URL: value })).message).toContain(message);
   });
 
-  it("refuses a password in an environment variable", async () => {
+  it("builds the Basic credential from the user name and CDR_PASSWORD (RFC 7617 §2)", async () => {
+    const config = await loadCdrConfig(
+      { ...basic, CDR_PASSWORD_FILE: undefined, CDR_PASSWORD: PASSWORD },
+      passwordFile,
+    );
+    const token = Buffer.from(`launcher:${PASSWORD}`, "utf8").toString("base64");
+    expect(config.credential?.header()).toBe(`Basic ${token}`);
+  });
+
+  it("refuses CDR_PASSWORD and CDR_PASSWORD_FILE set at once", async () => {
     expect((await refusal({ ...basic, CDR_PASSWORD: PASSWORD })).message).toBe(
-      "CDR_PASSWORD is refused: put the password in a file and name it in CDR_PASSWORD_FILE",
+      "CDR configuration refused: CDR_PASSWORD and CDR_PASSWORD_FILE are both set: keep one, the value or the file that holds it",
     );
   });
 
-  it.each(["CDR_USERNAME", "CDR_PASSWORD_FILE"])("refuses basic without %s", async (name) => {
-    expect((await refusal({ ...basic, [name]: undefined })).message).toBe(
-      "CDR_AUTH is basic, so CDR_USERNAME and CDR_PASSWORD_FILE are required",
+  it("refuses basic without CDR_USERNAME", async () => {
+    expect((await refusal({ ...basic, CDR_USERNAME: undefined })).message).toBe(
+      "CDR configuration refused: CDR_AUTH is basic, so CDR_USERNAME is required",
     );
   });
 
-  it("refuses none with a user name", async () => {
-    expect((await refusal({ ...basic, CDR_AUTH: "none" })).message).toContain(
-      "CDR_AUTH is none, so CDR_USERNAME and CDR_PASSWORD_FILE must be unset",
+  it("refuses basic without CDR_PASSWORD or CDR_PASSWORD_FILE", async () => {
+    expect((await refusal({ ...basic, CDR_PASSWORD_FILE: undefined })).message).toBe(
+      "CDR configuration refused: CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required",
     );
+  });
+
+  it.each([
+    ["a user name", { CDR_AUTH: "none", CDR_PASSWORD_FILE: undefined }],
+    [
+      "a password",
+      {
+        CDR_AUTH: "none",
+        CDR_USERNAME: undefined,
+        CDR_PASSWORD_FILE: undefined,
+        CDR_PASSWORD: PASSWORD,
+      },
+    ],
+    ["a password file", { CDR_AUTH: "none", CDR_USERNAME: undefined }],
+  ])("refuses none with %s", async (_, change) => {
+    expect((await refusal({ ...basic, ...change })).message).toBe(
+      "CDR configuration refused: CDR_AUTH is none, so CDR_USERNAME, CDR_PASSWORD and CDR_PASSWORD_FILE must be unset",
+    );
+  });
+
+  it("lists every problem at once", async () => {
+    const error = await refusal({
+      CDR_BASE_URL: "ftp://cdr.example.org/v1",
+      CDR_AUTH: "basic",
+      CDR_USERNAME: "a:b",
+    });
+    expect(error.problems).toEqual([
+      "CDR_BASE_URL uses ftp; it must use https or http",
+      "CDR_USERNAME must not contain a colon (RFC 7617 §2)",
+      "CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required",
+    ]);
+  });
+
+  it("lists every schema problem at once", async () => {
+    const error = await refusal({ CDR_PASSWORD: PASSWORD, CDR_PASSWORD_FILE: "/p" });
+    expect(error.problems).toEqual([
+      "CDR_BASE_URL is required: it names the ITS-REST root of the CDR, ending in /v1",
+      "CDR_AUTH must be basic or none",
+      "CDR_PASSWORD and CDR_PASSWORD_FILE are both set: keep one, the value or the file that holds it",
+    ]);
   });
 
   it("refuses a user name with a colon (RFC 7617 §2)", async () => {
@@ -127,13 +176,13 @@ describe("loadCdrConfig", () => {
 
   it("refuses a password file that cannot be read", async () => {
     expect((await refusal({ ...basic, CDR_PASSWORD_FILE: "/missing" })).message).toBe(
-      "CDR_PASSWORD_FILE names /missing, which cannot be read",
+      "CDR configuration refused: CDR_PASSWORD_FILE names /missing, which cannot be read",
     );
   });
 
   it("refuses an empty password file", async () => {
     expect((await refusal({ ...basic, CDR_PASSWORD_FILE: "/empty" })).message).toBe(
-      "CDR_PASSWORD_FILE names /empty, which is empty",
+      "CDR configuration refused: CDR_PASSWORD_FILE names /empty, which is empty",
     );
   });
 

@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { describeBuildInfoProblem, parseBuildInfo } from "../../lib/build-info";
+import { loadCdrConfig } from "../cdr/config";
+import { loadFixture } from "../fixture/load";
+import { KeyConfigError } from "../keys/key-config-error";
+import { loadKeyRing } from "../keys/key-ring";
+import { ConfigError } from "./config-error";
+import { describeOriginProblem, parseLauncherOrigin } from "./origin";
+import type { ReadTextFile } from "./secret-source";
+
+/** The command that writes a working `.env` for a local run. */
+export const SETUP_COMMAND = "pnpm configure";
+
+/** What the configuration check reads: the environment, the disk and the build's defaults. */
+export interface ConfigInputs {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly readTextFile: ReadTextFile;
+  /** The bundled launch fixture, as its JSON module parsed it. */
+  readonly bundledFixture: unknown;
+  /** The `package.json` version and the git commit the build recorded. */
+  readonly buildDefaults: {
+    readonly version: string | undefined;
+    readonly revision: string | undefined;
+  };
+}
+
+/**
+ * Returns the problems a refused configuration error carries.
+ *
+ * @throws `error` itself when it is not a {@link ConfigError} or a {@link KeyConfigError}.
+ */
+export function problemsOf(error: unknown): readonly string[] {
+  if (error instanceof ConfigError || error instanceof KeyConfigError) return error.problems;
+  throw error;
+}
+
+async function check(step: () => unknown): Promise<readonly string[]> {
+  try {
+    await step();
+    return [];
+  } catch (error) {
+    return problemsOf(error);
+  }
+}
+
+/**
+ * Checks the whole configuration and returns every problem, each naming its variable, in the
+ * order origin, build, keys, CDR, fixture; an empty list means the server can start.
+ *
+ * Each area is checked even when an earlier one failed, so one run shows every problem.
+ *
+ * @throws The error of a check that failed for a reason other than the configuration.
+ */
+export async function collectConfigProblems(inputs: ConfigInputs): Promise<readonly string[]> {
+  const { env, readTextFile } = inputs;
+  const origin = parseLauncherOrigin(env);
+  const build = parseBuildInfo({
+    version: env["LAUNCHER_VERSION"] || inputs.buildDefaults.version,
+    revision: env["LAUNCHER_REVISION"] || inputs.buildDefaults.revision,
+  });
+  const rest = await Promise.all([
+    check(() => loadKeyRing(env, readTextFile)),
+    check(() => loadCdrConfig(env, readTextFile)),
+    check(() => loadFixture(env, readTextFile, inputs.bundledFixture)),
+  ]);
+  return [
+    ...(origin.ok ? [] : [describeOriginProblem(origin.error)]),
+    ...(build.ok ? [] : [describeBuildInfoProblem(build.error)]),
+    ...rest.flat(),
+  ];
+}
+
+/**
+ * Describes the problems for the console, each followed by how to fix it.
+ *
+ * The messages name variables and files, never a secret's value.
+ */
+export function describeConfigProblems(problems: readonly string[]): string {
+  const count =
+    problems.length === 1 ? "1 configuration problem" : `${problems.length} configuration problems`;
+  const lines = problems.map(
+    (problem) =>
+      `  - ${problem}\n    fix: run \`${SETUP_COMMAND}\` to write .env, or change the variable in .env or the environment`,
+  );
+  return [`the launcher cannot start: ${count}`, ...lines].join("\n");
+}

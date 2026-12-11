@@ -19,8 +19,16 @@ export class KeyConfigError extends Error {
 
   readonly kind: KeyConfigErrorKind;
 
-  constructor(kind: KeyConfigErrorKind, message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  /** Each problem on its own, naming its variable; one entry, the message, unless given. */
+  readonly problems: readonly string[];
+
+  constructor(
+    kind: KeyConfigErrorKind,
+    message: string,
+    options?: { cause?: unknown; problems?: readonly string[] },
+  ) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.kind = kind;
+    this.problems = options?.problems ?? [message];
   }
 }

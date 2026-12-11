@@ -14,6 +14,11 @@
 # LAUNCHER_KEYS_DIR to its absolute path: the one-shot keeps a complete set and
 # hands it to the image's user, 65532.
 #
+# To use the CDR and the login `pnpm configure` wrote into the repository's
+# .env, pass that file to compose (its keys and port are not used here):
+#
+#   docker compose --env-file .env -f docker/compose.yml up --build --wait
+#
 # Another host port: LAUNCHER_PORT=8090 docker compose -f docker/compose.yml up
 # The port binds the loopback interface only, and LAUNCHER_ORIGIN follows it.
 #
@@ -66,9 +71,11 @@ services:
       LAUNCHER_SEAL_KEY_FILE: /keys/seal-key
       # The CDR the pickers read; the server does not start without one. The default is the
       # public FerroEHR sandbox CDR without a credential, so the pickers show the CDR's 401
-      # until you add CDR_AUTH=basic, CDR_USERNAME and CDR_PASSWORD_FILE in an override file.
+      # until you pass --env-file .env with CDR_AUTH=basic, CDR_USERNAME and CDR_PASSWORD.
       CDR_BASE_URL: ${CDR_BASE_URL:-https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1}
       CDR_AUTH: ${CDR_AUTH:-none}
+      CDR_USERNAME: ${CDR_USERNAME:-}
+      CDR_PASSWORD: ${CDR_PASSWORD:-}
     ports:
       - "127.0.0.1:${LAUNCHER_PORT:-8080}:8080"
     volumes:

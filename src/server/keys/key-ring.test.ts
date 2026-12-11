@@ -125,9 +125,70 @@ describe("loadKeyRing: what it accepts", () => {
   });
 });
 
+describe("loadKeyRing: the sealing key as a value", () => {
+  it("loads LAUNCHER_SEAL_KEY and LAUNCHER_SEAL_KEY_PREVIOUS as values", async () => {
+    const fromValues = await loadKeyRing(
+      { LAUNCHER_SEAL_KEY: sealText.trim(), LAUNCHER_SEAL_KEY_PREVIOUS: previousSealText.trim() },
+      files(),
+    );
+    const fromFiles = await loadKeyRing(
+      {
+        LAUNCHER_SEAL_KEY_FILE: "/keys/seal",
+        LAUNCHER_SEAL_KEY_PREVIOUS_FILE: "/keys/seal-previous",
+      },
+      files(),
+    );
+    expect(fromValues.sealing.current.kid).toBe(fromFiles.sealing.current.kid);
+    expect(fromValues.sealing.previous?.kid).toBe(fromFiles.sealing.previous?.kid);
+  });
+
+  it("refuses a previous sealing value equal to the current file (RFC 7517 §4.5)", async () => {
+    await expectRefused(
+      { LAUNCHER_SEAL_KEY_FILE: "/keys/seal", LAUNCHER_SEAL_KEY_PREVIOUS: sealText.trim() },
+      "duplicate-key",
+      "LAUNCHER_SEAL_KEY_PREVIOUS holds the same key as LAUNCHER_SEAL_KEY_FILE",
+    );
+  });
+});
+
 describe("loadKeyRing: startup refusals", () => {
-  it("refuses to start without LAUNCHER_SEAL_KEY_FILE", async () => {
-    await expectRefused({}, "invalid-environment", "LAUNCHER_SEAL_KEY_FILE: is required");
+  it("refuses to start without LAUNCHER_SEAL_KEY or LAUNCHER_SEAL_KEY_FILE", async () => {
+    await expectRefused(
+      {},
+      "invalid-environment",
+      "LAUNCHER_SEAL_KEY or LAUNCHER_SEAL_KEY_FILE is required",
+    );
+  });
+
+  it.each(["LAUNCHER_SEAL_KEY", "LAUNCHER_SEAL_KEY_PREVIOUS"])(
+    "refuses %s and its _FILE set at once",
+    async (name) => {
+      const error = await refusal({
+        LAUNCHER_SEAL_KEY_FILE: "/keys/seal",
+        [name]: sealText.trim(),
+        [`${name}_FILE`]: "/keys/seal",
+      });
+      expect(error.kind).toBe("invalid-environment");
+      expect(error.problems).toEqual([
+        `${name} and ${name}_FILE are both set: keep one, the value or the file that holds it`,
+      ]);
+      expect(error.message).not.toContain(sealText.trim());
+    },
+  );
+
+  it("lists every key variable problem at once", async () => {
+    const error = await refusal({ LAUNCHER_SIGNING_KEY_FILE: "   " });
+    expect(error.problems).toEqual([
+      "LAUNCHER_SIGNING_KEY_FILE: must name a file",
+      "LAUNCHER_SEAL_KEY or LAUNCHER_SEAL_KEY_FILE is required: it holds the 256-bit sealing key",
+    ]);
+  });
+
+  it("refuses a malformed LAUNCHER_SEAL_KEY value without echoing it", async () => {
+    const error = await refusal({ LAUNCHER_SEAL_KEY: "c2VjcmV0LXNlYWwta2V5" });
+    expect(error.kind).toBe("malformed-sealing-key");
+    expect(error.message).toContain("LAUNCHER_SEAL_KEY must hold 32 random bytes");
+    expect(error.message).not.toContain("c2VjcmV0");
   });
 
   it("refuses a blank file name", async () => {
