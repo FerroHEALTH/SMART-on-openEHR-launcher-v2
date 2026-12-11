@@ -15,7 +15,7 @@ import { credentialFor, remoteCdrConfig } from "./context";
 import {
   CREDENTIAL_LIFETIME_SECONDS,
   cdrCredentialOf,
-  fingerprint,
+  checkIdMatches,
   openCredential,
   remoteCredentialSchema,
   sealCredential,
@@ -198,7 +198,7 @@ describe("credentialFor (R1, R3)", () => {
     );
     const result = await credentialFor(
       descriptor,
-      other,
+      other.token,
       remoteContext(keys.credential, clock),
       clock,
       ANY,
@@ -216,7 +216,7 @@ describe("credentialFor (R1, R3)", () => {
     );
     const result = await credentialFor(
       descriptor,
-      swapped,
+      swapped.token,
       remoteContext(keys.credential, clock),
       clock,
       ANY,
@@ -232,7 +232,7 @@ describe("credentialFor (R1, R3)", () => {
     const wrongKey = await sealCredential(keys.sealing, URL_A, BASIC, clock);
     const result = await credentialFor(
       descriptor,
-      wrongKey,
+      wrongKey.token,
       remoteContext(keys.credential, clock),
       clock,
       ANY,
@@ -347,21 +347,22 @@ describe("credentialFor binds the cookie to a session and the claim to a family 
   });
 });
 
-describe("the credential and its fingerprint", () => {
-  it("binds the fingerprint to the URL and the credential", async () => {
+describe("the credential and its check id", () => {
+  it("names a random check id as fp, never derived from the secret (R8)", async () => {
     const { keys } = await setup();
-    const fp = fingerprint(keys.credential, URL_A, BASIC);
-    expect(fp).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    expect(fingerprint(keys.credential, URL_A, { ...BASIC, password: "x" })).not.toBe(fp);
-    expect(fingerprint(keys.credential, remoteUrl("https://b.example.test/v1"), BASIC)).not.toBe(
-      fp,
-    );
-    expect(fp).not.toContain(BASIC.password);
+    const first = await sealCredential(keys.credential, URL_A, BASIC, clock);
+    const second = await sealCredential(keys.credential, URL_A, BASIC, clock);
+    expect(first.fp).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(second.fp).not.toBe(first.fp);
+    const opened = await openCredential(keys.credential, first.token, clock);
+    expect(opened.ok && checkIdMatches(first.fp, opened.value.cid)).toBe(true);
+    expect(checkIdMatches(second.fp, opened.ok ? opened.value.cid : undefined)).toBe(false);
+    expect(checkIdMatches(first.fp, undefined)).toBe(false);
   });
 
   it("keeps the credential unreadable in its sealed form", async () => {
     const { keys } = await setup();
-    const sealed = await sealCredential(keys.credential, URL_A, BASIC, clock);
+    const { token: sealed } = await sealCredential(keys.credential, URL_A, BASIC, clock);
     expect(Buffer.from(sealed.replaceAll(".", ""), "base64url").toString("latin1")).not.toContain(
       BASIC.password,
     );
@@ -397,7 +398,14 @@ describe("remoteCdrConfig", () => {
     const context = remoteContext(keys.credential, clock);
     const config = remoteCdrConfig(
       { url: URL_A, version: "1.1.0", auth: "basic", fp: "x" },
-      { url: URL_A, credential: BASIC, sid: undefined, fam: undefined, exp: T0 + 60 },
+      {
+        url: URL_A,
+        credential: BASIC,
+        sid: undefined,
+        cid: undefined,
+        fam: undefined,
+        exp: T0 + 60,
+      },
       context,
       { maxRequestBytes: 10 },
     );

@@ -1732,9 +1732,9 @@ to a server function, which runs the compatibility check and sets the cookie
 JWE (`dir`, `A256GCM`) holding the canonical base URL, the auth kind, the
 secret and `exp`, sealed with the remote CDR sealing key (section 3.8). The
 check returns a signed CDR descriptor for the launch options code, which
-carries no secret, only `fp`, an HMAC-SHA-256 fingerprint of the base URL and
-credential under the sealing key, truncated to 128 bits. Authorize reads the
-cookie, checks its `fp` against the descriptor, and copies the JWE into the
+carries no secret, only `fp`, a random 128-bit check id that the sealed
+credential also carries. Authorize reads the cookie, checks its check id
+against the descriptor's `fp`, and copies the JWE into the
 code. The cookie holds a random session id `sid`; the launch encoder reads
 the cookie of a request from the launch form's own origin and seals that
 `sid` into the options code, and authorize refuses a code whose `sid` is not
@@ -1847,8 +1847,7 @@ instead.
 
 **As built (#42).** Where the text above left a choice open, the build took
 the strict one and records it as R7 to R14 in section 8: the descriptor is
-sealed rather than signed, `fp` uses an HKDF-derived key of the remote CDR
-key, `REMOTE_CDR_MODE=open` takes no credential, and the pickers read one
+sealed rather than signed, `fp` is a random check id, `REMOTE_CDR_MODE=open` takes no credential, and the pickers read one
 page of 50 rows and say so. The security review of #168 added R15 to R21. The same `sub` rule as section 3.11 adds the CDR's
 canonical base URL, so one `ehr_id` on two CDRs is two subjects.
 
@@ -2350,7 +2349,7 @@ corrected D6, S4 and S7 and changed P1.
 | R5: a remote CDR reports ITS-REST 1.0.2, 1.0.3 or 1.1.0 and answers a population AQL over `EHR`; the check holds for 24 hours | `its-rest operations/options.yaml`, `docs/query/Request.md`; the version set is our own design | none |
 | R6: remote CDRs on port 443 by default, with the rate limits of SSRF R15 | OWASP ASVS 5.0 2.4.1; our own design | none |
 | R7: the CDR descriptor is a compact JWE (`typ` `cdr+jwe`) sealed with the launcher's sealing key for 24 hours, not a JWS | section 1.1 (D1: what only the launcher reads is sealed, which authenticates it as a signature would); our own design (#42) | none |
-| R8: the descriptor's `fp` is HMAC-SHA-256 under a key derived with HKDF-SHA-256 from the remote CDR key, over the canonical URL and the credential, truncated to 128 bits, and checked against the current and previous key | our own design (#42): the remote CDR key never serves two algorithms, and the launcher's sealing key never touches a credential | none |
+| R8: the descriptor's `fp` is a random 128-bit check id that the sealed credential also carries (`cid`), so the descriptor binds to one sealed credential and no hash of the secret exists | our own design (#42, #168): CodeQL js/insufficient-password-hash flagged an HMAC of the secret, and a random id needs none | none |
 | R9: `__Host-cdr` is `SameSite=Lax`, so the app's top-level navigation to authorize carries it; `Strict` would drop it on every launch from an app on another site, so the `sid` binding of R15 stops a cross-site launch instead | draft-ietf-httpbis-rfc6265bis, the `__Host-` prefix and `SameSite`; our own design (#42, #168) | none |
 | R10: `REMOTE_CDR_MODE=open` serves credential-free CDRs only, and a backend service reaches a credential-free CDR only | section 3.12 (R1: backend services have no browser); our own design (#42) | none |
 | R11: the compatibility check is a POST server function that answers 403 to a request whose `Origin` is not the launcher's, and counts checks per client address: the last `X-Forwarded-For` hop only with `REMOTE_CDR_TRUST_PROXY=true`, else the socket peer | OWASP ASVS 5.0 3.5.1; SSRF R15; our own design (#42, #168) | none |

@@ -268,9 +268,11 @@ async function handle(
     if (relayed.error.kind === "bad-gateway" || relayed.error.kind === "gateway-timeout") {
       // NOTE: reliability.md, logs carry ids and status codes only, never a token or a body.
       // NOTE: SSRF R16: the host of a remote CDR is logged, never the credential or a body.
+      // NOTE: OWASP Logging Cheat Sheet, "Event data sources": the client id comes from the app,
+      // so it is logged as a JSON string, which escapes a line break.
       const host = cdr.value.label === undefined ? "" : ` (${new URL(cdr.value.baseUrl).host})`;
       console.error(
-        `proxy: ${request.method} for client ${token.value.clientId}${host} failed: ${relayed.error.kind}`,
+        `proxy: ${request.method} for client ${JSON.stringify(token.value.clientId)}${host} failed: ${relayed.error.kind}`,
       );
     }
     return fail(relayed.error);

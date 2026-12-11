@@ -7,7 +7,7 @@ import type { SealingKeys } from "../../src/server/keys/key-ring";
 import { importSealingKey } from "../../src/server/keys/sealing-key";
 import type { RemoteContext } from "../../src/server/remote-cdr/context";
 import type { RemoteAuthKind, RemoteCredential } from "../../src/server/remote-cdr/credential";
-import { fingerprint, sealCredential } from "../../src/server/remote-cdr/credential";
+import { sealCredential } from "../../src/server/remote-cdr/credential";
 import { type CdrDescriptor, sealDescriptor } from "../../src/server/remote-cdr/descriptor";
 import { createRemoteAgent, type RemoteNetwork } from "../../src/server/remote-cdr/network";
 import { createRateLimiter } from "../../src/server/remote-cdr/rate-limit";
@@ -70,16 +70,12 @@ export async function checkedCdr(
   clock: Clock,
 ): Promise<{ descriptor: string; sealedCredential: string | undefined; auth: RemoteAuthKind }> {
   const auth = credential.kind;
-  const descriptor: CdrDescriptor = {
-    url,
-    version: "1.1.0",
-    auth,
-    fp: auth === "none" ? undefined : fingerprint(keys.credential, url, credential),
-  };
+  const sealed =
+    auth === "none" ? undefined : await sealCredential(keys.credential, url, credential, clock);
+  const descriptor: CdrDescriptor = { url, version: "1.1.0", auth, fp: sealed?.fp };
   return {
     descriptor: await sealDescriptor(keys.sealing, descriptor, clock),
-    sealedCredential:
-      auth === "none" ? undefined : await sealCredential(keys.credential, url, credential, clock),
+    sealedCredential: sealed?.token,
     auth,
   };
 }

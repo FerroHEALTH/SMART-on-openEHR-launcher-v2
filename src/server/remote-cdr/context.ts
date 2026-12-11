@@ -12,7 +12,7 @@ import type { SealingKeys } from "../keys/key-ring";
 import type { RemoteCdrMode } from "./config";
 import {
   cdrCredentialOf,
-  fingerprintMatches,
+  checkIdMatches,
   type OpenedCredential,
   openCredential,
 } from "./credential";
@@ -64,7 +64,7 @@ export type CredentialBinding =
 
 /**
  * Opens the sealed credential a launch of `descriptor` carries and checks that it is the one the
- * compatibility check passed: same base URL, same fingerprint, and bound as `binding` asks
+ * compatibility check passed: same base URL, the check id the descriptor names, and bound as `binding` asks
  * (docs/architecture.md 3.12).
  *
  * A descriptor without a credential takes none, and a sealed credential beside it is refused.
@@ -94,7 +94,7 @@ export async function credentialFor(
     url !== descriptor.url ||
     credential.kind !== descriptor.auth ||
     fp === undefined ||
-    !fingerprintMatches(keys, fp, url, credential)
+    !checkIdMatches(fp, opened.value.cid)
   ) {
     return err("the CDR credential is not the one the compatibility check of the launch passed");
   }

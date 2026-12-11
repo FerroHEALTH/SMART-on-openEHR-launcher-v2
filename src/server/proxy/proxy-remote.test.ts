@@ -107,7 +107,7 @@ describe("the proxy refuses a remote launch it cannot serve (SSRF R1)", () => {
         h.remoteBase,
         { kind: "basic", username: REMOTE_USER, password: "guess" },
         fixedClock(PROXY_T0),
-      ),
+      ).then((sealed) => sealed.token),
       fixedClock(PROXY_T0),
     );
     if (!guessed.ok) throw new Error(guessed.error);

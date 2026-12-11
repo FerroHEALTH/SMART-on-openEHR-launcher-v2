@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
-import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
 import { CdrCredential } from "../cdr/config";
 import type { Clock } from "../clock";
 import { ArtefactError } from "../jose/artefact-error";
 import { type SealedTyp, seal, unseal } from "../jose/seal";
-import { openingKeys, type SealingKeys } from "../keys/key-ring";
+import type { SealingKeys } from "../keys/key-ring";
 import type { RemoteCdrUrl } from "./url";
 
 /** How the launcher logs in to a CDR the developer named. */
@@ -81,46 +81,15 @@ export function cdrCredentialOf(credential: RemoteCredential): CdrCredential | n
   }
 }
 
-function fingerprintKey(secret: Uint8Array): Buffer {
-  // NOTE: no specification governs this: our own design; an HKDF-derived HMAC key, so the remote
-  // CDR key never serves two algorithms.
-  return Buffer.from(hkdfSync("sha256", secret, new Uint8Array(0), "remote-cdr fingerprint", 32));
-}
-
-function fingerprintWith(
-  secret: Uint8Array,
-  url: RemoteCdrUrl,
-  credential: RemoteCredential,
-): string {
-  const mac = createHmac("sha256", fingerprintKey(secret));
-  mac.update(JSON.stringify([url, credential]), "utf8");
-  return mac.digest().subarray(0, 16).toString("base64url");
-}
-
 /**
- * Returns `fp`, the keyed fingerprint of a base URL and a credential: HMAC-SHA-256 under a key
- * derived from the current remote CDR key, truncated to 128 bits (docs/architecture.md 3.12).
+ * Tells whether `fp`, the check id a descriptor names, is the check id `cid` a sealed credential
+ * carries (docs/architecture.md 3.12, R8).
  */
-export function fingerprint(
-  keys: SealingKeys,
-  url: RemoteCdrUrl,
-  credential: RemoteCredential,
-): string {
-  return fingerprintWith(keys.current.secret, url, credential);
-}
-
-/** Tells whether `fp` is the fingerprint of the URL and credential under the current or previous key. */
-export function fingerprintMatches(
-  keys: SealingKeys,
-  fp: string,
-  url: RemoteCdrUrl,
-  credential: RemoteCredential,
-): boolean {
+export function checkIdMatches(fp: string, cid: string | undefined): boolean {
+  if (cid === undefined) return false;
   const expected = Buffer.from(fp, "utf8");
-  return openingKeys(keys).some((key) => {
-    const actual = Buffer.from(fingerprintWith(key.secret, url, credential), "utf8");
-    return actual.length === expected.length && timingSafeEqual(actual, expected);
-  });
+  const actual = Buffer.from(cid, "utf8");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 /** The sealed forms of a credential: the browser's cookie, and the access and refresh tokens' claim. */
@@ -134,6 +103,7 @@ const TYP = {
 const sealedCredentialSchema = z.object({
   u: z.string(),
   c: remoteCredentialSchema,
+  cid: z.string().min(1).optional(),
   sid: z.string().min(1).optional(),
   fam: z.string().min(1).optional(),
   iat: z.int(),
@@ -146,32 +116,46 @@ export interface OpenedCredential {
   readonly credential: RemoteCredential;
   /** The browser session of the cookie, sealed into the options code it encodes (B1). */
   readonly sid: string | undefined;
+  /** The id of the compatibility check that sealed the credential; the descriptor's `fp` (R8). */
+  readonly cid: string | undefined;
   /** The token family a token claim belongs to (S1). */
   readonly fam: string | undefined;
   readonly exp: number;
 }
 
+/** A credential sealed into the cookie, with the check id the descriptor names as `fp`. */
+export interface SealedCredential {
+  readonly token: string;
+  readonly fp: string;
+}
+
 /**
  * Seals a base URL and its credential into the cookie: a compact JWE of `typ`
- * `cdr-credential+jwe` under the remote CDR key, with a random session id `sid`, that lives
- * {@link CREDENTIAL_LIFETIME_SECONDS} (R1, R3).
+ * `cdr-credential+jwe` under the remote CDR key, with a random session id `sid` and a random check
+ * id `cid`, that lives {@link CREDENTIAL_LIFETIME_SECONDS} (R1, R3, R8).
+ *
+ * The descriptor names `cid` as `fp`, so it binds to this sealed credential without a hash of the
+ * secret.
  */
-export function sealCredential(
+export async function sealCredential(
   keys: SealingKeys,
   url: RemoteCdrUrl,
   credential: RemoteCredential,
   clock: Clock,
-  sid: string = randomBytes(16).toString("base64url"),
-): Promise<string> {
-  return seal(
+  ids: { readonly sid?: string; readonly cid?: string } = {},
+): Promise<SealedCredential> {
+  const sid = ids.sid ?? randomBytes(16).toString("base64url");
+  const cid = ids.cid ?? randomBytes(16).toString("base64url");
+  const token = await seal(
     keys,
     {
       typ: TYP.cookie,
-      claims: { u: url, c: credential, sid },
+      claims: { u: url, c: credential, sid, cid },
       lifetimeSeconds: CREDENTIAL_LIFETIME_SECONDS,
     },
     clock,
   );
+  return { token, fp: cid };
 }
 
 /**
@@ -191,7 +175,12 @@ export function sealTokenCredential(
     keys,
     {
       typ: TYP.token,
-      claims: { u: opened.url, c: opened.credential, fam },
+      claims: {
+        u: opened.url,
+        c: opened.credential,
+        fam,
+        ...(opened.cid === undefined ? {} : { cid: opened.cid }),
+      },
       lifetimeSeconds: opened.exp - clock.now(),
     },
     clock,
@@ -224,7 +213,7 @@ export async function openCredential(
   const parsed = sealedCredentialSchema.safeParse(payload);
   if (!parsed.success)
     return err("the sealed CDR credential holds claims the launcher does not issue");
-  const { u, c, sid, fam, exp } = parsed.data;
+  const { u, c, sid, cid, fam, exp } = parsed.data;
   // NOTE: the launcher sealed this URL after parseRemoteCdrUrl, and the tag proves it unchanged.
-  return ok({ url: u as RemoteCdrUrl, credential: c, sid, fam, exp });
+  return ok({ url: u as RemoteCdrUrl, credential: c, sid, cid, fam, exp });
 }

@@ -158,7 +158,6 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
       for (const marker of [
         "cdr-credential+jwe",
         "cdr-token+jwe",
-        "remote-cdr fingerprint",
         "REMOTE_CDR_SEAL_KEY",
         REMOTE_CDR_PASSWORD,
       ]) {

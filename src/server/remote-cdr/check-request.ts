@@ -17,7 +17,6 @@ import {
   CREDENTIAL_COOKIE,
   CREDENTIAL_LIFETIME_SECONDS,
   cdrCredentialOf,
-  fingerprint,
   remoteCredentialSchema,
   sealCredential,
 } from "./credential";
@@ -144,14 +143,14 @@ export async function runCheckRequest(
   const sealed =
     credential.kind === "none" || keys === undefined
       ? undefined
-      : { keys, token: await sealCredential(keys, url.value, credential, context.clock) };
+      : await sealCredential(keys, url.value, credential, context.clock);
   const descriptor = await sealDescriptor(
     context.sealing,
     {
       url: url.value,
       version: checked.value.version,
       auth: credential.kind,
-      fp: sealed === undefined ? undefined : fingerprint(sealed.keys, url.value, credential),
+      fp: sealed?.fp,
     },
     context.clock,
   );
