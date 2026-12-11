@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { expect, test } from "@playwright/test";
+import { PAGE_ALLOW, PAGE_REFUSED_METHODS, PAGE_ROUTES } from "../fixtures/page-routes";
+
+const APP_ORIGIN = "https://app.example.test";
+
+for (const route of PAGE_ROUTES) {
+  test.describe(`page ${route.routeId} methods`, () => {
+    for (const method of PAGE_REFUSED_METHODS) {
+      test(`answers ${method} with 405 and Allow: ${PAGE_ALLOW} (RFC 9110 §15.5.6)`, async ({
+        request,
+      }) => {
+        const response = await request.fetch(route.path, { method, maxRedirects: 0 });
+        expect(response.status()).toBe(405);
+        expect(response.headers()["allow"]).toBe(PAGE_ALLOW);
+        expect(response.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+        expect(response.headers()["cache-control"]).toBe("no-store");
+        expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
+        expect(await response.text()).toBe(
+          `${method} is not allowed on this resource; it allows ${PAGE_ALLOW}.\n`,
+        );
+      });
+    }
+
+    test("answers PATCH, a method RFC 9110 does not define, with 501 (§9.1, §15.6.2)", async ({
+      request,
+    }) => {
+      const response = await request.fetch(route.path, { method: "PATCH", maxRedirects: 0 });
+      expect(response.status()).toBe(501);
+      expect(response.headers()["allow"]).toBe(PAGE_ALLOW);
+    });
+
+    test("renders on GET and answers HEAD as GET without content (RFC 9110 §9.3.2)", async ({
+      request,
+    }) => {
+      const get = await request.get(route.path, { maxRedirects: 0 });
+      const head = await request.head(route.path, { maxRedirects: 0 });
+      expect(get.status()).toBe(200);
+      expect(get.headers()["content-type"]).toMatch(/^text\/html/);
+      expect(head.status()).toBe(200);
+      expect(head.headers()["content-type"]).toBe(get.headers()["content-type"]);
+      expect((await head.body()).byteLength).toBe(0);
+    });
+
+    test(`answers OPTIONS with 204 and Allow: ${PAGE_ALLOW}, granting no CORS preflight (RFC 9110 §9.3.7)`, async ({
+      request,
+    }) => {
+      const response = await request.fetch(route.path, {
+        method: "OPTIONS",
+        headers: { Origin: APP_ORIGIN, "Access-Control-Request-Method": "POST" },
+      });
+      expect(response.status()).toBe(204);
+      expect(response.headers()["allow"]).toBe(PAGE_ALLOW);
+      expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
+      expect((await response.body()).byteLength).toBe(0);
+    });
+  });
+}
+
+test("keeps the 404 of a path no route serves, whatever the method", async ({ request }) => {
+  const response = await request.fetch("/no-such-page", { method: "DELETE", maxRedirects: 0 });
+  expect(response.status()).toBe(404);
+  expect(response.headers()["allow"]).toBeUndefined();
+});
+
+test("leaves a server function call to Start, never to the page method check", async ({
+  baseURL,
+  request,
+}) => {
+  // NOTE: Start serves server functions under /_serverFn/ before the router, so the root route's
+  // middleware never sees them; an unknown function id fails in Start, never with a page's 405.
+  const response = await request.post("/_serverFn/not-a-server-function", {
+    headers: { Origin: baseURL ?? "", "Sec-Fetch-Site": "same-origin" },
+  });
+  expect([405, 501]).not.toContain(response.status());
+  expect(response.headers()["allow"]).toBeUndefined();
+});

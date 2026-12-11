@@ -971,6 +971,25 @@ it, and a test pins each one: at authorize (`invalid_client`,
 proxy (`invalid_token` for an invalid or expired token, for every client
 type).
 
+**Methods.** Every route states the methods it supports, and the launcher
+answers any other method before a handler or a page runs. A method RFC 9110
+defines (`rfc9110 §9.1`, Table 4: `GET`, `HEAD`, `POST`, `PUT`, `DELETE`,
+`CONNECT`, `OPTIONS`, `TRACE`) that the route does not support gets 405 with
+`Allow` (`§15.5.6`, `§10.2.1`). The launcher recognises every Table 4
+method, so it answers 501 only for a method it does not recognise, such as
+`PATCH` (`§15.6.2`: "does not recognize the request method and is not
+capable of supporting it for any resource"). `HEAD` answers as `GET` without
+content (`§9.3.2`) and `OPTIONS` answers 204 with `Allow` (`§9.3.7`). Both
+refusals carry `Cache-Control: no-store`, because `§15.5.6` and `§15.6.2`
+make them heuristically cacheable. A server route spreads the handlers of
+its method policy; a page is `GET` and `HEAD` only, held by a middleware on
+the root route that every page request passes, and a server function call
+never reaches it, because Start serves those under its own base path before
+the router. A path no route serves stays a 404 for every method, because 405
+names a method "not supported by the target resource" and there is none.
+Which method gets which status is our own reading of RFC 9110, decided
+2026-12-11 on #87.
+
 ### 3.10 The proxy
 
 The proxy serves `{iss}/openehr/rest/v1/…` (#22, #23). For every request it
@@ -1521,6 +1540,7 @@ asserted negative test.
 | patient AQL that does not provably read the EHR in context, a raw `+` in a checked `q`, duplicate `q` keys | 403, 400 | `aql master03`; `its-rest docs/query/Request.md`; our own design | 3.10 |
 | a remote CDR address that breaks an SSRF rule, a CDR that fails the contract | refused with the rule named | OWASP; ASVS 5.0; our own design | 3.12 |
 | a remote CDR credential in a launch code | refused | `rfc9700 §4.3`; ASVS 5.0 14.2.1 | 3.12 |
+| a method a route or page does not support; a method RFC 9110 does not define | 405 with `Allow`; 501 | `rfc9110 §9.1`, `§15.5.6`, `§15.6.2` | 3.9 |
 | a missing or invalid configuration value or key | the server does not start | fail loud | 4 |
 
 ## 7. Open points and upstream reports
@@ -1604,6 +1624,7 @@ corrected D6, S4 and S7 and changed P1.
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |
 | E4: the CDR user's read access to EHR, EHR_STATUS and the directory is confirmed on FerroEHR#7453 | owner decision 2026-12-10 | probe on the box once #7453 is deployed (#34); a missing grant changes on the FerroEHR side |
 | E5: the fixture is `fixtures/ferroehr-sandbox.json`, chosen by `LAUNCHER_FIXTURE_FILE` | our own design | none |
+| M1: a method RFC 9110 Table 4 defines gets 405 with `Allow` where the route or page does not support it, an unrecognised method gets 501; a page allows `GET`, `HEAD` and `OPTIONS`; a path no route serves stays 404 | `rfc9110 §9.1`, `§10.2.1`, `§15.5.6`, `§15.6.2` | decided 2026-12-11 on #87 |
 | R1: a remote CDR credential is held for the browser session in a sealed cookie, never in a launch code or URL, and needs a registered client with exact redirect URIs | `rfc9700 §4.3`; ASVS 5.0 14.2.1; `rfc9068 §6`; RFC 7516; the model is our own design | none |
 | R2: the public instance runs `REMOTE_CDR_MODE=off` until #42's negative tests and a security review pass, then `session` | owner decision 2026-12-10 | the owner switches the mode |
 | R3: the public instance holds a secret-grade key for the remote CDR credential | owner decision 2026-12-10 | none |
