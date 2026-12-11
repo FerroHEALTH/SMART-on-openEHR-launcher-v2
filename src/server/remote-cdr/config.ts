@@ -40,7 +40,7 @@ export interface RemoteCdrConfig {
   readonly maxResponseBytes: number;
   /** Compatibility checks per minute per client address (SSRF R15). */
   readonly checksPerMinute: number;
-  /** Proxy calls per minute per access token, and picker reads per client address (SSRF R15). */
+  /** Proxy calls per minute per remote CDR origin, and picker reads per client address (SSRF R15). */
   readonly requestsPerMinute: number;
   /**
    * Whether a reverse proxy appends the client address to `X-Forwarded-For`, so its last hop is

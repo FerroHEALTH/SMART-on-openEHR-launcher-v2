@@ -5,6 +5,7 @@ import "@tanstack/react-start/server-only";
 import { Agent } from "node:https";
 import { type BlockList, isIP, type LookupFunction } from "node:net";
 import { rootCertificates } from "node:tls";
+import { getDomain } from "tldts";
 import { AddressRefusedError } from "../cdr/transport";
 import type { Resolver } from "../outbound/guarded-get";
 import { systemResolver } from "../outbound/guarded-get";
@@ -15,6 +16,74 @@ export const MAX_CONNECTIONS_PER_ORIGIN = 8;
 
 /** The most connections the launcher holds to all remote CDRs at once (SSRF R15, S3). */
 export const MAX_CONNECTIONS_TOTAL = 64;
+
+/** The most remote CDR connections one client holds at once: its share of the total (#171). */
+export const MAX_CONNECTIONS_PER_CLIENT = 8;
+
+/** The most remote CDR connections to the hosts of one registrable domain at once (#171). */
+export const MAX_CONNECTIONS_PER_DOMAIN = 16;
+
+/** Admits one exchange: a function that releases its place, or why it is refused. */
+export type Admission = (() => void) | { readonly refused: string };
+
+/** Shares the remote CDR connections between clients and registrable domains (#171). */
+export interface SocketBudget {
+  /** Takes a place for one exchange of `client` with `host`, or says which share is full. */
+  admit(client: string, host: string): Admission;
+}
+
+/**
+ * Returns the registrable domain of a host name (the Public Suffix List, through `tldts`), or the
+ * host itself for an IP address or a name under no known suffix.
+ */
+export function registrableDomain(host: string): string {
+  return getDomain(host, { allowPrivateDomains: true }) ?? host.toLowerCase();
+}
+
+/**
+ * Creates the budget of remote CDR connections: at most `perClient` per client key and
+ * `perDomain` per registrable domain, so neither one client nor one wildcard-DNS domain holds the
+ * agent's total (OWASP ASVS 5.0 2.4.1; #171).
+ *
+ * No specification governs the shares: our own design. Counts live only while an exchange is
+ * open, so the maps hold at most as many keys as open exchanges.
+ */
+export function createSocketBudget(
+  perClient: number = MAX_CONNECTIONS_PER_CLIENT,
+  perDomain: number = MAX_CONNECTIONS_PER_DOMAIN,
+): SocketBudget {
+  const clients = new Map<string, number>();
+  const domains = new Map<string, number>();
+  const change = (counts: Map<string, number>, key: string, by: number) => {
+    const next = (counts.get(key) ?? 0) + by;
+    if (next <= 0) counts.delete(key);
+    else counts.set(key, next);
+  };
+  return {
+    admit(client, host) {
+      const domain = registrableDomain(host);
+      if ((clients.get(client) ?? 0) >= perClient) {
+        return {
+          refused: `this client holds ${perClient} connections to CDRs developers named, its share; try again when one ends`,
+        };
+      }
+      if ((domains.get(domain) ?? 0) >= perDomain) {
+        return {
+          refused: `the launcher holds ${perDomain} connections to CDRs under ${domain}, the most for one domain; try again shortly`,
+        };
+      }
+      change(clients, client, 1);
+      change(domains, domain, 1);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        change(clients, client, -1);
+        change(domains, domain, -1);
+      };
+    },
+  };
+}
 
 /** The time limits of every remote CDR exchange (SSRF R12), in milliseconds. */
 export const REMOTE_LIMITS = {

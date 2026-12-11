@@ -9,7 +9,13 @@ import { getKeyRing } from "../keys/runtime";
 import { type CheckAnswer, checkRequestSchema, runCheckRequest } from "./check-request";
 import type { RemoteCdrMode } from "./config";
 import { browserRequest } from "./request";
-import { getCheckLimiter, getRemoteAgent, getRemoteCdrConfig, getUrlPolicy } from "./runtime";
+import {
+  getCheckLimiter,
+  getRemoteAgent,
+  getRemoteCdrConfig,
+  getSocketBudget,
+  getUrlPolicy,
+} from "./runtime";
 
 /** Returns the remote CDR mode, so the launch form shows the CDR fields only when it is on. */
 export const getRemoteCdrMode = createServerFn({ method: "GET" }).handler(
@@ -41,7 +47,7 @@ export const checkRemoteCdr = createServerFn({ method: "POST" })
     const request = await browserRequest();
     const outcome = await runCheckRequest(
       data,
-      { origin: request.origin, clientAddress: request.clientKey },
+      { origin: request.origin, clientAddress: request.clientAddress },
       {
         origin: getLauncherOrigin(),
         remote,
@@ -50,6 +56,7 @@ export const checkRemoteCdr = createServerFn({ method: "POST" })
         policy,
         agent,
         limiter,
+        budget: getSocketBudget(),
       },
     );
     if (outcome.setCookie !== undefined) setResponseHeader("Set-Cookie", outcome.setCookie);

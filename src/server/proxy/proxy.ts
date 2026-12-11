@@ -219,7 +219,7 @@ async function handle(
     context.clock,
   );
   if (!target.ok) return fail({ kind: "invalid_token", description: target.error.description });
-  const cdr = await cdrOf(target.value, token.value, bearer.value, context);
+  const cdr = await cdrOf(target.value, token.value, context);
   if (!cdr.ok) return fail(cdr.error);
   const body = await readBody(request, cdr.value.maxRequestBytes);
   if (!body.ok) return fail(body.error);

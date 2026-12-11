@@ -63,6 +63,23 @@ export function rateLimitKey(address: string): string {
   return `${groups.slice(0, 4).join(":")}::/64`;
 }
 
+/**
+ * Returns the wide rate-limit key of an IPv6 client address, its /48 prefix, or `undefined` for an
+ * IPv4 or IPv4-mapped address (#171).
+ *
+ * No specification governs this: our own design; a /48 is the common end-site assignment, which
+ * holds 65,536 /64 keys.
+ */
+export function wideRateLimitKey(address: string): string | undefined {
+  if (isIP(address) !== 6) return undefined;
+  const groups = expandIpv6(address);
+  if (groups === undefined) return undefined;
+  if (groups.slice(0, 5).every((group) => group === "0000") && groups[5] === "ffff") {
+    return undefined;
+  }
+  return `${groups.slice(0, 3).join(":")}::/48`;
+}
+
 /** What the server knows of a browser request beside its body. */
 export interface BrowserRequestHeaders {
   /** The `Origin` header, or `undefined` when the browser sent none. */

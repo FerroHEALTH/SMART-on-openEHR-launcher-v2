@@ -79,7 +79,7 @@ function context(overrides: Partial<PickerSourceContext> = {}): PickerSourceCont
     sealing: keys.sealing,
     clock,
     cookieHeader: `${CREDENTIAL_COOKIE}=${checked.sealedCredential ?? ""}`,
-    request: { origin: undefined, fetchSite: "same-origin", clientKey: "203.0.113.9" },
+    request: { origin: undefined, fetchSite: "same-origin", clientAddress: "203.0.113.9" },
     launcherOrigin: "https://launch.example.org",
     limiter: createRateLimiter(300, clock),
     ...overrides,
@@ -118,7 +118,7 @@ describe("pickerSource (docs/architecture.md 3.12)", () => {
     const before = stub.received.length;
     const source = await pickerSource(
       choice(),
-      context({ request: { ...headers, clientKey: "203.0.113.9" } }),
+      context({ request: { ...headers, clientAddress: "203.0.113.9" } }),
     );
     expect(source).toEqual({
       ok: false,
@@ -134,7 +134,7 @@ describe("pickerSource (docs/architecture.md 3.12)", () => {
     const source = await pickerSource(
       choice(),
       context({
-        request: { origin: "https://launch.example.org", fetchSite: undefined, clientKey: "a" },
+        request: { origin: "https://launch.example.org", fetchSite: undefined, clientAddress: "a" },
       }),
     );
     expect(source.ok).toBe(true);

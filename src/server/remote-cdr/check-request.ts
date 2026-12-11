@@ -12,6 +12,7 @@ import {
   type CompatibilityReport,
   runCompatibilityCheck,
 } from "./check";
+import { rateLimitKey } from "./client-address";
 import type { RemoteCdrConfig } from "./config";
 import {
   CREDENTIAL_COOKIE,
@@ -21,6 +22,7 @@ import {
   sealCredential,
 } from "./credential";
 import { sealDescriptor } from "./descriptor";
+import type { SocketBudget } from "./network";
 import type { RateLimiter } from "./rate-limit";
 import { parseRemoteCdrUrl, type UrlPolicy, type UrlRule } from "./url";
 
@@ -64,6 +66,8 @@ export interface CheckContext {
   readonly policy: UrlPolicy;
   readonly agent: Agent;
   readonly limiter: RateLimiter;
+  /** The shares of the remote CDR connections (#171). */
+  readonly budget: SocketBudget;
 }
 
 /** One answer of the check: its HTTP status, its JSON body and the cookie to set, if any. */
@@ -78,7 +82,7 @@ export interface CheckOutcome {
 export interface CheckRequestMeta {
   /** The `Origin` header, or `undefined` when the browser sent none. */
   readonly origin: string | undefined;
-  /** The rate-limit key of the client address (SSRF R15, S2). */
+  /** The client address, which the limiter keys by its /64 and its /48 (SSRF R15, #171). */
   readonly clientAddress: string;
 }
 
@@ -137,6 +141,7 @@ export async function runCheckRequest(
     url.value,
     cdrCredentialOf(credential),
     context.agent,
+    () => context.budget.admit(rateLimitKey(meta.clientAddress), new URL(url.value).hostname),
   );
   if (!checked.ok) return { status: 200, body: { outcome: "failed", ...checked.error } };
   const keys = remote.credentialKeys;

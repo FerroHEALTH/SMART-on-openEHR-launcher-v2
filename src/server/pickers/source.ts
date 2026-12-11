@@ -41,7 +41,7 @@ export interface PickerSourceContext {
   /** The request's `Cookie` header, which carries the sealed login of a remote CDR (R1). */
   readonly cookieHeader: string | null;
   /** The request's origin headers and client key, checked before a remote CDR is read (S3). */
-  readonly request: BrowserRequestHeaders & { readonly clientKey: string };
+  readonly request: BrowserRequestHeaders & { readonly clientAddress: string };
   /** The launcher's own origin. */
   readonly launcherOrigin: string;
   /** The limiter of remote picker reads per client address (SSRF R15). */
@@ -69,7 +69,7 @@ export async function pickerSource(
   if (!fromLauncherPage(context.request, context.launcherOrigin)) {
     return problem("The CDR in the launch form is read for the launch form's own page only.");
   }
-  const decision = context.limiter.take(context.request.clientKey);
+  const decision = context.limiter.take(context.request.clientAddress);
   if (!decision.ok) {
     return problem(
       `Too many reads of the CDR in the launch form from this address; try again in ${decision.retryAfterSeconds} s (SSRF R15).`,

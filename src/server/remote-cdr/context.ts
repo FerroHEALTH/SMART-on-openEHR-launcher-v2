@@ -22,7 +22,7 @@ import {
   type CdrTarget,
   resolveCdrChoice,
 } from "./descriptor";
-import { REMOTE_LIMITS } from "./network";
+import { REMOTE_LIMITS, type SocketBudget } from "./network";
 import type { RateLimiter } from "./rate-limit";
 import { hostOf } from "./url";
 
@@ -37,8 +37,12 @@ export interface RemoteContext {
   /** The guarded agent of every remote connection. */
   readonly agent: Agent;
   readonly maxResponseBytes: number;
-  /** Proxy calls per access token per minute (SSRF R15). */
+  /** Proxy calls per remote CDR origin per minute (SSRF R15, #171). */
   readonly limiter: RateLimiter;
+  /** The shares of the remote CDR connections (#171). */
+  readonly budget: SocketBudget;
+  /** The client key of the request this context serves: its share of the connections. */
+  readonly client: string;
 }
 
 /** Resolves the CDR a launch's options name, with the mode of `remote` (off when absent). */
@@ -141,5 +145,6 @@ export function remoteCdrConfig(
     storedQueries: true,
     label: `the CDR at ${hostOf(descriptor.url)}`,
     agent: remote.agent,
+    admit: () => remote.budget.admit(remote.client, new URL(descriptor.url).hostname),
   };
 }

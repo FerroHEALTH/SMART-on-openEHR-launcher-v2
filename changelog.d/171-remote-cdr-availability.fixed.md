@@ -1,0 +1,1 @@
+One client can no longer lock other developers out of a CDR they name. The proxy counts calls per remote CDR origin, a full rate-limit table drops its oldest window, an IPv6 /48 has its own limit, and one client or one registrable domain gets only a share of the 64 remote connections.

@@ -233,7 +233,24 @@ describe("the remote network guards (SSRF R8, R15)", () => {
     }
   });
 
-  it("answers 429 with Retry-After past the per-token limit", async () => {
+  it("counts every token of one remote CDR against its origin's limit, so minting tokens adds no room (#171)", async () => {
+    const limited = await createRemoteProxyHarness({ requestsPerMinute: 2 });
+    try {
+      for (const jti of ["a", "b"]) {
+        const token = await limited.token({ jti });
+        expect((await limited.call("GET", EHR, { token })).status).toBe(200);
+      }
+      const fresh = await limited.token({ jti: "c" });
+      const response = await limited.call("GET", EHR, { token: fresh });
+      expect(response.status).toBe(429);
+      expect(await response.text()).toContain(`${STUB_HOST}:`);
+      expect(limited.remoteStub.received).toHaveLength(2);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it("answers 429 with Retry-After past the per-origin limit", async () => {
     const limited = await createRemoteProxyHarness({ requestsPerMinute: 1 });
     try {
       const token = await limited.token();

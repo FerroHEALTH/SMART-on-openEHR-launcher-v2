@@ -104,6 +104,8 @@ export interface CdrConfig {
   readonly headersTimeoutMs?: number | undefined;
   /** The agent that opens every connection to a remote CDR; unset for the configured CDR. */
   readonly agent?: Agent | undefined;
+  /** Takes a place in the budget of remote CDR connections (#171); unset for the configured CDR. */
+  readonly admit?: (() => (() => void) | { readonly refused: string }) | undefined;
 }
 
 const optional = (schema: z.ZodType<string>) =>

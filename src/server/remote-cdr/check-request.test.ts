@@ -17,7 +17,7 @@ import { type CheckContext, runCheckRequest } from "./check-request";
 import type { RemoteCdrConfig } from "./config";
 import { CREDENTIAL_COOKIE, openCredential } from "./credential";
 import { resolveCdrChoice } from "./descriptor";
-import { createRemoteAgent } from "./network";
+import { createRemoteAgent, createSocketBudget } from "./network";
 import { createRateLimiter } from "./rate-limit";
 
 const clock = fixedClock(1_800_000_000);
@@ -62,6 +62,7 @@ async function context(
     },
     agent: createRemoteAgent(stubNetwork(cert)),
     limiter: createRateLimiter(10, clock),
+    budget: createSocketBudget(),
     ...overrides,
   };
 }

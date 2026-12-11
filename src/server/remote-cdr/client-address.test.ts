@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { clientAddressOf, fromLauncherPage, rateLimitKey } from "./client-address";
+import {
+  clientAddressOf,
+  fromLauncherPage,
+  rateLimitKey,
+  wideRateLimitKey,
+} from "./client-address";
 
 describe("clientAddressOf (SSRF R15, S2)", () => {
   const spoofed = { forwardedFor: "198.51.100.7, 203.0.113.9", peer: "192.0.2.1" };
@@ -50,6 +55,20 @@ describe("rateLimitKey (S2)", () => {
 
   it("keys a value that is not an address as it is", () => {
     expect(rateLimitKey("unknown")).toBe("unknown");
+  });
+});
+
+describe("wideRateLimitKey (#171)", () => {
+  it("keys every /64 of one IPv6 /48 the same", () => {
+    expect(wideRateLimitKey("2001:db8:1:2::1")).toBe("2001:0db8:0001::/48");
+    expect(wideRateLimitKey("2001:db8:1:ffff::9")).toBe("2001:0db8:0001::/48");
+    expect(wideRateLimitKey("2001:db8:2::1")).not.toBe(wideRateLimitKey("2001:db8:1::1"));
+  });
+
+  it("has no wide key for IPv4, IPv4-mapped or a value that is not an address", () => {
+    expect(wideRateLimitKey("203.0.113.9")).toBeUndefined();
+    expect(wideRateLimitKey("::ffff:203.0.113.9")).toBeUndefined();
+    expect(wideRateLimitKey("unknown")).toBeUndefined();
   });
 });
 

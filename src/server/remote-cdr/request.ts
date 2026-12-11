@@ -8,7 +8,9 @@ import { getRemoteCdrConfig } from "./runtime";
 
 /** What a server function knows of the browser request it serves. */
 export interface BrowserRequest extends BrowserRequestHeaders {
-  /** The rate-limit key of the client address (SSRF R15, S2). */
+  /** The client address the rate limits count (SSRF R15, S2). */
+  readonly clientAddress: string;
+  /** The rate-limit key of the client address, which also names its share of the sockets. */
   readonly clientKey: string;
   /** The `Cookie` header, or `null` when the request carries none. */
   readonly cookieHeader: string | null;
@@ -24,6 +26,7 @@ export async function browserRequest(): Promise<BrowserRequest> {
   return {
     origin: getRequestHeader("origin"),
     fetchSite: getRequestHeader("sec-fetch-site"),
+    clientAddress: address,
     clientKey: rateLimitKey(address),
     cookieHeader: getRequestHeader("cookie") ?? null,
   };

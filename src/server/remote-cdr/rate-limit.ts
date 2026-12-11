@@ -3,6 +3,7 @@
 
 import "@tanstack/react-start/server-only";
 import type { Clock } from "../clock";
+import { rateLimitKey, wideRateLimitKey } from "./client-address";
 
 /** The answer of one {@link RateLimiter.take}: allowed, or refused with the seconds to wait. */
 export type RateDecision =
@@ -15,7 +16,7 @@ export interface RateLimiter {
   take(key: string): RateDecision;
 }
 
-/** The most keys a limiter holds at once; past it, a new key is refused until a window ends. */
+/** The most keys a limiter holds at once; past it, a new key evicts the oldest window. */
 export const RATE_LIMIT_MAX_KEYS = 10_000;
 
 /** How a limiter counts: the window and the most keys it holds. */
@@ -31,7 +32,7 @@ export interface RateLimiterOptions {
  * No specification governs the window: our own design, a fixed window per key, held in memory
  * like the store of spent ids, so it needs one replica. The keys sit in the order their windows
  * opened, so expired windows are dropped from the front in amortised constant time; a new key past
- * `maxKeys` live windows is refused until the oldest ends (fail closed, S2).
+ * `maxKeys` live windows evicts the oldest, so a flood of keys never refuses a fresh client (#171).
  */
 export function createRateLimiter(
   limit: number,
@@ -56,9 +57,8 @@ export function createRateLimiter(
       const window = windows.get(key);
       if (window === undefined) {
         if (windows.size >= maxKeys) {
-          const [oldest] = windows.values();
-          const ends = oldest === undefined ? 1 : oldest.start + windowSeconds - now;
-          return { ok: false, retryAfterSeconds: Math.max(1, ends) };
+          const [oldest] = windows.keys();
+          if (oldest !== undefined) windows.delete(oldest);
         }
         windows.set(key, { start: now, count: 1 });
         return { ok: true };
@@ -68,6 +68,33 @@ export function createRateLimiter(
       }
       window.count += 1;
       return { ok: true };
+    },
+  };
+}
+
+/** How many times the per-key limit one IPv6 /48 may spend across its /64 keys. */
+export const WIDE_TIER_FACTOR = 4;
+
+/**
+ * Creates a limiter of client addresses: `limit` per key ({@link rateLimitKey}, an IPv6 /64) and
+ * {@link WIDE_TIER_FACTOR} times that per IPv6 /48, so one /48 cannot open more than a few new /64
+ * windows a minute (#171). `take` receives the client address, not a key.
+ */
+export function createAddressLimiter(
+  limit: number,
+  clock: Clock,
+  options: RateLimiterOptions = {},
+): RateLimiter {
+  const narrow = createRateLimiter(limit, clock, options);
+  const wide = createRateLimiter(limit * WIDE_TIER_FACTOR, clock, options);
+  return {
+    take(address) {
+      const prefix = wideRateLimitKey(address);
+      if (prefix !== undefined) {
+        const decision = wide.take(prefix);
+        if (!decision.ok) return decision;
+      }
+      return narrow.take(rateLimitKey(address));
     },
   };
 }

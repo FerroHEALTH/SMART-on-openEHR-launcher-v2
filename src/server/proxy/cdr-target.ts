@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createHash } from "node:crypto";
 import { err, ok, type Result } from "../../lib/result";
 import type { CdrConfig } from "../cdr/config";
 import { type DiscoveryContext, type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
 import { credentialFor, type RemoteContext, remoteCdrConfig } from "../remote-cdr/context";
 import type { CdrTarget } from "../remote-cdr/descriptor";
+import { hostOf } from "../remote-cdr/url";
 import type { EndpointFlags } from "./endpoints";
 import type { ProxyFailure } from "./errors";
 import type { ProxyToken } from "./token";
@@ -19,7 +19,7 @@ export interface CdrContext extends DiscoveryContext {
 
 /**
  * Returns the CDR a verified token's request goes to: the configured CDR, or the CDR the launch
- * named with the credential sealed in the token, within the per-token rate limit (SSRF R15).
+ * named with the credential sealed in the token, within the per-origin rate limit (SSRF R15, #171).
  *
  * A remote CDR while `REMOTE_CDR_MODE` is off, an expired check or a credential that is not the
  * one checked is 401 `invalid_token` (SSRF R1; RFC 6750 §3.1).
@@ -27,7 +27,6 @@ export interface CdrContext extends DiscoveryContext {
 export async function cdrOf(
   target: CdrTarget,
   token: ProxyToken,
-  bearer: string,
   context: CdrContext,
 ): Promise<Result<CdrConfig, ProxyFailure>> {
   if (target.kind === "configured") {
@@ -48,13 +47,13 @@ export async function cdrOf(
     fam: token.fam,
   });
   if (!opened.ok) return err({ kind: "invalid_token", description: opened.error });
-  const key = createHash("sha256").update(bearer, "utf8").digest("base64url");
-  const decision = remote.limiter.take(key);
+  // NOTE: no specification governs this: our own design (#171); keyed by the CDR's origin, so
+  // tokens minted in bulk add no keys and every launch of one CDR shares its limit.
+  const decision = remote.limiter.take(new URL(target.descriptor.url).origin);
   if (!decision.ok) {
     return err({
       kind: "too-many-requests",
-      description:
-        "the access token is over its calls per minute to a CDR of your own (SSRF R15); retry later",
+      description: `${hostOf(target.descriptor.url)} is over its calls per minute through this launcher (SSRF R15); retry later`,
       retryAfterSeconds: decision.retryAfterSeconds,
     });
   }
