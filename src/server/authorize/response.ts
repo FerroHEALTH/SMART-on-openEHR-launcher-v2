@@ -75,16 +75,3 @@ export function toResponse(outcome: AuthorizeOutcome, method: string): Response 
     }
   }
 }
-
-/** Answers the simulated steps of the authorize flow, which are not built yet. */
-// TODO(#21): replace with the simulated sign-in, consent and picker pages.
-export function stepsPlaceholderResponse(): Response {
-  return htmlResponse(501, {
-    title: "Simulated sign-in not available - SMART on openEHR launcher",
-    heading: "The simulated sign-in, consent and pickers are not built yet",
-    paragraphs: [
-      "This launch needs a simulated sign-in, a consent screen or an EHR or episode picker. The launcher does not offer these pages yet.",
-      "To launch now, choose launch options that skip sign-in and consent and name exactly one EHR.",
-    ],
-  });
-}

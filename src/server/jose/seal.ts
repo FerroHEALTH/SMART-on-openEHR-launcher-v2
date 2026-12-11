@@ -11,7 +11,13 @@ import { assertLifetime } from "./jwt";
  * The `typ` of each sealed artefact, one per kind, so one kind never opens as another
  * (RFC 8725 §3.11).
  */
-export type SealedTyp = "sim+jwe" | "launch+jwe" | "code+jwe" | "refresh+jwe" | "session+jwe";
+export type SealedTyp =
+  | "sim+jwe"
+  | "launch+jwe"
+  | "code+jwe"
+  | "refresh+jwe"
+  | "session+jwe"
+  | "step+jwe";
 
 /** Claims a caller seals; `iat` and `exp` come from the clock, never from the caller. */
 export type SealedClaims = JWTPayload & { readonly iat?: never; readonly exp?: never };

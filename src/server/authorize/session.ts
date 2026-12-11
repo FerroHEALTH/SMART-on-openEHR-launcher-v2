@@ -6,7 +6,7 @@ import { z } from "zod";
 import { clientIdSchema } from "../../lib/launch/ids";
 import type { Clock } from "../clock";
 import { ArtefactError } from "../jose/artefact-error";
-import { unseal } from "../jose/seal";
+import { seal, unseal } from "../jose/seal";
 import type { SealingKeys } from "../keys/key-ring";
 
 /**
@@ -49,7 +49,6 @@ export function cookieValue(header: string | null, name: string): string | undef
  * Opens the session cookie of a request; a missing, altered, expired or foreign cookie is no
  * session, so a `prompt=none` request answers `login_required` (OpenID Connect Core 1.0 §3.1.2.6).
  */
-// TODO(#21): the simulated sign-in issues this cookie and records each consent in it.
 export async function readSession(
   request: Request,
   sealing: SealingKeys,
@@ -68,4 +67,32 @@ export async function readSession(
   }
   const claims = sessionClaimsSchema.safeParse(payload);
   return claims.success ? claims.data : undefined;
+}
+
+/** The claims a new session cookie seals; `iat` and `exp` come from the clock. */
+export type SessionClaims = Omit<Session, "iat" | "exp">;
+
+/** The most consents a session keeps; the oldest goes first. Our own design. */
+export const MAX_SESSION_CONSENTS = 64;
+
+/**
+ * Seals a session and returns its `Set-Cookie` value: `Secure`, `HttpOnly`, `SameSite=Lax`,
+ * `Path=/` and the session lifetime as `Max-Age` (RFC 6265 §4.1; the `__Host-` prefix, RFC 6265bis
+ * §4.1.3.2).
+ */
+export async function sessionSetCookie(
+  sealing: SealingKeys,
+  claims: SessionClaims,
+  clock: Clock,
+): Promise<string> {
+  const token = await seal(
+    sealing,
+    {
+      typ: "session+jwe",
+      claims: { ...claims, consents: claims.consents.slice(-MAX_SESSION_CONSENTS) },
+      lifetimeSeconds: SESSION_LIFETIME_SECONDS,
+    },
+    clock,
+  );
+  return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${SESSION_LIFETIME_SECONDS}; Secure; HttpOnly; SameSite=Lax`;
 }

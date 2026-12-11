@@ -141,6 +141,7 @@ The artefacts the app or anyone else reads are signed with JWS.
 | authorization code | launcher | JWE, single use | `code+jwe` | 60 seconds | `sal app-launch` ("usually expiring within around one minute"); `rfc6749 §4.1.2` |
 | refresh token | launcher | JWE, rotated | `refresh+jwe` | 8 hours online, 30 days offline, since last use | `rfc9700 §4.14.2`; lifetimes our own design |
 | simulated sign-in session cookie | launcher | JWE in the `Secure`, `HttpOnly`, `SameSite=Lax` cookie `__Host-launcher-session` | `session+jwe` | 8 hours | `oidc core §3.1.2.1` (`prompt`); our own design |
+| step token of a simulated step page | launcher | JWE in a hidden form field, bound to the authorize parameters and the `__Host-launcher-csrf` cookie | `step+jwe` | 15 minutes | our own design (section 3.4) |
 | remote CDR credential cookie | launcher | JWE in a `__Host-` cookie | | 8 hours | section 3.12 |
 | access token | app, proxy, anyone | JWS RS256 | `at+jwt` | 3600 seconds (300 for backend services) | `rfc9068 §2.1`; `sal app-launch`; `sal backend-services` |
 | `id_token` | app | JWS RS256 | `JWT` | 3600 seconds | `oidc core §2`; `sal scopes-and-launch-context` |
@@ -545,16 +546,56 @@ switch happens without a page.
   and the pickers, and `launch/patient` prompts for an EHR (`soe master07`,
   "Context Selection"). Backend services use the token endpoint alone
   (section 3.5).
-- **Simulated screens.** Sign-in, consent, and the EHR and episode pickers
-  are pages inside the flow, each skippable from the launch options (#21).
-  Each page says it is a simulation. The consent screen lists every scope
-  left out of the grant with its reason (section 3.1). A request that needs
-  one is redirected to `{iss}/auth/steps` with its own parameters; until
-  #21 builds the pages, that route answers 501 with a page that says so.
-  Sign-in counts as done when the options skip it (a fresh sign-in of their
-  one user) or a session cookie names a user the options offer; consent
-  when the options skip it or the session records this client with scopes
-  that cover the grant. Our own design.
+- **Simulated screens (#21).** Sign-in, consent, and the EHR and episode
+  pickers are pages inside the flow, each skippable from the launch
+  options, and each says it is a simulation. A request that needs one is
+  redirected to `{iss}/auth/steps` with its own parameters. Sign-in counts
+  as done when the options skip it (a fresh sign-in of their one user) or a
+  session cookie names a user the options offer; consent when the options
+  skip it or the session records this client with scopes that cover the
+  grant. Our own design. The rest of this bullet is the design of the
+  pages, decided on #21 with no specification governing it unless cited:
+  - **Order.** Sign-in, consent, the EHR picker, the episode picker: `soe
+    master07`, "Context Selection", has the platform prompt for context
+    "after the consent page".
+  - **Server-rendered, no script.** The pages are server routes that render
+    React with the shadcn/ui primitives to static HTML and take a native
+    form `POST`, so each answer is the next page or the 303 to the redirect
+    URI with `Cache-Control: no-store`. Their CSP allows no script, styles
+    and fonts from the launcher only, and `frame-ancestors 'self'` so the
+    simulated EHR frame can host an embedded launch (`rfc9700 §4.16`).
+  - **Stateless steps.** Each page carries a sealed step token (`step+jwe`,
+    15 minutes) that names the step, the steps done and what they settled:
+    the user signed in on this request, the user who consented, the chosen
+    EHR and episode. It is bound to the SHA-256 of the authorize parameters
+    and to the random `__Host-launcher-csrf` cookie (`Secure`, `HttpOnly`,
+    `SameSite=Lax`), and a post whose `Sec-Fetch-Site` is not
+    `same-origin` or whose `Origin` is another origin is refused. A token
+    that does not open or is bound to another request or cookie changes
+    nothing: the page shows the step again with a 403 and says why; a token
+    for a step already done answers 409 with the step needed now.
+  - **Re-derived on every post.** The issuer, client, redirect URI, scopes
+    and context are checked again from the authorize parameters and the
+    launch options; the form only names a choice, which must be one the
+    options allow (any well-formed id when they name none). The last step
+    issues the code itself, so a sign-in on this request meets
+    `prompt=login` and `max_age` without a loop.
+  - **The session cookie.** Sign-in sets `__Host-launcher-session` (D3, 8
+    hours, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`), keeping the
+    consents of the same user; Allow adds this client and the granted scope
+    to it, at most 64 consents. When the options skip sign-in no session is
+    written, so a later `prompt=none` there answers `consent_required`.
+  - **Consent screen.** Each granted scope in plain language (the letters
+    as verbs, template and query ids percent-decoded, each wildcard
+    explained and flagged as broad), the scopes narrowed by the
+    registration and each scope left out with its reason (section 3.1).
+    Deny returns `access_denied` with `state` (`rfc6749 §4.1.2.1`).
+  - **Choices.** The sign-in page and the EHR picker offer the ids the
+    launch options name, labelled from a directory seam that #26 fills from
+    the fixture and the CDR; with none named they offer the directory, and
+    with an empty directory a typed id. A patient signs in as their EHR, so
+    no EHR picker follows. The episode picker offers the episodes of the EHR
+    in context or a typed folder path, and "Continue without an episode".
 - **Which options govern.** An embedded launch takes its options and
   context from the sealed `launch` value; otherwise the `/sim/{code}` options
   govern, and the plain issuer uses default options: an open client, every
@@ -1371,7 +1412,11 @@ echo of the launch options) renders as text, never as HTML. The simulated
 EHR frame loads the app in an `iframe` whose `sandbox` and `allow` attributes
 are the minimum the launch needs, and sets `need_patient_banner` to `false`
 because the frame shows the banner. Each simulated screen says that it is a
-simulation. No specification governs the layout: our own design.
+simulation. The sign-in, consent and picker steps of the authorize flow are
+server-rendered pages without script (section 3.4), so they work while the
+app's frame or a browser without script runs the flow; they show the step
+progress, the sandbox notice and the authorization request they belong to.
+No specification governs the layout: our own design.
 
 ## 4. The configuration model
 

@@ -6,6 +6,7 @@ import { DEFAULT_STANDALONE_OPTIONS } from "../../lib/launch/defaults";
 import type { LaunchOptions } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
 import {
+  type Grant,
   grantScopes,
   parseScope,
   type ScopeSet,
@@ -31,7 +32,7 @@ import {
 } from "./checks";
 import { type TrustedClient, trustClient } from "./client";
 import { encodeAuthorizationCode } from "./code";
-import { resolveInteraction, type SignedInUser } from "./interaction";
+import { type ResolvedContext, resolveInteraction, type SignedInUser } from "./interaction";
 import {
   type AuthorizeErrorCode,
   type AuthorizeOutcome,
@@ -55,10 +56,11 @@ export interface AuthorizeContext {
   readonly features: ReadonlySet<Feature>;
 }
 
-/** The path of the simulated steps under an issuer, which #21 fills with pages. */
+/** The path of the simulated sign-in, consent and picker pages under an issuer. */
 export const STEPS_PATH = "/auth/steps";
 
-async function resolveIssuer(
+/** Resolves the issuer of a request and the launch options it governs with. */
+export async function resolveIssuer(
   path: AuthorizePath,
   context: AuthorizeContext,
 ): Promise<Result<{ issuer: Issuer; options: LaunchOptions }, AuthorizeOutcome>> {
@@ -84,7 +86,8 @@ async function resolveIssuer(
   return ok({ issuer: simIssuer(context.origin, shape.data), options: decoded.value });
 }
 
-const redirectError = (
+/** Returns a refusal sent to the client's redirect URI with `error` and `state`. */
+export const redirectError = (
   client: TrustedClient,
   state: string | undefined,
   error: AuthorizeErrorCode,
@@ -98,15 +101,18 @@ const redirectError = (
 });
 
 /** The checked request, before the user and the context are settled. */
-interface CheckedRequest {
+export interface CheckedRequest {
   readonly state: string;
   readonly granted: ScopeSet;
+  /** The whole grant, with the scopes left out and narrowed, for the consent screen. */
+  readonly grant: Grant;
   readonly codeChallenge: string | undefined;
   readonly nonce: string | undefined;
   readonly oidc: OidcRequest | undefined;
 }
 
-function checkRequest(
+/** Checks the request parameters and grants its scopes; a refusal goes to the redirect URI. */
+export function checkRequest(
   values: ReturnType<typeof collectParameters>,
   client: TrustedClient,
   issuer: Issuer,
@@ -180,6 +186,7 @@ function checkRequest(
   return ok({
     state: v.state,
     granted: grant.value.granted,
+    grant: grant.value,
     codeChallenge: pkce.value,
     nonce: nonce.value,
     oidc: oidc.value,
@@ -218,13 +225,88 @@ async function hintNamesUser(
   }
 }
 
+/** A request whose issuer, client and parameters are checked. */
+export interface PreparedRequest {
+  readonly issuer: Issuer;
+  readonly client: TrustedClient;
+  readonly checked: CheckedRequest;
+  /** The request's parameters, as the steps pages carry them. */
+  readonly search: URLSearchParams;
+}
+
 /**
- * Runs the authorization code flow of SMART App Launch 2.2, "Obtain authorization code", as
- * SMART on openEHR, "Authorization", profiles it, for one `GET` or `POST` request.
+ * Checks the issuer, the client, the redirect URI and the parameters of an authorize request.
  *
  * An untrusted issuer, client or redirect URI is answered with a launcher page and never
  * redirected (RFC 6749 §4.1.2.1); every other refusal goes to the redirect URI with `error`,
  * `error_description` and `state`.
+ */
+export async function prepareRequest(
+  search: URLSearchParams,
+  path: AuthorizePath,
+  context: AuthorizeContext,
+): Promise<Result<PreparedRequest, AuthorizeOutcome>> {
+  const resolved = await resolveIssuer(path, context);
+  if (!resolved.ok) return resolved;
+  const { issuer } = resolved.value;
+  const parameters = collectParameters(search);
+  const trusted = await trustClient(
+    parameters,
+    resolved.value.options,
+    context.sealing,
+    context.clock,
+  );
+  if (!trusted.ok) return trusted;
+  const client = trusted.value;
+  const state = parameters.repeated.includes("state") ? undefined : parameters.values.state;
+  const checked = checkRequest(parameters, client, issuer, context.features);
+  if (!checked.ok) {
+    return err(redirectError(client, state, checked.error.error, checked.error.description));
+  }
+  return ok({ issuer, client, checked: checked.value, search });
+}
+
+/** Returns the launch context of an embedded launch, from its `launch` value. */
+export function embeddedContext(client: TrustedClient): ResolvedContext | undefined {
+  if (client.launch === undefined) return undefined;
+  return client.launch.episodeId === undefined
+    ? { ehrId: client.launch.ehrId }
+    : { ehrId: client.launch.ehrId, episodeId: client.launch.episodeId };
+}
+
+/** Seals the authorization code for a settled user and context and redirects to the client. */
+export async function issueCode(
+  prepared: PreparedRequest,
+  user: SignedInUser,
+  launchContext: ResolvedContext,
+  context: AuthorizeContext,
+): Promise<AuthorizeOutcome> {
+  const { issuer, client, checked } = prepared;
+  const code = await encodeAuthorizationCode(
+    context.sealing,
+    {
+      jti: crypto.randomUUID(),
+      iss: issuer,
+      client_id: client.clientId,
+      redirect_uri: client.redirectUri,
+      ...(checked.codeChallenge === undefined ? {} : { code_challenge: checked.codeChallenge }),
+      scope: serializeScopeSet(checked.granted),
+      sub: user.sub,
+      auth_time: user.authTime,
+      ...launchContext,
+      ...(checked.nonce === undefined ? {} : { nonce: checked.nonce }),
+      opt: client.options,
+    },
+    context.clock,
+  );
+  return { kind: "code-redirect", redirectUri: client.redirectUri, code, state: checked.state };
+}
+
+/**
+ * Runs the authorization code flow of SMART App Launch 2.2, "Obtain authorization code", as
+ * SMART on openEHR, "Authorization", profiles it, for one `GET` or `POST` request.
+ *
+ * A request that needs a simulated step is sent to `{iss}/auth/steps` with its own parameters.
  */
 export async function authorize(
   request: Request,
@@ -233,39 +315,22 @@ export async function authorize(
 ): Promise<AuthorizeOutcome> {
   const resolved = await resolveIssuer(path, context);
   if (!resolved.ok) return resolved.error;
-  const { issuer } = resolved.value;
   const search = await readParameters(request);
   if (!search.ok) return search.error;
-  const parameters = collectParameters(search.value);
-  const trusted = await trustClient(
-    parameters,
-    resolved.value.options,
-    context.sealing,
-    context.clock,
-  );
-  if (!trusted.ok) return trusted.error;
-  const client = trusted.value;
-  const state = parameters.repeated.includes("state") ? undefined : parameters.values.state;
-
-  const checked = checkRequest(parameters, client, issuer, context.features);
-  if (!checked.ok)
-    return redirectError(client, state, checked.error.error, checked.error.description);
-  const { granted, oidc } = checked.value;
+  const prepared = await prepareRequest(search.value, path, context);
+  if (!prepared.ok) return prepared.error;
+  const { issuer, client, checked } = prepared.value;
+  const { granted, oidc } = checked;
+  const { state } = checked;
 
   const session = await readSession(request, context.sealing, context.clock);
+  const launchContext = embeddedContext(client);
   const resolution = resolveInteraction(
     {
       options: client.options,
       clientId: client.clientId,
       granted,
-      ...(client.launch === undefined
-        ? {}
-        : {
-            launchContext:
-              client.launch.episodeId === undefined
-                ? { ehrId: client.launch.ehrId }
-                : { ehrId: client.launch.ehrId, episodeId: client.launch.episodeId },
-          }),
+      ...(launchContext === undefined ? {} : { launchContext }),
       session,
       oidc,
     },
@@ -299,39 +364,11 @@ export async function authorize(
   }
 
   if (resolution.kind === "steps") {
-    // TODO(#21): the steps page signs the user in, asks consent, picks the context, then
-    // returns to authorize; until then the route answers that the step is not built.
     return {
       kind: "interaction",
       location: `${issuer}${STEPS_PATH}?${search.value.toString()}`,
       steps: resolution.steps,
     };
   }
-
-  const { user, context: launchContext } = resolution;
-  const code = await encodeAuthorizationCode(
-    context.sealing,
-    {
-      jti: crypto.randomUUID(),
-      iss: issuer,
-      client_id: client.clientId,
-      redirect_uri: client.redirectUri,
-      ...(checked.value.codeChallenge === undefined
-        ? {}
-        : { code_challenge: checked.value.codeChallenge }),
-      scope: serializeScopeSet(granted),
-      sub: user.sub,
-      auth_time: user.authTime,
-      ...launchContext,
-      ...(checked.value.nonce === undefined ? {} : { nonce: checked.value.nonce }),
-      opt: client.options,
-    },
-    context.clock,
-  );
-  return {
-    kind: "code-redirect",
-    redirectUri: client.redirectUri,
-    code,
-    state: checked.value.state,
-  };
+  return issueCode(prepared.value, resolution.user, resolution.context, context);
 }
