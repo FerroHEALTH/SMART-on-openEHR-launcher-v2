@@ -10,6 +10,7 @@ import {
   Link,
   Outlet,
   Scripts,
+  useHydrated,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -52,8 +53,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+  // The server renders "false" and React sets "true" once it owns the page, so the e2e journeys
+  // act only on a page whose handlers are attached (tests/e2e-support/hydration.ts, #178).
+  const hydrated = useHydrated();
   return (
-    <html lang="en">
+    <html lang="en" data-hydrated={hydrated ? "true" : "false"}>
       <head>
         <HeadContent />
       </head>
@@ -64,6 +68,11 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
         >
           Skip to main content
         </a>
+        <noscript>
+          <p className="border-b bg-muted px-4 py-2 text-center text-sm">
+            The launcher needs JavaScript: its forms and pickers do not work without it.
+          </p>
+        </noscript>
         {children}
         {/* In the shell, so the not-found and error pages carry the footer as well. */}
         <SiteFooter />

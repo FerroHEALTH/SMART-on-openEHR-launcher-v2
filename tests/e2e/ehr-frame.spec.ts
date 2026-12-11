@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type FrameLocator, type Page, test } from "@playwright/test";
+import type { FrameLocator, Page } from "@playwright/test";
+import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { EHR_1 } from "../fixtures/launch-options";
 import { STUB_EHR } from "../fixtures/stub-cdr";
 
@@ -25,6 +26,7 @@ async function launchIntoFrame(page: Page, search: string): Promise<Page> {
   await page.getByRole("button", { name: "Launch", exact: true }).click();
   const frame = await opened;
   await expect(frame).toHaveTitle(/^Simulated EHR · /);
+  await waitForHydration(frame);
   return frame;
 }
 
@@ -34,6 +36,7 @@ async function runAppInFrame(app: FrameLocator) {
   await app.getByRole("button", { name: "Sign in" }).click();
   await app.getByRole("button", { name: "Allow" }).click();
   await expect(app.getByRole("heading", { level: 1, name: "Sample app" })).toBeVisible();
+  await waitForHydration(app);
   await app.getByRole("button", { name: "Run the AQL query" }).click();
   const calls = app.getByRole("region", { name: "Calls through the proxy" });
   await expect(calls.getByRole("status").filter({ hasText: /^Ad-hoc AQL query: / })).toHaveText(

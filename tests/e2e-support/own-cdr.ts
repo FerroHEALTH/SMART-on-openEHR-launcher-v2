@@ -4,7 +4,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { test as base } from "@playwright/test";
 import {
   basicAuthorization,
   createStubCdr,
@@ -13,6 +12,7 @@ import {
   type StubCdr,
 } from "../fixtures/stub-cdr";
 import { createStubCdrServer } from "../fixtures/stub-cdr-http";
+import { test as base } from "./hydration";
 import { e2eLauncherEnv } from "./launcher-env";
 import { freePort } from "./ports";
 import { e2eRunDirs } from "./run-dirs";

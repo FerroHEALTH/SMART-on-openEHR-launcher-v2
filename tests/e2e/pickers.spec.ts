@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "../e2e-support/hydration";
 import { test as ownCdrTest } from "../e2e-support/own-cdr";
 import {
   basicAuthorization,

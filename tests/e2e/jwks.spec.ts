@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../e2e-support/hydration";
 
 test.describe("the key set", () => {
   test("serves the public signing keys as a JWK Set (RFC 7517 §5, §8.5)", async ({ request }) => {

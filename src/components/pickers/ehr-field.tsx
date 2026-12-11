@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useHydrated } from "@tanstack/react-router";
 import { ListIcon, XIcon } from "lucide-react";
 import { Suspense, useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 import type { EhrId } from "@/lib/launch/ids";
 import { shortEhrId } from "@/lib/pickers/ehr-browse";
 import { formatPersonName } from "@/lib/pickers/types";
+import { cn } from "@/lib/utils";
 import { CdrProblemAlert } from "./cdr-problem-alert";
 import { EhrPickerDialog } from "./ehr-picker-dialog";
 import type { EhrSelectMode } from "./ehr-table";
@@ -72,6 +74,8 @@ function PickedChips({ value, onChange }: Omit<EhrFieldProps, "mode">) {
 export function EhrField({ mode, value, onChange }: EhrFieldProps) {
   const [open, setOpen] = useState(false);
   const descriptionId = useId();
+  // The dialog opens from a click handler, so the button waits for the page to be hydrated.
+  const hydrated = useHydrated();
   return (
     <FieldSet>
       <FieldLegend variant="label">{mode === "single" ? "EHR" : "EHRs"}</FieldLegend>
@@ -91,7 +95,14 @@ export function EhrField({ mode, value, onChange }: EhrFieldProps) {
           value={value}
           onChange={onChange}
         >
-          <Button type="button" variant="outline" aria-describedby={descriptionId}>
+          <Button
+            type="button"
+            variant="outline"
+            aria-describedby={descriptionId}
+            disabled={!hydrated}
+            // Not dimmed before hydration, so hydrating the page changes nothing a user sees.
+            className={cn(!hydrated && "disabled:opacity-100")}
+          >
             <ListIcon aria-hidden="true" />
             Browse EHRs
           </Button>

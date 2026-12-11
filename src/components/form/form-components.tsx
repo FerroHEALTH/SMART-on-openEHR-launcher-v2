@@ -2,17 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useStore } from "@tanstack/react-form";
+import { useHydrated } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 import { errorMessages } from "./field-errors";
 import { useFormContext } from "./form-context";
 
 /**
  * Renders the submit button: it shows a spinner and refuses a second submit while one runs, and
- * stays enabled while the form is invalid, so a press reveals the reason.
+ * stays enabled while the form is invalid, so a press reveals the reason. It stays disabled until
+ * the page is hydrated, so a press or an Enter never sends the form natively, with every field
+ * (a client secret too) in the page URL.
  */
 export function SubmitButton({
   children,
@@ -20,8 +24,14 @@ export function SubmitButton({
 }: Readonly<{ children: ReactNode; className?: string }>) {
   const form = useFormContext();
   const submitting = useStore(form.store, (state) => state.isSubmitting);
+  const hydrated = useHydrated();
   return (
-    <Button type="submit" disabled={submitting} className={className}>
+    <Button
+      type="submit"
+      disabled={submitting || !hydrated}
+      // Not dimmed before hydration, so hydrating the page changes nothing a user sees.
+      className={cn(className, !hydrated && "disabled:opacity-100")}
+    >
       {submitting ? <Spinner aria-hidden="true" data-icon="inline-start" /> : null}
       {children}
     </Button>

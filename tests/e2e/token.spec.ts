@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "@playwright/test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { parseLaunchOptions } from "../../src/lib/launch/options";
 import { fixedClock } from "../../src/server/clock";
 import { encodeOptionsCode } from "../../src/server/launch/codec";
+import { expect, test } from "../e2e-support/hydration";
 import { e2eSealingKeys } from "../e2e-support/keys";
 import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
 import { backendLaunchInput, EHR_1 } from "../fixtures/launch-options";

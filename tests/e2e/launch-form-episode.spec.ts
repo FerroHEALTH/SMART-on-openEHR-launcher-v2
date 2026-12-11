@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { arriveAtApp } from "../e2e-support/app-redirect";
+import { expect, test } from "../e2e-support/hydration";
 import { REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
 import { EHR_1 } from "../fixtures/launch-options";
 
