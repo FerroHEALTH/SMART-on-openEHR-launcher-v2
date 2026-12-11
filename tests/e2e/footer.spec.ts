@@ -2,16 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { z } from "zod";
 
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const REPOSITORY = "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2";
 
-// The e2e server runs the local build: package.json says 0.0.0, so it is a development build of
-// the checked-out commit.
+// The e2e server runs the local build of the checked-out commit, versioned as package.json says:
+// 0.0.0 is a development build, any other version a release.
 const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const VERSION = z
+  .object({ version: z.string() })
+  .parse(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"))).version;
+const VERSION_LINK =
+  VERSION === "0.0.0"
+    ? ([`dev build of commit ${HEAD}`, `${REPOSITORY}/commit/${HEAD}`] as const)
+    : ([`Release notes of version ${VERSION}`, `${REPOSITORY}/releases/tag/v${VERSION}`] as const);
 
 async function expectFooter(page: Page) {
   const footer = page.getByRole("contentinfo");
@@ -22,7 +31,7 @@ async function expectFooter(page: Page) {
     ["a pull request on GitHub", `${REPOSITORY}/pulls`],
     ["launcher documentation", "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/"],
     ["security policy", `${REPOSITORY}/security/policy`],
-    [`dev build of commit ${HEAD}`, `${REPOSITORY}/commit/${HEAD}`],
+    VERSION_LINK,
     [`Commit ${HEAD.slice(0, 8)} on GitHub, full SHA ${HEAD}`, `${REPOSITORY}/commit/${HEAD}`],
   ] as const;
   for (const [name, href] of links) {
