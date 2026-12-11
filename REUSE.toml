@@ -55,6 +55,19 @@ precedence = "override"
 SPDX-FileCopyrightText = "IETF Trust and the persons identified as the document authors"
 SPDX-License-Identifier = "LicenseRef-IETF-Trust-Legal-Provisions"
 
+# The RFCs published before 2008-11-10 name their own copyright holder.
+[[annotations]]
+path = ["docs/specs/rfc/rfc3986.txt", "docs/specs/rfc/rfc4291.txt", "docs/specs/rfc/rfc4648.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Internet Society"
+SPDX-License-Identifier = "LicenseRef-IETF-Trust-Legal-Provisions"
+
+[[annotations]]
+path = "docs/specs/rfc/rfc5234.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2008 The IETF Trust"
+SPDX-License-Identifier = "LicenseRef-IETF-Trust-Legal-Provisions"
+
 [[annotations]]
 path = ["docs/specs/openid-connect-core/**", "docs/specs/openid-connect-discovery/**"]
 precedence = "override"

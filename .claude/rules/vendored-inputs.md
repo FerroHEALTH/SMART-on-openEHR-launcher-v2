@@ -39,6 +39,9 @@ tree with a `PROVENANCE.md`.
   cached, and it is cited by section only.
 - **A new corpus or RFC** is a row in `docs/VERSIONS.md`, a fetch by the
   script and the citation that needs it, in one change.
+  `scripts/checks/rfc-citations.sh` fails when `src/` or
+  `docs/architecture.md` cites an RFC that is not vendored under
+  `docs/specs/rfc/`.
 - **Bumping a pin** is a deliberate change: rerun the script, read what
   changed against the citations in `docs/architecture.md` and the code, and
   record the new version in `PROVENANCE.md` and `docs/VERSIONS.md`.

@@ -113,22 +113,33 @@ change the pin in docs/VERSIONS.md and re-run the script.
 - Files: $count
 - Tree digest (sha256 over the sorted per-file \`sha256  path\` listing,
   \`PROVENANCE.md\` excluded): \`$digest\`
-- Licence: each RFC is "Copyright (c) <year> IETF Trust and the persons
-  identified as the document authors. All rights reserved." and "subject to
-  BCP 78 and the IETF Trust's Legal Provisions Relating to IETF Documents
-  (https://trustee.ietf.org/license-info) in effect on the date of
-  publication of this document", as its Copyright Notice states. Section
-  3.c.i of the Trust Legal Provisions grants "to each person who wishes to
-  exercise such rights, to the greatest extent that it is permitted to do
-  so, a non-exclusive, royalty-free, worldwide right and license under all
-  copyrights and rights of authors: i. to copy, publish, display and
-  distribute IETF Contributions and IETF Documents in full and without
-  modification". The RFCs published from 2015-03-25 fall under TLP 5.0
-  (<https://trustee.ietf.org/documents/trust-legal-provisions/tlp-5/>); RFC
-  6749, RFC 6750 and RFC 7009, published before, under TLP 4.0, effective
-  2009-12-28 (<https://trustee.ietf.org/license-info/IETF-TLP-4.htm>), whose
-  section 3.c.i grants the same in the same words. Each file here is the
-  whole document, unmodified, with every legend and notice it carries.
+- Licence: an RFC published from 2009-12-28 is "Copyright (c) <year> IETF
+  Trust and the persons identified as the document authors. All rights
+  reserved." and "subject to BCP 78 and the IETF Trust's Legal Provisions
+  Relating to IETF Documents (https://trustee.ietf.org/license-info) in
+  effect on the date of publication of this document", as its Copyright
+  Notice states. Section 3.c.i of the Trust Legal Provisions grants "to each
+  person who wishes to exercise such rights, to the greatest extent that it
+  is permitted to do so, a non-exclusive, royalty-free, worldwide right and
+  license under all copyrights and rights of authors: i. to copy, publish,
+  display and distribute IETF Contributions and IETF Documents in full and
+  without modification". The RFCs published from 2015-03-25 fall under TLP
+  5.0 (<https://trustee.ietf.org/documents/trust-legal-provisions/tlp-5/>);
+  RFC 6265, RFC 6749, RFC 6750, RFC 6761, RFC 6762, RFC 6890 and RFC 7009,
+  published before, under TLP 4.0, effective 2009-12-28
+  (<https://trustee.ietf.org/license-info/IETF-TLP-4.htm>), whose section
+  3.c.i grants the same in the same words. RFC 3986, RFC 4291, RFC 4648 and
+  RFC 5234, published before 2008-11-10, carry "Copyright (C) The Internet
+  Society" (or "The IETF Trust (2008)") and are "subject to the rights,
+  licenses and restrictions contained in BCP 78", as their Full Copyright
+  Statement says; TLP 5.0 section 2.c keeps such "Pre-Existing IETF
+  Documents" under the policy in effect when they were published, and the
+  IETF Trust's FAQ (<https://trustee.ietf.org/about/faq/>, "Am I allowed to
+  reproduce whole RFCs?") answers "Yes. Since the beginning of the RFC
+  series, reproduction of whole RFCs (including translation into a language
+  other than English) has been allowed and encouraged. The IETF Trust and
+  the RFC Editor place no restrictions on this." Each file here is the whole
+  document, unmodified, with every legend and notice it carries.
 
 | Document | Title | Published | Status | Updated by | sha256 |
 |---|---|---|---|---|---|
