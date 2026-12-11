@@ -5,6 +5,7 @@ import "@tanstack/react-start/server-only";
 import type { LaunchFormIssue, LaunchRequest } from "../../lib/launch/form-request";
 import { appLaunchUrl } from "../../lib/launch/form-request";
 import type { SimulatedError } from "../../lib/launch/options";
+import { sampleAppLaunchUrl } from "../../lib/sample-app/config";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
 import { plainIssuer, simIssuer } from "../discovery/issuer";
@@ -76,12 +77,8 @@ export async function buildLaunchOutput(
     ...(options.simulatedError === undefined ? {} : { simulatedError: options.simulatedError }),
   };
   if (options.launchType === "ehr") {
-    if (request.context === undefined || request.launchUrl === undefined) {
-      return {
-        kind: "refused",
-        field: "form",
-        message: "An EHR launch needs an EHR and a launch URL",
-      };
+    if (request.context === undefined) {
+      return { kind: "refused", field: "form", message: "An EHR launch needs an EHR" };
     }
     const launch = await encodeLaunchValue(
       context.sealing,
@@ -96,7 +93,11 @@ export async function buildLaunchOutput(
       iss,
       discoveryUrl: `${iss}/.well-known/smart-configuration`,
       launch: launch.value,
-      appLaunchUrl: appLaunchUrl(request.launchUrl, iss, launch.value),
+      appLaunchUrl: appLaunchUrl(
+        request.launchUrl ?? sampleAppLaunchUrl(context.origin),
+        iss,
+        launch.value,
+      ),
       ehrId: request.context.ehrId,
       ...(request.context.episodeId === undefined ? {} : { episodeId: request.context.episodeId }),
       simulateEhrFrame: options.simulateEhrFrame,

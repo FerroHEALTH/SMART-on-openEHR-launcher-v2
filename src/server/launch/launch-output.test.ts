@@ -58,6 +58,15 @@ describe("buildLaunchOutput", () => {
     expect(decoded.ok && decoded.value.ehrId).toBe(EHR_1);
   });
 
+  it("launches the bundled sample app when the launch URL is left empty", async () => {
+    const output = await buildLaunchOutput(request({ ehrIds: EHR_1 }), context);
+    if (output.kind !== "ehr") throw new Error(`expected an ehr output, got ${output.kind}`);
+    const url = new URL(output.appLaunchUrl);
+    expect(url.origin + url.pathname).toBe(`${ORIGIN}/sample-app/launch`);
+    expect(url.searchParams.get("iss")).toBe(ORIGIN);
+    expect(url.searchParams.get("launch")).toBe(output.launch);
+  });
+
   it("gives a standalone launch a /sim/{code} issuer whose code holds the options", async () => {
     const launch = request({
       launchType: "standalone",

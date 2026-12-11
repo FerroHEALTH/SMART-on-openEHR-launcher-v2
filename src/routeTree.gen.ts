@@ -19,6 +19,9 @@ import { Route as AuthIntrospectRouteImport } from './routes/auth/introspect'
 import { Route as AuthStepsRouteImport } from './routes/auth/steps'
 import { Route as AuthTokenRouteImport } from './routes/auth/token'
 import { Route as AuthUserinfoRouteImport } from './routes/auth/userinfo'
+import { Route as SampleAppIndexRouteImport } from './routes/sample-app/index'
+import { Route as SampleAppCallbackRouteImport } from './routes/sample-app/callback'
+import { Route as SampleAppLaunchRouteImport } from './routes/sample-app/launch'
 import { Route as SmartStyleV1DotjsonRouteImport } from './routes/smart-style/v1[.]json'
 import { Route as OpenehrRestV1SplatRouteImport } from './routes/openehr/rest/v1/$'
 import { Route as SimCodeDotwellKnownJwksDotjsonRouteImport } from './routes/sim/$code/[.]well-known/jwks[.]json'
@@ -81,6 +84,21 @@ const AuthTokenRoute = AuthTokenRouteImport.update({
 const AuthUserinfoRoute = AuthUserinfoRouteImport.update({
   id: '/auth/userinfo',
   path: '/auth/userinfo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SampleAppIndexRoute = SampleAppIndexRouteImport.update({
+  id: '/sample-app/',
+  path: '/sample-app/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SampleAppCallbackRoute = SampleAppCallbackRouteImport.update({
+  id: '/sample-app/callback',
+  path: '/sample-app/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SampleAppLaunchRoute = SampleAppLaunchRouteImport.update({
+  id: '/sample-app/launch',
+  path: '/sample-app/launch',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SmartStyleV1DotjsonRoute = SmartStyleV1DotjsonRouteImport.update({
@@ -154,7 +172,10 @@ export interface FileRoutesByFullPath {
   '/auth/steps': typeof AuthStepsRoute
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
+  '/sample-app/callback': typeof SampleAppCallbackRoute
+  '/sample-app/launch': typeof SampleAppLaunchRoute
   '/smart-style/v1.json': typeof SmartStyleV1DotjsonRoute
+  '/sample-app/': typeof SampleAppIndexRoute
   '/openehr/rest/v1/$': typeof OpenehrRestV1SplatRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
@@ -177,7 +198,10 @@ export interface FileRoutesByTo {
   '/auth/steps': typeof AuthStepsRoute
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
+  '/sample-app/callback': typeof SampleAppCallbackRoute
+  '/sample-app/launch': typeof SampleAppLaunchRoute
   '/smart-style/v1.json': typeof SmartStyleV1DotjsonRoute
+  '/sample-app': typeof SampleAppIndexRoute
   '/openehr/rest/v1/$': typeof OpenehrRestV1SplatRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
@@ -201,7 +225,10 @@ export interface FileRoutesById {
   '/auth/steps': typeof AuthStepsRoute
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
+  '/sample-app/callback': typeof SampleAppCallbackRoute
+  '/sample-app/launch': typeof SampleAppLaunchRoute
   '/smart-style/v1.json': typeof SmartStyleV1DotjsonRoute
+  '/sample-app/': typeof SampleAppIndexRoute
   '/openehr/rest/v1/$': typeof OpenehrRestV1SplatRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
@@ -226,7 +253,10 @@ export interface FileRouteTypes {
     | '/auth/steps'
     | '/auth/token'
     | '/auth/userinfo'
+    | '/sample-app/callback'
+    | '/sample-app/launch'
     | '/smart-style/v1.json'
+    | '/sample-app/'
     | '/openehr/rest/v1/$'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
@@ -249,7 +279,10 @@ export interface FileRouteTypes {
     | '/auth/steps'
     | '/auth/token'
     | '/auth/userinfo'
+    | '/sample-app/callback'
+    | '/sample-app/launch'
     | '/smart-style/v1.json'
+    | '/sample-app'
     | '/openehr/rest/v1/$'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
@@ -272,7 +305,10 @@ export interface FileRouteTypes {
     | '/auth/steps'
     | '/auth/token'
     | '/auth/userinfo'
+    | '/sample-app/callback'
+    | '/sample-app/launch'
     | '/smart-style/v1.json'
+    | '/sample-app/'
     | '/openehr/rest/v1/$'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
@@ -296,7 +332,10 @@ export interface RootRouteChildren {
   AuthStepsRoute: typeof AuthStepsRoute
   AuthTokenRoute: typeof AuthTokenRoute
   AuthUserinfoRoute: typeof AuthUserinfoRoute
+  SampleAppCallbackRoute: typeof SampleAppCallbackRoute
+  SampleAppLaunchRoute: typeof SampleAppLaunchRoute
   SmartStyleV1DotjsonRoute: typeof SmartStyleV1DotjsonRoute
+  SampleAppIndexRoute: typeof SampleAppIndexRoute
   OpenehrRestV1SplatRoute: typeof OpenehrRestV1SplatRoute
   SimCodeDotwellKnownJwksDotjsonRoute: typeof SimCodeDotwellKnownJwksDotjsonRoute
   SimCodeDotwellKnownOpenidConfigurationRoute: typeof SimCodeDotwellKnownOpenidConfigurationRoute
@@ -379,6 +418,27 @@ declare module '@tanstack/react-router' {
       path: '/auth/userinfo'
       fullPath: '/auth/userinfo'
       preLoaderRoute: typeof AuthUserinfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sample-app/': {
+      id: '/sample-app/'
+      path: '/sample-app'
+      fullPath: '/sample-app/'
+      preLoaderRoute: typeof SampleAppIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sample-app/callback': {
+      id: '/sample-app/callback'
+      path: '/sample-app/callback'
+      fullPath: '/sample-app/callback'
+      preLoaderRoute: typeof SampleAppCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sample-app/launch': {
+      id: '/sample-app/launch'
+      path: '/sample-app/launch'
+      fullPath: '/sample-app/launch'
+      preLoaderRoute: typeof SampleAppLaunchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/smart-style/v1.json': {
@@ -472,7 +532,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthStepsRoute: AuthStepsRoute,
   AuthTokenRoute: AuthTokenRoute,
   AuthUserinfoRoute: AuthUserinfoRoute,
+  SampleAppCallbackRoute: SampleAppCallbackRoute,
+  SampleAppLaunchRoute: SampleAppLaunchRoute,
   SmartStyleV1DotjsonRoute: SmartStyleV1DotjsonRoute,
+  SampleAppIndexRoute: SampleAppIndexRoute,
   OpenehrRestV1SplatRoute: OpenehrRestV1SplatRoute,
   SimCodeDotwellKnownJwksDotjsonRoute: SimCodeDotwellKnownJwksDotjsonRoute,
   SimCodeDotwellKnownOpenidConfigurationRoute:

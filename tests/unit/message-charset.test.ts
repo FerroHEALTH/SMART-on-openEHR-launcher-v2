@@ -38,6 +38,12 @@ const NOT_MESSAGES: ReadonlyArray<readonly [string, string, string]> = [
   ["src/lib/json/strict-parse.ts", "\\", "the JSON escape character the scanner reads"],
   ["src/lib/page-title.ts", " · ", "the separator of the browser tab title"],
   ["src/lib/pickers/ehr-browse.ts", "￿", "a sort key that orders after every EHR name"],
+  [
+    "src/lib/sample-app/proxy-call.ts",
+    '"',
+    "the RFC 9110 quoted-string the challenge parser reads",
+  ],
+  ["src/lib/sample-app/proxy-call.ts", "\\", "the RFC 9110 quoted-pair the challenge parser reads"],
   ["src/lib/scopes/describe.ts", "“", "the opening quotation mark of the consent copy"],
   ["src/lib/scopes/describe.ts", "”", "the closing quotation mark of the consent copy"],
 ];

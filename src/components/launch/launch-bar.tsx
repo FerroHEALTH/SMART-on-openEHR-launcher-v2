@@ -3,7 +3,9 @@
 
 import { useStore } from "@tanstack/react-form";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
+  AppWindowIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CopyIcon,
@@ -71,6 +73,18 @@ function IssuerInput({ value }: Readonly<{ value: string }>) {
   );
 }
 
+/** Opens the bundled sample app on a standalone launch's issuer. */
+function SampleAppLink({ iss }: Readonly<{ iss: string }>) {
+  return (
+    <Button asChild variant="outline" className="h-9 w-full sm:w-auto">
+      <Link to="/sample-app/launch" search={{ iss }}>
+        <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
+        Open the sample app
+      </Link>
+    </Button>
+  );
+}
+
 /**
  * The launch bar at the end of the form: the app's launch URL and Launch for an EHR launch, or
  * the issuer and Copy for the others, the status line and the details.
@@ -121,6 +135,7 @@ export const LaunchBar = withForm({
                 {(field) => (
                   <field.TextField
                     label="Your app's launch URL"
+                    description="Leave it empty to launch the sample app this launcher bundles."
                     type="url"
                     autoComplete="url"
                     spellCheck={false}
@@ -155,7 +170,13 @@ export const LaunchBar = withForm({
               )}
             </form.SubmitButton>
           </form.AppForm>
-          {/* TODO(#28): offer "Launch sample app" once the sample app is served. */}
+          {values.launchType === "standalone"
+            ? encode(
+                (output) =>
+                  output.kind === "standalone" ? <SampleAppLink iss={output.iss} /> : null,
+                null,
+              )
+            : null}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="status" className="text-sm">

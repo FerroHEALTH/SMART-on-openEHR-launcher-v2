@@ -128,6 +128,7 @@ table.
 | Picker episodes (list and typed-id check) | 60 s | the episodes come from the EHR directory, which an app may write |
 | Picker practitioners | `Infinity` | they come from the fixture, which is fixed for the life of the process |
 | `launchOutput` (`src/server/launch/launch-queries.ts`) | 10 minutes | A `launch` value lives one hour (D4), so a reused tab never hands out one near its expiry |
+| Sample app key set (`sampleAppKeys`, `src/lib/sample-app/queries.ts`) | 5 minutes | The sample app reads the issuer's JWKS in the browser to check its tokens; the sandbox keys rotate rarely |
 
 ### Four states on every data route
 

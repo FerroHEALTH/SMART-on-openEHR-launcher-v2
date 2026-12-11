@@ -1840,6 +1840,30 @@ design.
   naming its source; `either` is the default and is left out of the URL
   and the launch code.
 - **The pickers** of #26 are the EHR, practitioner and episode fields.
+- **The defaults (#28).** An EHR launch with an empty launch URL opens the
+  bundled sample app, and an EHR launch that names no EHR starts with the
+  first fixture EHR the CDR holds, so the empty form launches. A standalone
+  launch offers "Open the sample app" with its issuer. No specification
+  governs these: our own design.
+
+**The sample app (#28).** Three pages under `/sample-app`: `launch` takes
+`iss` and, in an EHR launch, `launch`; `callback` is its redirect URI; the
+index shows the result. It is an open client with `client_id` `sample-app`.
+In the browser, inside an effect, it reads the discovery document of `iss`,
+sends PKCE `S256`, a random `state` and a `nonce` with `aud` set to the
+`org.openehr.rest` base (`sal app-launch`, "Obtain authorization code"),
+exchanges the code and checks the `id_token` claims and `nonce` (`oidc core
+§3.1.3.7`) with `oauth4webapi`, and keeps the token response in the tab's
+`sessionStorage` only. It shows the token response as sent, the launch
+context, and the access token and `id_token` decoded, each checked against
+the issuer's key set with `jose`. Through the proxy it reads the EHR in
+context, runs a stored query and runs ad-hoc AQL with `POST /query/aql`,
+showing each answer, its rows and any RFC 6750 challenge. It asks for
+`user/aql-*.rs`, because the proxy refuses `patient/` AQL until the AQL
+check of section 3.10 lands (#23). It launches only against the launcher
+that serves it: an `iss` or a discovered endpoint on another origin is
+refused, so a link cannot send a browser to another authorization server.
+No specification governs that rule: our own design.
 
 ## 4. The configuration model
 

@@ -175,9 +175,16 @@ test.describe("the launch form", () => {
     page,
   }) => {
     await page.goto("/");
+    // An empty form launches the sample app with the first fixture EHR (#28), so the journey
+    // removes the EHR and types a launch URL that cannot be opened.
+    await expect(statusLine(page)).toContainText("Ready.");
+    await page.getByRole("button", { name: "Remove Lotte Brandsma" }).click();
+    await page
+      .getByRole("textbox", { name: "Your app's launch URL" })
+      .fill("ftp://app.example.test");
     await expect(statusLine(page)).toContainText("2 problems: EHR, Launch URL.");
     // Nothing is shown next to a field before the first submit.
-    await expect(page.getByText("Enter the app's launch URL to launch it")).toHaveCount(0);
+    await expect(page.getByText(/must be an absolute https URL/)).toHaveCount(0);
 
     await page.getByRole("button", { name: "Launch", exact: true }).click();
     await expect(page.getByRole("button", { name: "Browse EHRs" })).toBeFocused();
@@ -187,7 +194,9 @@ test.describe("the launch form", () => {
         .filter({ hasText: "An EHR launch opens with one EHR: pick exactly one EHR" }),
     ).toBeVisible();
     const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
-    await expect(launchUrl).toHaveAccessibleDescription(/Enter the app's launch URL to launch it/);
+    await expect(launchUrl).toHaveAccessibleDescription(
+      /must be an absolute https URL, or http on localhost/,
+    );
     await expectNoAxeViolations(page);
 
     // A problem in the status line moves focus to its field.
