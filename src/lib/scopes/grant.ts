@@ -38,6 +38,7 @@ export type GrantCircumstances =
 export type WithheldReason =
   | UnsupportedReason
   | "episode-context-not-offered"
+  | "episode-without-ehr-context"
   | "profile-not-offered"
   | "online-access-needs-ehr-launch"
   | "online-access-with-offline-access"
@@ -214,8 +215,9 @@ export function narrowToRegistration(
  * Refuses `system/` in the authorization code flow, every other scope but extensions in the client
  * credentials grant, `launch` outside an EHR launch, and `patient/` without `launch` or
  * `launch/patient` in the request or in the grant a registration leaves. Leaves
- * out the scopes the launcher does not offer, and with a registration, grants each scope a
- * registered scope covers and narrows the rest to what the registration allows (SMART on openEHR,
+ * out the scopes the launcher does not offer and `launch/episode` when the launch has no EHR in
+ * context. With a registration, grants each scope a registered scope covers and narrows the rest
+ * to what the registration allows (SMART on openEHR,
  * "Scopes": validate "against the Application registration metadata"; RFC 6749 §3.3).
  */
 export function grantScopes(
@@ -250,10 +252,33 @@ export function grantScopes(
       }
     }
   }
-  const grantedSet = toScopeSet(granted);
+  const grantedSet = toScopeSet(withheldEpisode(granted, withheld, circumstances));
   const contextError = checkGrantedContext(grantedSet);
   if (contextError !== undefined) return err(contextError);
   return ok({ granted: grantedSet, withheld, narrowed });
+}
+
+/**
+ * Moves a granted `launch/episode` to the withheld scopes when the launch has no EHR in context.
+ *
+ * An embedded launch always carries an EHR in its `launch` value; a standalone launch has one only
+ * when `launch/patient` survives the grant, since an episode is a folder in one EHR's directory.
+ */
+function withheldEpisode(
+  granted: readonly ParsedScope[],
+  withheld: WithheldScope[],
+  circumstances: GrantCircumstances,
+): readonly ParsedScope[] {
+  if (circumstances.flow !== "authorization_code" || circumstances.launchType === "ehr") {
+    return granted;
+  }
+  if (granted.some((s) => s.scope === "launch/patient")) return granted;
+  const episode = granted.find((s) => s.scope === "launch/episode");
+  if (episode === undefined) return granted;
+  // NOTE: RFC 6749 §3.3: the server "MAY fully or partially ignore the scope requested"; SMART App
+  // Launch 2.2, "Scopes and Launch Context": "A server can decide which launch context" to provide.
+  withheld.push({ scope: episode.scope, reason: "episode-without-ehr-context" });
+  return granted.filter((s) => s !== episode);
 }
 
 // NOTE: SMART App Launch 2.2, "Apps that launch from the EHR", "Standalone apps": the server MAY

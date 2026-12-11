@@ -133,6 +133,27 @@ describe("scopes left out of the grant (S4)", () => {
     ]);
   });
 
+  it("withholds launch/episode in a standalone launch with no EHR in context (RFC 6749 §3.3)", () => {
+    const result = grant("openid launch/episode user/composition-*.r", standalone);
+    expect(result.scope).toBe("openid user/composition-*.r");
+    expect(result.withheld).toEqual([
+      { scope: "launch/episode", reason: "episode-without-ehr-context" },
+    ]);
+  });
+
+  it("grants launch/episode with launch/patient in a standalone launch, or with launch in an EHR launch", () => {
+    expect(grant("launch/patient launch/episode", standalone).scope).toBe(
+      "launch/patient launch/episode",
+    );
+    expect(grant("launch launch/episode", ehr).withheld).toEqual([]);
+  });
+
+  it("names the missing capability first when launch/episode has no EHR and no episode context", () => {
+    expect(
+      grant("openid launch/episode", { ...standalone, episodeContext: false }).withheld,
+    ).toEqual([{ scope: "launch/episode", reason: "episode-context-not-offered" }]);
+  });
+
   it("grants profile only while the UserInfo endpoint is served (OIDC Core §5.4; S7)", () => {
     expect(grant("openid profile", standalone).scope).toBe("openid profile");
     const off = grant("openid profile", { ...standalone, userinfo: false });
@@ -240,6 +261,18 @@ describe("granting against a registration (SMART on openEHR, Scopes)", () => {
         registered: registeredLaunch,
       }).scope,
     ).toBe("launch patient/composition-*.r");
+  });
+
+  it("withholds launch/episode when the registration withholds launch/patient", () => {
+    const result = grant("launch/patient launch/episode openid", {
+      ...standalone,
+      registered: scopeSet("launch/episode openid"),
+    });
+    expect(result.scope).toBe("openid");
+    expect(result.withheld).toEqual([
+      { scope: "launch/patient", reason: "not-registered" },
+      { scope: "launch/episode", reason: "episode-without-ehr-context" },
+    ]);
   });
 
   it("accepts a grant whose patient/ scopes are all withheld", () => {

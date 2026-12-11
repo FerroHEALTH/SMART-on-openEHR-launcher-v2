@@ -147,6 +147,7 @@ describe("describeWithheld", () => {
     "extension",
     "unknown",
     "episode-context-not-offered",
+    "episode-without-ehr-context",
     "profile-not-offered",
     "online-access-needs-ehr-launch",
     "online-access-with-offline-access",
@@ -155,6 +156,10 @@ describe("describeWithheld", () => {
 
   it.each(reasons)("gives a reason for %s", (reason) => {
     expect(describeWithheld(reason).length).toBeGreaterThan(10);
+  });
+
+  it("says an episode needs an EHR in context", () => {
+    expect(describeWithheld("episode-without-ehr-context")).toContain("no EHR in context");
   });
 
   it("names the registration when a scope is not registered", () => {

@@ -288,6 +288,22 @@ describe("the simulated steps (#21 builds the pages)", () => {
     expect((await codeOf(chosen)).episodeId).toBe(EPISODE_1);
   });
 
+  it("withholds launch/episode and skips the episode picker when no EHR is in context", async () => {
+    const features = new Set(["episode-context"] as const);
+    const code = await h.simCode({ ...directStandaloneInput(), episodeId: EPISODE_1 });
+    const iss = `${AUTH_ORIGIN}/sim/${code}`;
+    const response = await h.run(
+      getRequest(`${iss}/auth/authorize`, params({ aud: iss, scope: "openid launch/episode" })),
+      { kind: "sim", code },
+      T0,
+      features,
+    );
+    const grant = await codeOf(response);
+    expect(grant.scope).toBe("openid");
+    expect(grant.ehrId).toBeUndefined();
+    expect(grant.episodeId).toBeUndefined();
+  });
+
   it("takes the episode of the launch value for launch/episode in an embedded launch", async () => {
     const features = new Set(["episode-context"] as const);
     const launch = await h.launchValue({

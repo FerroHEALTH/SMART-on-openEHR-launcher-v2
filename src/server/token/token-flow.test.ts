@@ -275,6 +275,33 @@ describe("a standalone launch under a /sim/{code} issuer", () => {
     expect(body).toMatchObject({ ehrId: EHR_1, episodeId: EPISODE_1 });
   });
 
+  it("omits launch/episode from scope and leaves out episodeId when no EHR is in context (RFC 6749 §3.3)", async () => {
+    const options = { ...directStandaloneInput(), episodeId: EPISODE_1 };
+    const episodeSim = await h.simCode(options);
+    const episodeIssuer = `${AUTH_ORIGIN}/sim/${episodeSim}`;
+    const code = await h.codeFor(
+      getRequest(`${episodeIssuer}/auth/authorize`, {
+        response_type: "code",
+        client_id: "my-app",
+        redirect_uri: REDIRECT_URI,
+        scope: "launch/episode user/composition-*.rs",
+        state: "st-no-ehr",
+        aud: episodeIssuer,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+      }),
+      { kind: "sim", code: episodeSim },
+      T0,
+      new Set(["episode-context"]),
+    );
+    const body: Record<string, unknown> = await (
+      await h.postToken({ kind: "sim", code: episodeSim }, exchange(code))
+    ).json();
+    expect(body).toMatchObject({ scope: "user/composition-*.rs" });
+    expect(body).not.toHaveProperty("ehrId");
+    expect(body).not.toHaveProperty("episodeId");
+  });
+
   it("lowers expires_in and exp to the access token lifetime of the launch options", async () => {
     const shortSim = await h.simCode({ ...directStandaloneInput(), accessTokenLifetime: 600 });
     const shortIssuer = `${AUTH_ORIGIN}/sim/${shortSim}`;
