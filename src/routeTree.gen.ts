@@ -16,6 +16,7 @@ import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-kn
 import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
 import { Route as DotwellKnownSmartConfigurationRouteImport } from './routes/[.]well-known/smart-configuration'
 import { Route as AuthAuthorizeRouteImport } from './routes/auth/authorize'
+import { Route as AuthIntrospectRouteImport } from './routes/auth/introspect'
 import { Route as AuthStepsRouteImport } from './routes/auth/steps'
 import { Route as AuthTokenRouteImport } from './routes/auth/token'
 import { Route as AuthUserinfoRouteImport } from './routes/auth/userinfo'
@@ -24,6 +25,7 @@ import { Route as SimCodeDotwellKnownJwksDotjsonRouteImport } from './routes/sim
 import { Route as SimCodeDotwellKnownOpenidConfigurationRouteImport } from './routes/sim/$code/[.]well-known/openid-configuration'
 import { Route as SimCodeDotwellKnownSmartConfigurationRouteImport } from './routes/sim/$code/[.]well-known/smart-configuration'
 import { Route as SimCodeAuthAuthorizeRouteImport } from './routes/sim/$code/auth/authorize'
+import { Route as SimCodeAuthIntrospectRouteImport } from './routes/sim/$code/auth/introspect'
 import { Route as SimCodeAuthStepsRouteImport } from './routes/sim/$code/auth/steps'
 import { Route as SimCodeAuthTokenRouteImport } from './routes/sim/$code/auth/token'
 import { Route as SimCodeAuthUserinfoRouteImport } from './routes/sim/$code/auth/userinfo'
@@ -63,6 +65,11 @@ const DotwellKnownSmartConfigurationRoute =
 const AuthAuthorizeRoute = AuthAuthorizeRouteImport.update({
   id: '/auth/authorize',
   path: '/auth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthIntrospectRoute = AuthIntrospectRouteImport.update({
+  id: '/auth/introspect',
+  path: '/auth/introspect',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthStepsRoute = AuthStepsRouteImport.update({
@@ -108,6 +115,11 @@ const SimCodeAuthAuthorizeRoute = SimCodeAuthAuthorizeRouteImport.update({
   path: '/sim/$code/auth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SimCodeAuthIntrospectRoute = SimCodeAuthIntrospectRouteImport.update({
+  id: '/sim/$code/auth/introspect',
+  path: '/sim/$code/auth/introspect',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SimCodeAuthStepsRoute = SimCodeAuthStepsRouteImport.update({
   id: '/sim/$code/auth/steps',
   path: '/sim/$code/auth/steps',
@@ -132,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
   '/auth/authorize': typeof AuthAuthorizeRoute
+  '/auth/introspect': typeof AuthIntrospectRoute
   '/auth/steps': typeof AuthStepsRoute
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
@@ -140,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
   '/sim/$code/auth/authorize': typeof SimCodeAuthAuthorizeRoute
+  '/sim/$code/auth/introspect': typeof SimCodeAuthIntrospectRoute
   '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
   '/sim/$code/auth/token': typeof SimCodeAuthTokenRoute
   '/sim/$code/auth/userinfo': typeof SimCodeAuthUserinfoRoute
@@ -152,6 +166,7 @@ export interface FileRoutesByTo {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
   '/auth/authorize': typeof AuthAuthorizeRoute
+  '/auth/introspect': typeof AuthIntrospectRoute
   '/auth/steps': typeof AuthStepsRoute
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
@@ -160,6 +175,7 @@ export interface FileRoutesByTo {
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
   '/sim/$code/auth/authorize': typeof SimCodeAuthAuthorizeRoute
+  '/sim/$code/auth/introspect': typeof SimCodeAuthIntrospectRoute
   '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
   '/sim/$code/auth/token': typeof SimCodeAuthTokenRoute
   '/sim/$code/auth/userinfo': typeof SimCodeAuthUserinfoRoute
@@ -173,6 +189,7 @@ export interface FileRoutesById {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
   '/auth/authorize': typeof AuthAuthorizeRoute
+  '/auth/introspect': typeof AuthIntrospectRoute
   '/auth/steps': typeof AuthStepsRoute
   '/auth/token': typeof AuthTokenRoute
   '/auth/userinfo': typeof AuthUserinfoRoute
@@ -181,6 +198,7 @@ export interface FileRoutesById {
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
   '/sim/$code/auth/authorize': typeof SimCodeAuthAuthorizeRoute
+  '/sim/$code/auth/introspect': typeof SimCodeAuthIntrospectRoute
   '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
   '/sim/$code/auth/token': typeof SimCodeAuthTokenRoute
   '/sim/$code/auth/userinfo': typeof SimCodeAuthUserinfoRoute
@@ -195,6 +213,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
     | '/auth/authorize'
+    | '/auth/introspect'
     | '/auth/steps'
     | '/auth/token'
     | '/auth/userinfo'
@@ -203,6 +222,7 @@ export interface FileRouteTypes {
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
     | '/sim/$code/auth/authorize'
+    | '/sim/$code/auth/introspect'
     | '/sim/$code/auth/steps'
     | '/sim/$code/auth/token'
     | '/sim/$code/auth/userinfo'
@@ -215,6 +235,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
     | '/auth/authorize'
+    | '/auth/introspect'
     | '/auth/steps'
     | '/auth/token'
     | '/auth/userinfo'
@@ -223,6 +244,7 @@ export interface FileRouteTypes {
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
     | '/sim/$code/auth/authorize'
+    | '/sim/$code/auth/introspect'
     | '/sim/$code/auth/steps'
     | '/sim/$code/auth/token'
     | '/sim/$code/auth/userinfo'
@@ -235,6 +257,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
     | '/auth/authorize'
+    | '/auth/introspect'
     | '/auth/steps'
     | '/auth/token'
     | '/auth/userinfo'
@@ -243,6 +266,7 @@ export interface FileRouteTypes {
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
     | '/sim/$code/auth/authorize'
+    | '/sim/$code/auth/introspect'
     | '/sim/$code/auth/steps'
     | '/sim/$code/auth/token'
     | '/sim/$code/auth/userinfo'
@@ -256,6 +280,7 @@ export interface RootRouteChildren {
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   DotwellKnownSmartConfigurationRoute: typeof DotwellKnownSmartConfigurationRoute
   AuthAuthorizeRoute: typeof AuthAuthorizeRoute
+  AuthIntrospectRoute: typeof AuthIntrospectRoute
   AuthStepsRoute: typeof AuthStepsRoute
   AuthTokenRoute: typeof AuthTokenRoute
   AuthUserinfoRoute: typeof AuthUserinfoRoute
@@ -264,6 +289,7 @@ export interface RootRouteChildren {
   SimCodeDotwellKnownOpenidConfigurationRoute: typeof SimCodeDotwellKnownOpenidConfigurationRoute
   SimCodeDotwellKnownSmartConfigurationRoute: typeof SimCodeDotwellKnownSmartConfigurationRoute
   SimCodeAuthAuthorizeRoute: typeof SimCodeAuthAuthorizeRoute
+  SimCodeAuthIntrospectRoute: typeof SimCodeAuthIntrospectRoute
   SimCodeAuthStepsRoute: typeof SimCodeAuthStepsRoute
   SimCodeAuthTokenRoute: typeof SimCodeAuthTokenRoute
   SimCodeAuthUserinfoRoute: typeof SimCodeAuthUserinfoRoute
@@ -318,6 +344,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/authorize'
       fullPath: '/auth/authorize'
       preLoaderRoute: typeof AuthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/introspect': {
+      id: '/auth/introspect'
+      path: '/auth/introspect'
+      fullPath: '/auth/introspect'
+      preLoaderRoute: typeof AuthIntrospectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/steps': {
@@ -376,6 +409,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SimCodeAuthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sim/$code/auth/introspect': {
+      id: '/sim/$code/auth/introspect'
+      path: '/sim/$code/auth/introspect'
+      fullPath: '/sim/$code/auth/introspect'
+      preLoaderRoute: typeof SimCodeAuthIntrospectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sim/$code/auth/steps': {
       id: '/sim/$code/auth/steps'
       path: '/sim/$code/auth/steps'
@@ -408,6 +448,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   DotwellKnownSmartConfigurationRoute: DotwellKnownSmartConfigurationRoute,
   AuthAuthorizeRoute: AuthAuthorizeRoute,
+  AuthIntrospectRoute: AuthIntrospectRoute,
   AuthStepsRoute: AuthStepsRoute,
   AuthTokenRoute: AuthTokenRoute,
   AuthUserinfoRoute: AuthUserinfoRoute,
@@ -418,6 +459,7 @@ const rootRouteChildren: RootRouteChildren = {
   SimCodeDotwellKnownSmartConfigurationRoute:
     SimCodeDotwellKnownSmartConfigurationRoute,
   SimCodeAuthAuthorizeRoute: SimCodeAuthAuthorizeRoute,
+  SimCodeAuthIntrospectRoute: SimCodeAuthIntrospectRoute,
   SimCodeAuthStepsRoute: SimCodeAuthStepsRoute,
   SimCodeAuthTokenRoute: SimCodeAuthTokenRoute,
   SimCodeAuthUserinfoRoute: SimCodeAuthUserinfoRoute,

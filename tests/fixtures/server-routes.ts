@@ -51,6 +51,12 @@ export const SERVER_ROUTES: readonly ServerRouteCase[] = [
     declared: ["GET", "POST"],
     crossOrigin: "same-origin",
   },
+  {
+    routeId: "/auth/introspect",
+    path: "/auth/introspect",
+    declared: ["POST"],
+    crossOrigin: "any-origin",
+  },
   { routeId: "/auth/token", path: "/auth/token", declared: ["POST"], crossOrigin: "any-origin" },
   {
     routeId: "/auth/userinfo",
@@ -93,6 +99,12 @@ export const SERVER_ROUTES: readonly ServerRouteCase[] = [
     path: `${SIM}/auth/steps`,
     declared: ["GET", "POST"],
     crossOrigin: "same-origin",
+  },
+  {
+    routeId: "/sim/$code/auth/introspect",
+    path: `${SIM}/auth/introspect`,
+    declared: ["POST"],
+    crossOrigin: "any-origin",
   },
   {
     routeId: "/sim/$code/auth/token",
