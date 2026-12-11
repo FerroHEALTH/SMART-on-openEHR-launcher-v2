@@ -104,8 +104,10 @@ const publicJwkSchema = z
     }
   });
 
-/** Parses a JWK Set of public RSA or EC keys (RFC 7517 §5). */
-export const publicJwkSetSchema = z.strictObject({
+/** Parses a JWK Set of public RSA or EC keys (RFC 7517 §5); other set members are dropped. */
+// NOTE: RFC 7517 §4 and §5: members of a JWK or a JWK Set that are not understood "MUST be
+// ignored", so the set strips them and each key keeps its own.
+export const publicJwkSetSchema = z.object({
   keys: z.array(publicJwkSchema).min(1, "must hold at least one key"),
 });
 

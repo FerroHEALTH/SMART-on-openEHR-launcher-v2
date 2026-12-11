@@ -1,0 +1,1 @@
+- A registered JWK Set with a top-level member the launcher does not know is accepted and the member ignored, as RFC 7517 §5 requires; a set without `keys` and a key with a private member are still refused.
