@@ -94,7 +94,8 @@ describe("the hold reads the body as UTF-8 only (RFC 8259 section 8.1)", () => {
       { kind: "ad-hoc" },
       {
         ehrId: "e",
-        scope: "user/aql-*.s",
+        scope: "patient/aql-*.s",
+        userScope: "user/aql-*.s",
         label: "an ad hoc AQL query",
         readStored: () => Promise.reject(new Error("not called")),
       },
@@ -113,7 +114,8 @@ describe("the hold reads the body as UTF-8 only (RFC 8259 section 8.1)", () => {
         { kind: "ad-hoc" },
         {
           ehrId: "e",
-          scope: "user/aql-*.s",
+          scope: "patient/aql-*.s",
+          userScope: "user/aql-*.s",
           label: "an ad hoc AQL query",
           readStored: () => Promise.reject(new Error("not called")),
         },

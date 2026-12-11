@@ -190,6 +190,24 @@ describe("A4: X is the EHR in context", () => {
   ])("refuses %s", (_name, query, binding) => {
     expect(rule(query, binding)).toBe("A4");
   });
+
+  // NOTE: ITS-REST 1.1.0 docs/query/Request.md, "About the ehr_id parameter": ehr_id binds no
+  // AQL parameter, so an unbound $ehr_id names that and both fixes.
+  it("names the fixes for an unbound $ehr_id: bind it, or write the literal", () => {
+    const result = checkConfinement("SELECT e FROM EHR e[ehr_id/value=$ehr_id]", CTX, none);
+    expect(result).toMatchObject({ ok: false, error: { rule: "A4" } });
+    const description = result.ok ? "" : result.error.description;
+    expect(description).toContain("bind no AQL parameter");
+    expect(description).toContain("query_parameters on POST");
+    expect(description).toContain(`the literal '${CTX}'`);
+  });
+
+  it("leaves the ehr_id note out for another unbound parameter name", () => {
+    const result = checkConfinement("SELECT e FROM EHR e[ehr_id/value=$eid]", CTX, none);
+    const description = result.ok ? "" : result.error.description;
+    expect(description).toContain("$eid in the ehr_id/value predicate is not bound");
+    expect(description).not.toContain("openehr-ehr-id");
+  });
 });
 
 describe("A1: a reverse solidus anywhere is refused, so no escape rule decides confinement", () => {

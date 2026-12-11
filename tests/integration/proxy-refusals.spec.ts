@@ -43,15 +43,33 @@ test.describe("the proxy's refusals in front of the seeded CDR (RFC 6750 §3)", 
     expectChallenge(answer, 401, "invalid_token", base);
   });
 
-  test("refuses a token without the needed scope with 403 naming the scope (RFC 6750 §3.1)", async ({
+  test("refuses a patient launch's token without an aql- scope with 403 naming patient/aql-*.s (RFC 6750 §3.1)", async ({
     baseURL,
   }) => {
+    // Owner decision 2026-12-11 (#172): a token with an EHR in context names the patient/ scope.
     const { base, token } = await patientToken(baseURL ?? "", "patient/composition-*.r");
     const answer = await proxyCall(base, token, "POST", "/query/aql", {
       body: { q: `SELECT e/ehr_id/value FROM EHR e[ehr_id/value='${EHR_ACTIVE}']` },
     });
-    expectChallenge(answer, 403, "insufficient_scope", base);
-    expect(answer.headers.get("www-authenticate")).toMatch(/scope="(patient|user)\/aql-\*\.s"/);
+    expectChallenge(answer, 403, "insufficient_scope", base, "patient/aql-*.s");
+  });
+
+  test("refuses a token without an EHR in context and without an aql- scope with 403 naming user/aql-*.s (RFC 6750 §3.1)", async ({
+    baseURL,
+  }) => {
+    const launched = await launch(baseURL ?? "", {
+      launchType: "standalone",
+      client: "public",
+      scope: "user/composition-*.r",
+      ehrId: EHR_ACTIVE,
+      userType: "practitioner",
+    });
+    expect(launched.token.body["ehrId"]).toBeUndefined();
+    const base = launched.proxyBase;
+    const answer = await proxyCall(base, accessToken(launched), "POST", "/query/aql", {
+      body: { q: "SELECT e/ehr_id/value FROM EHR e" },
+    });
+    expectChallenge(answer, 403, "insufficient_scope", base, "user/aql-*.s");
   });
 
   test("refuses a patient/ call on another EHR than the one in context (SMART on openEHR, Scopes)", async ({

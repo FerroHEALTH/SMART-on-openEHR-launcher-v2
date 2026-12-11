@@ -47,7 +47,7 @@ const REVERSE_SOLIDUS = 0x5c;
  * class `EHR` with no other `EHR` class expression below it, no `NOT CONTAINS`, and no `AND` or
  * `OR` outside parentheses (A2); the root carries exactly the standard predicate
  * `ehr_id/value = X` (A3, AQL "Standard predicate"); `X` is a string literal equal to `ehrId`,
- * or a parameter the request binds to exactly `ehrId` (A4); and every other parameter is the
+ * or a parameter the request itself binds to exactly `ehrId` (A4); and every other parameter is the
  * whole value of a `WHERE` comparison (A10). The query is never rewritten.
  */
 export function checkConfinement(
@@ -130,9 +130,16 @@ export function checkConfinement(
     case "parameter": {
       const value = binding(operand.name);
       if (value === undefined) {
+        // NOTE: ITS-REST 1.1.0 docs/query/Request.md, "About the ehr_id parameter", lets a
+        // backend use ehr_id "to perform routing, optimizations or similar" and never says it
+        // binds an AQL parameter, so the ehr_id URL parameter and openehr-ehr-id bind nothing.
+        const context =
+          operand.name.toLowerCase() === "ehr_id"
+            ? " (the ehr_id query parameter and the openehr-ehr-id header name the EHR context and bind no AQL parameter: ITS-REST 1.1.0, Query, About the ehr_id parameter)"
+            : "";
         return refuse(
           "A4",
-          `the parameter ${operand.name} in the ehr_id/value predicate is not bound by the request; bind it to the EHR in context ${ehrId}`,
+          `the parameter $${operand.name} in the ehr_id/value predicate is not bound by the request${context}; bind ${operand.name} to the EHR in context ${ehrId} in query_parameters on POST, or by its bare name on GET under a name other than ehr_id, or write the id as the literal '${ehrId}'`,
         );
       }
       if (value !== ehrId) {

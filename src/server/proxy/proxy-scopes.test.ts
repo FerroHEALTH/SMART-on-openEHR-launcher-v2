@@ -349,14 +349,16 @@ describe("patient/ scopes reach only the EHR in context", () => {
     expect((await harness.call("GET", OTHER, { token })).status).toBe(403);
   });
 
-  it("refuses patient/ AQL that does not parse (A1), naming user/aql-*.s", async () => {
+  it("refuses patient/ AQL that does not parse (A1), naming patient/aql-*.s", async () => {
     const token = await harness.token({ scope: "patient/aql-*.rs", ehrId: STUB_EHR.active });
     const before = harness.stub.received.length;
     const response = await harness.call("GET", "/query/aql?q=SELECT%201", { token });
     expect(response.status).toBe(403);
     const body: Record<string, string> = await response.json();
-    expect(body["scope"]).toBe("user/aql-*.s");
+    expect(body["scope"]).toBe("patient/aql-*.s");
+    expect(response.headers.get("www-authenticate")).toContain('scope="patient/aql-*.s"');
     expect(body["error_description"]).toContain("EHR in context");
+    expect(body["error_description"]).toContain("user/aql-*.s");
     expect(harness.stub.received.length).toBe(before);
   });
 
@@ -368,7 +370,23 @@ describe("patient/ scopes reach only the EHR in context", () => {
     const response = await harness.call("GET", "/query/org.example::vitals", { token });
     expect(response.status).toBe(403);
     expect(((await response.json()) as Record<string, string>)["scope"]).toBe(
-      "user/aql-org.example::vitals.s",
+      "patient/aql-org.example::vitals.s",
     );
+  });
+
+  it("names patient/aql-*.s for AQL a token with an EHR in context holds no aql- scope for", async () => {
+    const token = await harness.token({ scope: "patient/composition-*.r", ehrId: STUB_EHR.active });
+    const before = harness.stub.received.length;
+    const response = await harness.call("GET", "/query/aql?q=SELECT%201", { token });
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toContain('scope="patient/aql-*.s"');
+    expect(harness.stub.received.length).toBe(before);
+  });
+
+  it("names user/aql-*.s for AQL a token without an EHR in context holds no aql- scope for", async () => {
+    const token = await harness.token({ scope: "user/composition-*.r" });
+    const response = await harness.call("GET", "/query/aql?q=SELECT%201", { token });
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toContain('scope="user/aql-*.s"');
   });
 });

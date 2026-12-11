@@ -67,6 +67,7 @@ async function expectRefused(
     expect(challenge).toContain(`scope="${needed}"`);
     expect(body["scope"]).toBe(needed);
     expect(body["error_description"]).toContain(needed);
+    expect(body["error_description"]).toContain(needed.replace(/^patient\//, "user/"));
   }
   expect(queriesSince(before)).toEqual([]);
 }
@@ -88,8 +89,20 @@ describe("patient-context AQL that provably reads the EHR in context is forwarde
     expect(sent?.headers["openehr-ehr-id"]).toBe(CTX);
   });
 
-  it("forwards GET whose $ehr_id the ehr_id query parameter binds (A4)", async () => {
-    const response = await call({ path: `${q(BY_PARAMETER)}&ehr_id=${CTX}` });
+  it("forwards GET whose root parameter the app binds by its bare name (A4)", async () => {
+    const before = harness.stub.received.length;
+    const query = "SELECT e/ehr_id/value FROM EHR e[ehr_id/value=$eid]";
+    const response = await call({ path: `${q(query)}&eid=${CTX}` });
+    expect(response.status).toBe(200);
+    expect([...new URLSearchParams(queriesSince(before)[0]?.search).entries()]).toEqual([
+      ["q", query],
+      ["eid", CTX],
+      ["ehr_id", CTX],
+    ]);
+  });
+
+  it("forwards GET with an ehr_id of the EHR in context in another case, which binds nothing (A5, A9)", async () => {
+    const response = await call({ path: `${q(HELD)}&EHR_ID=${CTX}` });
     expect(response.status).toBe(200);
   });
 
@@ -121,7 +134,10 @@ describe("patient-context AQL that provably reads the EHR in context is forwarde
   it("forwards a stored query at the exact version it checked (A7)", async () => {
     const before = harness.stub.received.length;
     const response = await call({
-      path: `/query/${STUB_HELD_QUERY}/1?ehr_id=${CTX}`,
+      method: "POST",
+      path: `/query/${STUB_HELD_QUERY}/1`,
+      headers: JSON_TYPE,
+      body: JSON.stringify({ query_parameters: { ehr_id: CTX } }),
       scope: `patient/aql-${STUB_HELD_QUERY}.s`,
     });
     expect(response.status).toBe(200);
@@ -139,8 +155,8 @@ describe("patient-context AQL that provably reads the EHR in context is forwarde
   });
 });
 
-const AD_HOC = "user/aql-*.s";
-const STORED = `user/aql-${STUB_HELD_QUERY}.s`;
+const AD_HOC = "patient/aql-*.s";
+const STORED = `patient/aql-${STUB_HELD_QUERY}.s`;
 
 describe("patient-context AQL that is not held is refused with 403 naming the scope (A1 to A8)", () => {
   it.each([
@@ -200,6 +216,38 @@ describe("patient-context AQL that is not held is refused with 403 naming the sc
       "A4",
     ],
     ["an unbound parameter (A4)", { path: q(BY_PARAMETER) }, "not bound"],
+    [
+      "GET $ehr_id that only the ehr_id query parameter names, which binds no AQL parameter (A4)",
+      { path: `${q(BY_PARAMETER)}&ehr_id=${CTX}` },
+      `bind no AQL parameter`,
+    ],
+    [
+      "GET $ehr_id, naming the literal that fixes it (A4)",
+      { path: `${q(BY_PARAMETER)}&ehr_id=${CTX}` },
+      `write the id as the literal '${CTX}'`,
+    ],
+    [
+      "GET $EHR_ID that only an EHR_ID query parameter names (A4)",
+      {
+        path: `${q("SELECT e/ehr_id/value FROM EHR e[ehr_id/value=$EHR_ID]")}&EHR_ID=${CTX}`,
+      },
+      "$EHR_ID in the ehr_id/value predicate is not bound",
+    ],
+    [
+      "GET $ehr_id that only the openehr-ehr-id header names (A4)",
+      { path: q(BY_PARAMETER), headers: { "openehr-ehr-id": CTX } },
+      "openehr-ehr-id header",
+    ],
+    [
+      "POST $ehr_id that only the ehr_id URL parameter names (A4)",
+      {
+        method: "POST",
+        path: `/query/aql?ehr_id=${CTX}`,
+        headers: JSON_TYPE,
+        body: JSON.stringify({ q: BY_PARAMETER }),
+      },
+      "query_parameters on POST",
+    ],
     ["ehr_id naming another EHR (A5)", { path: `${q(HELD)}&ehr_id=${OTHER}` }, "A5"],
     ["EHR_ID naming another EHR, any case (A5)", { path: `${q(HELD)}&EHR_ID=${OTHER}` }, "EHR_ID"],
     [
@@ -315,7 +363,7 @@ describe("patient-context AQL that is not held is refused with 403 naming the sc
     const token = await patient("patient/aql-*.s", null);
     const response = await harness.call("GET", q(HELD), { token });
     expect(response.status).toBe(403);
-    expect(response.headers.get("www-authenticate")).toContain(`scope="${AD_HOC}"`);
+    expect(response.headers.get("www-authenticate")).toContain('scope="user/aql-*.s"');
     expect(harness.stub.received.length).toBe(before);
   });
 
@@ -328,6 +376,18 @@ describe("patient-context AQL that is not held is refused with 403 naming the sc
       403,
       STORED,
       "A3",
+    );
+  });
+
+  it("refuses a stored query run on GET whose $ehr_id only the ehr_id query parameter names (A7, A4)", async () => {
+    await expectRefused(
+      {
+        path: `/query/${STUB_HELD_QUERY}/1?ehr_id=${CTX}`,
+        scope: `patient/aql-${STUB_HELD_QUERY}.s`,
+      },
+      403,
+      STORED,
+      "bind no AQL parameter",
     );
   });
 
@@ -365,6 +425,16 @@ describe("a malformed patient-context AQL request is 400 invalid_request (RFC 67
     ["a non-numeric offset", { path: `${q(HELD)}&offset=x` }, "offset"],
     ["a fetch with a leading zero", { path: `${q(HELD)}&fetch=01` }, "leading zeros"],
     ["a GET parameter the query does not name (A9)", { path: `${q(HELD)}&zz=abc` }, "no $zz"],
+    [
+      "a query_parameters.ehr_id the query does not name (A9)",
+      {
+        method: "POST",
+        path: "/query/aql",
+        headers: JSON_TYPE,
+        body: JSON.stringify({ q: HELD, query_parameters: { ehr_id: CTX } }),
+      },
+      "no $ehr_id",
+    ],
     [
       "a query_parameters member the query does not name (A9)",
       {

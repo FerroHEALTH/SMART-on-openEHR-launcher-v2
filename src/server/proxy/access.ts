@@ -267,15 +267,19 @@ async function checkAql(
     subject.patientUser === undefined ? ["system", "user"] : ["system"];
   if (covers(token, contexts, "aql", "s", target)) return ok({});
   const id = target.kind === "id" ? encodeScopeId(target.id) : "*";
+  const userScope = scopeText("user", "aql", id, "s");
+  // NOTE: owner decision 2026-12-11 (#172), our own design: RFC 6750 section 3 lets the challenge
+  // name the scope needed; a token with an EHR in context comes from a patient launch, so its 403
+  // names the patient/ AQL scope, and any other token names the user/ one.
+  const patientScope = token.ehrId === undefined ? undefined : scopeText("patient", "aql", id, "s");
   if (!covers(token, ["patient"], "aql", "s", target)) {
-    return refuse(subject, contexts, (c) => scopeText(c, "aql", id, "s"), label);
+    return refuse(subject, contexts, (c) => patientScope ?? scopeText(c, "aql", id, "s"), label);
   }
-  const scope = `user/aql-${id}.s`;
   if (token.ehrId === undefined) {
     return err(
       insufficientScope(
-        `${label} under a patient/ scope needs an EHR in context, and the token has none; or run it with ${scope}`,
-        scope,
+        `${label} under a patient/ scope needs an EHR in context, and the token has none; or run it with ${userScope}`,
+        userScope,
       ),
     );
   }
@@ -286,7 +290,13 @@ async function checkAql(
     endpoint.kind === "adhoc-aql"
       ? { kind: "ad-hoc" }
       : { kind: "stored", name: endpoint.name, version: endpoint.version },
-    { ehrId: token.ehrId, scope, label, readStored: () => facts.storedQuery() },
+    {
+      ehrId: token.ehrId,
+      scope: scopeText("patient", "aql", id, "s"),
+      userScope,
+      label,
+      readStored: () => facts.storedQuery(),
+    },
   );
   return held.ok ? ok({ held: held.value }) : held;
 }
