@@ -6,7 +6,12 @@ import type { Agent } from "node:https";
 import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
 import type { CdrCredential } from "../cdr/config";
-import { type CdrReply, CdrTransportError, sendToCdr } from "../cdr/transport";
+import {
+  type CdrReply,
+  CdrTransportError,
+  type CdrTransportLimits,
+  sendToCdr,
+} from "../cdr/transport";
 import { type ItsRestVersion, SUPPORTED_ITS_REST_VERSIONS } from "./descriptor";
 import { CHECK_MAX_BYTES, REMOTE_LIMITS } from "./network";
 import { hostOf, type RemoteCdrUrl } from "./url";
@@ -48,6 +53,7 @@ export const CHECK_QUERY = { q: "SELECT e/ehr_id/value FROM EHR e", fetch: 1 } a
 interface Exchange {
   readonly agent: Agent;
   readonly credential: CdrCredential | null;
+  readonly admit: CdrTransportLimits["admit"];
 }
 
 function fail(step: CompatibilityFailure["step"], description: string) {
@@ -120,7 +126,7 @@ async function call(
   try {
     const reply = await sendToCdr(
       { method, url, headers, body: bytes },
-      { ...REMOTE_LIMITS, agent: exchange.agent },
+      { ...REMOTE_LIMITS, agent: exchange.agent, admit: exchange.admit },
     );
     const location = reply.headers.location;
     const raw = await readBody(reply);
@@ -175,8 +181,9 @@ export async function runCompatibilityCheck(
   url: RemoteCdrUrl,
   credential: CdrCredential | null,
   agent: Agent,
+  admit?: CdrTransportLimits["admit"],
 ): Promise<Result<CompatibilityReport, CompatibilityFailure>> {
-  const exchange = { agent, credential };
+  const exchange = { agent, credential, admit };
   const host = hostOf(url);
   const optionsUrl = new URL(`${url}/`);
   const options = await call(exchange, "OPTIONS", optionsUrl);

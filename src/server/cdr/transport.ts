@@ -89,6 +89,11 @@ export interface CdrTransportLimits {
    * guarded agent of a remote CDR (docs/architecture.md section 3.12). Unset uses Node's default.
    */
   readonly agent?: Agent | undefined;
+  /**
+   * Takes a place for one exchange in the budget of remote CDR connections, or says why there is
+   * none (#171); unset for the configured CDR.
+   */
+  readonly admit?: (() => (() => void) | { readonly refused: string }) | undefined;
 }
 
 /** Opens the connection of one exchange; injected by tests in place of the agent's socket. */
@@ -134,7 +139,20 @@ export function sendToCdr(
   createConnection?: CreateConnection,
 ): Promise<CdrReply> {
   return new Promise((resolve, reject) => {
-    const release = takeSlot(limits.agent);
+    const admitted = limits.admit?.() ?? (() => undefined);
+    if (typeof admitted !== "function") {
+      reject(new CdrTransportError("busy", admitted.refused, 0));
+      return;
+    }
+    const slot = takeSlot(limits.agent);
+    if (slot === false) admitted();
+    const release =
+      slot === false
+        ? false
+        : () => {
+            slot();
+            admitted();
+          };
     if (release === false) {
       // NOTE: docs/architecture.md section 3.12, SSRF R15 (S3): past the total cap an exchange is
       // refused at once, never queued behind the agent's sockets.

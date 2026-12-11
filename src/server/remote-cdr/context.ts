@@ -9,10 +9,11 @@ import { err, ok } from "../../lib/result";
 import type { CdrConfig } from "../cdr/config";
 import type { Clock } from "../clock";
 import type { SealingKeys } from "../keys/key-ring";
+import type { ClientAddress } from "./client-address";
 import type { RemoteCdrMode } from "./config";
 import {
   cdrCredentialOf,
-  fingerprintMatches,
+  checkIdMatches,
   type OpenedCredential,
   openCredential,
 } from "./credential";
@@ -22,8 +23,8 @@ import {
   type CdrTarget,
   resolveCdrChoice,
 } from "./descriptor";
-import { REMOTE_LIMITS } from "./network";
-import type { RateLimiter } from "./rate-limit";
+import { REMOTE_LIMITS, type SocketBudget } from "./network";
+import type { AddressLimiter, RateLimiter } from "./rate-limit";
 import { hostOf } from "./url";
 
 /**
@@ -37,8 +38,14 @@ export interface RemoteContext {
   /** The guarded agent of every remote connection. */
   readonly agent: Agent;
   readonly maxResponseBytes: number;
-  /** Proxy calls per access token per minute (SSRF R15). */
+  /** Proxy calls per remote CDR origin per minute, which protects the CDR (SSRF R15, #171). */
   readonly limiter: RateLimiter;
+  /** Proxy calls per client per remote CDR origin per minute, its share of the origin's (#171). */
+  readonly clientLimiter: AddressLimiter;
+  /** The shares of the remote CDR connections (#171). */
+  readonly budget: SocketBudget;
+  /** The client address of the request this context serves (SSRF R15, S2). */
+  readonly client: ClientAddress;
 }
 
 /** Resolves the CDR a launch's options name, with the mode of `remote` (off when absent). */
@@ -64,7 +71,7 @@ export type CredentialBinding =
 
 /**
  * Opens the sealed credential a launch of `descriptor` carries and checks that it is the one the
- * compatibility check passed: same base URL, same fingerprint, and bound as `binding` asks
+ * compatibility check passed: same base URL, the check id the descriptor names, and bound as `binding` asks
  * (docs/architecture.md 3.12).
  *
  * A descriptor without a credential takes none, and a sealed credential beside it is refused.
@@ -94,7 +101,7 @@ export async function credentialFor(
     url !== descriptor.url ||
     credential.kind !== descriptor.auth ||
     fp === undefined ||
-    !fingerprintMatches(keys, fp, url, credential)
+    !checkIdMatches(fp, opened.value.cid)
   ) {
     return err("the CDR credential is not the one the compatibility check of the launch passed");
   }
@@ -141,5 +148,6 @@ export function remoteCdrConfig(
     storedQueries: true,
     label: `the CDR at ${hostOf(descriptor.url)}`,
     agent: remote.agent,
+    admit: () => remote.budget.admit(remote.client, new URL(descriptor.url).hostname),
   };
 }

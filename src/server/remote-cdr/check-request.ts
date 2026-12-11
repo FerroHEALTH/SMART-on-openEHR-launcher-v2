@@ -12,17 +12,18 @@ import {
   type CompatibilityReport,
   runCompatibilityCheck,
 } from "./check";
+import type { ClientAddress } from "./client-address";
 import type { RemoteCdrConfig } from "./config";
 import {
   CREDENTIAL_COOKIE,
   CREDENTIAL_LIFETIME_SECONDS,
   cdrCredentialOf,
-  fingerprint,
   remoteCredentialSchema,
   sealCredential,
 } from "./credential";
 import { sealDescriptor } from "./descriptor";
-import type { RateLimiter } from "./rate-limit";
+import type { SocketBudget } from "./network";
+import type { AddressLimiter } from "./rate-limit";
 import { parseRemoteCdrUrl, type UrlPolicy, type UrlRule } from "./url";
 
 /** The body of `POST /remote-cdr/check`, as the launch form posts it. */
@@ -64,7 +65,9 @@ export interface CheckContext {
   readonly clock: Clock;
   readonly policy: UrlPolicy;
   readonly agent: Agent;
-  readonly limiter: RateLimiter;
+  readonly limiter: AddressLimiter;
+  /** The shares of the remote CDR connections (#171). */
+  readonly budget: SocketBudget;
 }
 
 /** One answer of the check: its HTTP status, its JSON body and the cookie to set, if any. */
@@ -79,8 +82,8 @@ export interface CheckOutcome {
 export interface CheckRequestMeta {
   /** The `Origin` header, or `undefined` when the browser sent none. */
   readonly origin: string | undefined;
-  /** The rate-limit key of the client address (SSRF R15, S2). */
-  readonly clientAddress: string;
+  /** The client address, which the limiter keys by its /64 and its /48 (SSRF R15, #171). */
+  readonly clientAddress: ClientAddress;
 }
 
 function refused(rule: UrlRule | "input" | "mode", description: string): CheckOutcome {
@@ -138,20 +141,21 @@ export async function runCheckRequest(
     url.value,
     cdrCredentialOf(credential),
     context.agent,
+    () => context.budget.admit(meta.clientAddress, new URL(url.value).hostname),
   );
   if (!checked.ok) return { status: 200, body: { outcome: "failed", ...checked.error } };
   const keys = remote.credentialKeys;
   const sealed =
     credential.kind === "none" || keys === undefined
       ? undefined
-      : { keys, token: await sealCredential(keys, url.value, credential, context.clock) };
+      : await sealCredential(keys, url.value, credential, context.clock);
   const descriptor = await sealDescriptor(
     context.sealing,
     {
       url: url.value,
       version: checked.value.version,
       auth: credential.kind,
-      fp: sealed === undefined ? undefined : fingerprint(sealed.keys, url.value, credential),
+      fp: sealed?.fp,
     },
     context.clock,
   );

@@ -9,15 +9,30 @@ import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
 import { loadRemoteCdrConfig, type RemoteCdrConfig } from "./config";
 import type { RemoteContext } from "./context";
-import { createRemoteAgent, publicNetwork, type RemoteNetwork } from "./network";
-import { createRateLimiter, type RateLimiter } from "./rate-limit";
+import {
+  createRemoteAgent,
+  createSocketBudget,
+  publicNetwork,
+  type RemoteNetwork,
+  type SocketBudget,
+} from "./network";
+import {
+  type AddressLimiter,
+  createAddressLimiter,
+  createRateLimiter,
+  proxyClientLimit,
+  type RateLimiter,
+} from "./rate-limit";
+import { browserRequest } from "./request";
 import type { UrlPolicy } from "./url";
 
 let config: Promise<RemoteCdrConfig> | undefined;
 let agent: Promise<Agent> | undefined;
-let checkLimiter: Promise<RateLimiter> | undefined;
+let checkLimiter: Promise<AddressLimiter> | undefined;
 let proxyLimiter: Promise<RateLimiter> | undefined;
-let pickerLimiter: Promise<RateLimiter> | undefined;
+let pickerLimiter: Promise<AddressLimiter> | undefined;
+let proxyClientLimiter: Promise<AddressLimiter> | undefined;
+const budget = createSocketBudget();
 
 /**
  * Returns the `REMOTE_CDR_*` configuration, loaded from the environment on the first call; the
@@ -78,14 +93,14 @@ export async function getUrlPolicy(): Promise<UrlPolicy> {
 }
 
 /** Returns the limiter of compatibility checks per client address (SSRF R15). */
-export function getCheckLimiter(): Promise<RateLimiter> {
+export function getCheckLimiter(): Promise<AddressLimiter> {
   checkLimiter ??= getRemoteCdrConfig().then((loaded) =>
-    createRateLimiter(loaded.checksPerMinute, systemClock),
+    createAddressLimiter(loaded.checksPerMinute, systemClock),
   );
   return checkLimiter;
 }
 
-/** Returns the limiter of proxy calls to a remote CDR per access token (SSRF R15). */
+/** Returns the limiter of proxy calls per remote CDR origin (SSRF R15, #171). */
 export function getProxyLimiter(): Promise<RateLimiter> {
   proxyLimiter ??= getRemoteCdrConfig().then((loaded) =>
     createRateLimiter(loaded.requestsPerMinute, systemClock),
@@ -94,9 +109,9 @@ export function getProxyLimiter(): Promise<RateLimiter> {
 }
 
 /** Returns the limiter of picker reads of a remote CDR per client address (SSRF R15, S3). */
-export function getPickerLimiter(): Promise<RateLimiter> {
+export function getPickerLimiter(): Promise<AddressLimiter> {
   pickerLimiter ??= getRemoteCdrConfig().then((loaded) =>
-    createRateLimiter(loaded.requestsPerMinute, systemClock),
+    createAddressLimiter(loaded.requestsPerMinute, systemClock),
   );
   return pickerLimiter;
 }
@@ -114,5 +129,21 @@ export async function getRemoteContext(): Promise<RemoteContext | undefined> {
     agent: await getRemoteAgent(),
     maxResponseBytes: remote.maxResponseBytes,
     limiter: await getProxyLimiter(),
+    clientLimiter: await getProxyClientLimiter(),
+    budget,
+    client: (await browserRequest()).clientAddress,
   };
+}
+
+/** Returns the limiter of one client's proxy calls per remote CDR origin (#171, B1). */
+function getProxyClientLimiter(): Promise<AddressLimiter> {
+  proxyClientLimiter ??= getRemoteCdrConfig().then((loaded) =>
+    createAddressLimiter(proxyClientLimit(loaded.requestsPerMinute), systemClock),
+  );
+  return proxyClientLimiter;
+}
+
+/** Returns the shares of the remote CDR connections, one budget per process (#171). */
+export function getSocketBudget(): SocketBudget {
+  return budget;
 }

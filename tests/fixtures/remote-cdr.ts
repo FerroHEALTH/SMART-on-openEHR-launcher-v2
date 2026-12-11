@@ -5,12 +5,22 @@ import { Agent } from "node:https";
 import type { Clock } from "../../src/server/clock";
 import type { SealingKeys } from "../../src/server/keys/key-ring";
 import { importSealingKey } from "../../src/server/keys/sealing-key";
+import { type ClientAddress, parseClientAddress } from "../../src/server/remote-cdr/client-address";
 import type { RemoteContext } from "../../src/server/remote-cdr/context";
 import type { RemoteAuthKind, RemoteCredential } from "../../src/server/remote-cdr/credential";
-import { fingerprint, sealCredential } from "../../src/server/remote-cdr/credential";
+import { sealCredential } from "../../src/server/remote-cdr/credential";
 import { type CdrDescriptor, sealDescriptor } from "../../src/server/remote-cdr/descriptor";
-import { createRemoteAgent, type RemoteNetwork } from "../../src/server/remote-cdr/network";
-import { createRateLimiter } from "../../src/server/remote-cdr/rate-limit";
+import {
+  createRemoteAgent,
+  createSocketBudget,
+  type RemoteNetwork,
+  type SocketBudget,
+} from "../../src/server/remote-cdr/network";
+import {
+  createAddressLimiter,
+  createRateLimiter,
+  proxyClientLimit,
+} from "../../src/server/remote-cdr/rate-limit";
 import { parseRemoteCdrUrl, type RemoteCdrUrl } from "../../src/server/remote-cdr/url";
 import { testSealText } from "./test-keys";
 
@@ -42,6 +52,13 @@ export function stubNetwork(cert: string): RemoteNetwork {
   };
 }
 
+/** Parses a client address for a test, failing the test on a value that is not one. */
+export function ip(value: string): ClientAddress {
+  const address = parseClientAddress(value);
+  if (address === undefined) throw new Error(`${value} is not a client address`);
+  return address;
+}
+
 /** Builds a remote context for a test, with a stub network or a never-connecting agent. */
 export function remoteContext(
   credentialKeys: SealingKeys | undefined,
@@ -51,6 +68,8 @@ export function remoteContext(
     network?: RemoteNetwork;
     requestsPerMinute?: number;
     maxResponseBytes?: number;
+    budget?: SocketBudget;
+    client?: ClientAddress;
   } = {},
 ): RemoteContext {
   return {
@@ -59,6 +78,9 @@ export function remoteContext(
     agent: options.network === undefined ? new Agent() : createRemoteAgent(options.network),
     maxResponseBytes: options.maxResponseBytes ?? 1_048_576,
     limiter: createRateLimiter(options.requestsPerMinute ?? 300, clock),
+    clientLimiter: createAddressLimiter(proxyClientLimit(options.requestsPerMinute ?? 300), clock),
+    budget: options.budget ?? createSocketBudget(),
+    client: options.client ?? ip("203.0.113.9"),
   };
 }
 
@@ -70,16 +92,12 @@ export async function checkedCdr(
   clock: Clock,
 ): Promise<{ descriptor: string; sealedCredential: string | undefined; auth: RemoteAuthKind }> {
   const auth = credential.kind;
-  const descriptor: CdrDescriptor = {
-    url,
-    version: "1.1.0",
-    auth,
-    fp: auth === "none" ? undefined : fingerprint(keys.credential, url, credential),
-  };
+  const sealed =
+    auth === "none" ? undefined : await sealCredential(keys.credential, url, credential, clock);
+  const descriptor: CdrDescriptor = { url, version: "1.1.0", auth, fp: sealed?.fp };
   return {
     descriptor: await sealDescriptor(keys.sealing, descriptor, clock),
-    sealedCredential:
-      auth === "none" ? undefined : await sealCredential(keys.credential, url, credential, clock),
+    sealedCredential: sealed?.token,
     auth,
   };
 }

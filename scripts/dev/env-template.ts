@@ -172,7 +172,7 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
       },
       {
         name: "REMOTE_CDR_REQUESTS_PER_MINUTE",
-        description: "requests per access token, and picker reads per address",
+        description: "proxy calls per remote CDR origin, and picker reads per address",
         fallback: "300",
       },
       {

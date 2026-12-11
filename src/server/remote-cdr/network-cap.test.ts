@@ -5,12 +5,18 @@ import type { ServerResponse } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type HttpsStub,
+  STUB_HOST,
   startHttpsStub,
   testTlsIdentity,
 } from "../../../tests/fixtures/https-stub";
-import { stubNetwork } from "../../../tests/fixtures/remote-cdr";
+import { ip, stubNetwork } from "../../../tests/fixtures/remote-cdr";
 import { CdrTransportError, sendToCdr } from "../cdr/transport";
-import { createRemoteAgent, MAX_CONNECTIONS_TOTAL, REMOTE_LIMITS } from "./network";
+import {
+  createRemoteAgent,
+  createSocketBudget,
+  MAX_CONNECTIONS_TOTAL,
+  REMOTE_LIMITS,
+} from "./network";
 
 const identity = testTlsIdentity();
 const held: ServerResponse[] = [];
@@ -66,6 +72,39 @@ describe("the total cap on remote CDR connections (SSRF R15, S3)", () => {
     const reply = await again;
     reply.body.resume();
     expect(reply.status).toBe(200);
+    agent.destroy();
+  });
+
+  it("refuses an exchange the budget refuses before it connects, and releases a place on close (#171)", async () => {
+    const agent = createRemoteAgent(stubNetwork(identity.cert));
+    const budget = createSocketBudget(1, 16);
+    const before = stub.seen.length;
+    const send = (client: string) =>
+      sendToCdr(
+        { method: "GET", url: new URL(`${stub.baseUrl}/ehr`), headers: {} },
+        { ...REMOTE_LIMITS, agent, admit: () => budget.admit(ip(client), STUB_HOST) },
+      );
+    const first = send("198.51.100.1");
+    const refused = await send("198.51.100.1").then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(refused).toMatchObject({ kind: "busy" });
+    const other = send("203.0.113.2");
+    await expect.poll(() => held.length).toBe(2);
+    expect(stub.seen.length).toBe(before + 2);
+    release();
+    await Promise.all(
+      (await Promise.all([first, other])).map(
+        (reply) =>
+          new Promise((resolve) => {
+            reply.body.once("close", resolve);
+            reply.body.resume();
+          }),
+      ),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(typeof budget.admit(ip("198.51.100.1"), STUB_HOST)).toBe("function");
     agent.destroy();
   });
 });

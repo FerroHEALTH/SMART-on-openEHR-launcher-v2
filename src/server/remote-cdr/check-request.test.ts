@@ -11,13 +11,13 @@ import {
   testTlsIdentity,
 } from "../../../tests/fixtures/https-stub";
 import { testOrigin } from "../../../tests/fixtures/origin";
-import { remoteKeys, stubNetwork } from "../../../tests/fixtures/remote-cdr";
+import { ip, remoteKeys, stubNetwork } from "../../../tests/fixtures/remote-cdr";
 import { fixedClock } from "../clock";
 import { type CheckContext, runCheckRequest } from "./check-request";
 import type { RemoteCdrConfig } from "./config";
 import { CREDENTIAL_COOKIE, openCredential } from "./credential";
 import { resolveCdrChoice } from "./descriptor";
-import { createRemoteAgent } from "./network";
+import { createRemoteAgent, createSocketBudget } from "./network";
 import { createRateLimiter } from "./rate-limit";
 
 const clock = fixedClock(1_800_000_000);
@@ -62,11 +62,12 @@ async function context(
     },
     agent: createRemoteAgent(stubNetwork(cert)),
     limiter: createRateLimiter(10, clock),
+    budget: createSocketBudget(),
     ...overrides,
   };
 }
 
-const META = { origin: "https://launch.example.org", clientAddress: "203.0.113.9" };
+const META = { origin: "https://launch.example.org", clientAddress: ip("203.0.113.9") };
 
 function baseUrl() {
   return `https://${STUB_HOST}:${stub.port}/openehr/rest/v1`;
@@ -102,7 +103,7 @@ describe("runCheckRequest (docs/architecture.md 3.12)", () => {
     expect(limited.status).toBe(429);
     expect(limited.retryAfterSeconds).toBeGreaterThan(0);
     expect(
-      (await runCheckRequest(input, { ...META, clientAddress: "198.51.100.1" }, ctx)).status,
+      (await runCheckRequest(input, { ...META, clientAddress: ip("198.51.100.1") }, ctx)).status,
     ).toBe(400);
   });
 

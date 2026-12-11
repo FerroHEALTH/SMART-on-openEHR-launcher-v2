@@ -14,7 +14,7 @@ import type { CdrTarget } from "../remote-cdr/descriptor";
 import type { SpentIdStore } from "../spent-ids";
 import { bearerFromHeader } from "../userinfo/bearer";
 import { type AccessFacts, type AccessSubject, checkAccess } from "./access";
-import { cdrOf, routeFlags } from "./cdr-target";
+import { admitCdr, checkCdr, routeFlags } from "./cdr-target";
 import {
   type EndpointFlags,
   type EndpointMatch,
@@ -203,10 +203,6 @@ async function handle(
       description: "the access token names another CDR than its issuer's launch",
     });
   }
-  // NOTE: RFC 6750 §3.1, invalid_token; simulated once the token's own checks pass, before the
-  // CDR is resolved and before the scopes, so no simulated call reaches a CDR (#24).
-  const simulated = simulatedTokenRefusal(token.value);
-  if (simulated !== undefined) return fail(simulated);
   // NOTE: docs/architecture.md section 3.12: a sim issuer names its CDR; under the plain issuer an
   // EHR launch's signed token does, else the configured CDR serves.
   const target = await cdrTargetOf(
@@ -219,7 +215,14 @@ async function handle(
     context.clock,
   );
   if (!target.ok) return fail({ kind: "invalid_token", description: target.error.description });
-  const cdr = await cdrOf(target.value, token.value, bearer.value, context);
+  const checked = await checkCdr(target.value, token.value, context);
+  if (!checked.ok) return fail(checked.error);
+  // NOTE: RFC 6750 §3.1, invalid_token; simulated once the token's own checks and its CDR
+  // credential pass, so a real refusal always wins, and before the rate limits and the scopes,
+  // so no simulated call spends a limit or reaches a CDR (#24, #175).
+  const simulated = simulatedTokenRefusal(token.value);
+  if (simulated !== undefined) return fail(simulated);
+  const cdr = admitCdr(checked.value, context);
   if (!cdr.ok) return fail(cdr.error);
   const body = await readBody(request, cdr.value.maxRequestBytes);
   if (!body.ok) return fail(body.error);
@@ -268,9 +271,11 @@ async function handle(
     if (relayed.error.kind === "bad-gateway" || relayed.error.kind === "gateway-timeout") {
       // NOTE: reliability.md, logs carry ids and status codes only, never a token or a body.
       // NOTE: SSRF R16: the host of a remote CDR is logged, never the credential or a body.
+      // NOTE: OWASP Logging Cheat Sheet, "Event data sources": the client id comes from the app,
+      // so it is logged as a JSON string, which escapes a line break.
       const host = cdr.value.label === undefined ? "" : ` (${new URL(cdr.value.baseUrl).host})`;
       console.error(
-        `proxy: ${request.method} for client ${token.value.clientId}${host} failed: ${relayed.error.kind}`,
+        `proxy: ${request.method} for client ${JSON.stringify(token.value.clientId)}${host} failed: ${relayed.error.kind}`,
       );
     }
     return fail(relayed.error);

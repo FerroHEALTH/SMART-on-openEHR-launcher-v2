@@ -12,11 +12,15 @@ import type { CdrConfig } from "../cdr/config";
 import type { Clock } from "../clock";
 import type { LaunchFixture } from "../fixture/schema";
 import type { SealingKeys } from "../keys/key-ring";
-import { type BrowserRequestHeaders, fromLauncherPage } from "../remote-cdr/client-address";
+import {
+  type BrowserRequestHeaders,
+  type ClientAddress,
+  fromLauncherPage,
+} from "../remote-cdr/client-address";
 import { credentialFor, type RemoteContext, remoteCdrConfig } from "../remote-cdr/context";
 import { CREDENTIAL_COOKIE } from "../remote-cdr/credential";
 import { resolveCdrChoice } from "../remote-cdr/descriptor";
-import type { RateLimiter } from "../remote-cdr/rate-limit";
+import type { AddressLimiter } from "../remote-cdr/rate-limit";
 import { REMOTE_PICKER_MAX_BYTES, remoteCdrClient, remoteFixture } from "./remote";
 
 /** The remote CDR a picker read names: the descriptor and login kind of the launch form. */
@@ -41,11 +45,11 @@ export interface PickerSourceContext {
   /** The request's `Cookie` header, which carries the sealed login of a remote CDR (R1). */
   readonly cookieHeader: string | null;
   /** The request's origin headers and client key, checked before a remote CDR is read (S3). */
-  readonly request: BrowserRequestHeaders & { readonly clientKey: string };
+  readonly request: BrowserRequestHeaders & { readonly clientAddress: ClientAddress };
   /** The launcher's own origin. */
   readonly launcherOrigin: string;
   /** The limiter of remote picker reads per client address (SSRF R15). */
-  readonly limiter: RateLimiter;
+  readonly limiter: AddressLimiter;
 }
 
 /**
@@ -69,7 +73,7 @@ export async function pickerSource(
   if (!fromLauncherPage(context.request, context.launcherOrigin)) {
     return problem("The CDR in the launch form is read for the launch form's own page only.");
   }
-  const decision = context.limiter.take(context.request.clientKey);
+  const decision = context.limiter.take(context.request.clientAddress);
   if (!decision.ok) {
     return problem(
       `Too many reads of the CDR in the launch form from this address; try again in ${decision.retryAfterSeconds} s (SSRF R15).`,

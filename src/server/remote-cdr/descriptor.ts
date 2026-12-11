@@ -24,7 +24,7 @@ export const DESCRIPTOR_LIFETIME_SECONDS = 24 * 3600;
 
 /**
  * A CDR the compatibility check passed: its base URL, the ITS-REST release it reported, how the
- * launcher logs in, and `fp`, the fingerprint of the credential, when it needs one. It carries no
+ * launcher logs in, and `fp`, the check id its sealed credential carries, when it needs one. It carries no
  * secret.
  */
 export interface CdrDescriptor {
