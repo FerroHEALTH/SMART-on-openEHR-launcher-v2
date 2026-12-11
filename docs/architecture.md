@@ -1578,6 +1578,35 @@ when the picked EHR changes. Until then they stand on the page
 `/launch-context`, which keeps the launch type and the picks in the search
 params `launch`, `ehr`, `practitioner`, `episode` and `askEpisode`.
 
+**The launch form (#25).** The home page is the launch form, in four
+sections (launch type, client, context and sign-in, screens, errors and
+tokens) beside its output. No specification governs these choices: our own
+design.
+
+- **The URL is the state.** Every form value is a search param, written
+  300 ms after the last change with defaults left out, so a reload or a
+  shared link restores the launch (WCAG 2.2 SC 3.3.7). A param that does not
+  parse opens the form at its default; the form's checks then run on the
+  values. A client secret travels in that URL, so the form says it is a
+  sandbox secret.
+- **One schema.** The form, the server function that encodes it and the
+  route loader share one Zod schema built on the launch options schema
+  (section 3.3), so the form refuses exactly what the launch code refuses,
+  with each message on the field it concerns. Problems show after the first
+  "Check the launch options"; the encoder's size refusal shows at once on
+  the JWKS field.
+- **The output.** An EHR launch takes exactly one EHR id, which becomes the
+  `ehrId` of the `launch` value; `iss` is the plain issuer, since the sealed
+  `launch` value carries the options (section 3.4). The form shows the app's
+  launch URL with `iss` and `launch`, the decoded context, the client id and
+  the discovery URL, and opens the app in a new tab. A standalone launch and
+  a backend service get the `/sim/{code}` issuer to copy. The app's launch
+  URL must be `https`, or `http` on a loopback host.
+- **Scopes.** The launch options carry no requested scope, so the scope field
+  is the registered client's allowed scopes, checked against the scope
+  grammar (section 3.1). An open client has none.
+- **The pickers** of #26 fill the same EHR, practitioner and episode fields.
+
 ## 4. The configuration model
 
 The server reads its configuration from the environment at start and

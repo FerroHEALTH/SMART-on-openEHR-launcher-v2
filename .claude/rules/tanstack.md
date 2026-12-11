@@ -127,6 +127,7 @@ table.
 | Picker EHRs (list and typed-id check) | 60 s | the CDR's EHRs and their status change with the nightly reseed or an app's write |
 | Picker episodes (list and typed-id check) | 60 s | the episodes come from the EHR directory, which an app may write |
 | Picker practitioners | `Infinity` | they come from the fixture, which is fixed for the life of the process |
+| `launchOutput` (`src/server/launch/launch-queries.ts`) | 10 minutes | A `launch` value lives one hour (D4), so a reused tab never hands out one near its expiry |
 
 ### Four states on every data route
 

@@ -1,0 +1,126 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { z } from "zod";
+import { PKCE_MODES, SIMULATED_ERRORS } from "./options";
+
+/** The launch types the launch form offers, in the order it lists them. */
+export const LAUNCH_TYPES = ["ehr", "standalone", "backend-service"] as const;
+
+/** The client modes of decision D11: an open client or a registered one. */
+export const CLIENT_MODES = ["open", "registered"] as const;
+
+/** The client types of SMART App Launch 2.2, "Client Authentication". */
+export const CLIENT_TYPES = [
+  "public",
+  "confidential-symmetric",
+  "confidential-asymmetric",
+] as const;
+
+/** Who signs in to an interactive launch. */
+export const USER_TYPES = ["practitioner", "patient"] as const;
+
+const text = () => z.string().max(16_384, "must be at most 16384 characters");
+
+/**
+ * Parses the values of the launch form: plain text, flags and choices.
+ *
+ * Whether the values make a launch is checked by `launchRequestSchema`, built on this schema.
+ */
+export const launchFormValuesSchema = z.object({
+  launchType: z.enum(LAUNCH_TYPES),
+  clientMode: z.enum(CLIENT_MODES),
+  clientType: z.enum(CLIENT_TYPES),
+  clientId: text(),
+  redirectUris: text(),
+  scope: text(),
+  secret: text(),
+  jwksUrl: text(),
+  jwks: text(),
+  pkce: z.enum(PKCE_MODES),
+  userType: z.enum(USER_TYPES),
+  ehrIds: text(),
+  practitionerIds: text(),
+  episodeId: text(),
+  skipLogin: z.boolean(),
+  skipConsent: z.boolean(),
+  simulateEhrFrame: z.boolean(),
+  simulatedError: z.enum(["", ...SIMULATED_ERRORS]),
+  accessTokenLifetime: text(),
+  launchUrl: text(),
+});
+
+/** The values of the launch form. */
+export type LaunchFormValues = z.output<typeof launchFormValuesSchema>;
+
+/** The name of one launch form field. */
+export type LaunchFormField = keyof LaunchFormValues;
+
+/** The values of an empty launch form: an EHR launch of an open client with PKCE required. */
+export const DEFAULT_LAUNCH_FORM_VALUES: LaunchFormValues = {
+  launchType: "ehr",
+  clientMode: "open",
+  clientType: "public",
+  clientId: "",
+  redirectUris: "",
+  scope: "",
+  secret: "",
+  jwksUrl: "",
+  jwks: "",
+  pkce: "s256-required",
+  userType: "practitioner",
+  ehrIds: "",
+  practitionerIds: "",
+  episodeId: "",
+  skipLogin: false,
+  skipConsent: false,
+  simulateEhrFrame: false,
+  simulatedError: "",
+  accessTokenLifetime: "",
+  launchUrl: "",
+};
+
+const shape = launchFormValuesSchema.shape;
+const D = DEFAULT_LAUNCH_FORM_VALUES;
+
+/**
+ * Reads a text search param as text. The router parses a search value as JSON when it can, so a
+ * hand-written `?accessTokenLifetime=600` or `?jwks={…}` arrives as a number or an object.
+ */
+function asText(value: unknown): unknown {
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "object" && value !== null) return JSON.stringify(value);
+  return value;
+}
+
+const searchText = () => z.preprocess(asText, text()).catch("").default("");
+
+/**
+ * Parses the search params of the launch page into launch form values, each missing or
+ * unparsable one replaced by its default, so a shared link restores the form (WCAG 2.2 SC 3.3.7).
+ *
+ * A stale or hand-edited link still opens the form; the strict checks run on the form values,
+ * never on the URL.
+ */
+export const launchSearchSchema = z.object({
+  launchType: shape.launchType.catch(D.launchType).default(D.launchType),
+  clientMode: shape.clientMode.catch(D.clientMode).default(D.clientMode),
+  clientType: shape.clientType.catch(D.clientType).default(D.clientType),
+  clientId: searchText(),
+  redirectUris: searchText(),
+  scope: searchText(),
+  secret: searchText(),
+  jwksUrl: searchText(),
+  jwks: searchText(),
+  pkce: shape.pkce.catch(D.pkce).default(D.pkce),
+  userType: shape.userType.catch(D.userType).default(D.userType),
+  ehrIds: searchText(),
+  practitionerIds: searchText(),
+  episodeId: searchText(),
+  skipLogin: shape.skipLogin.catch(D.skipLogin).default(D.skipLogin),
+  skipConsent: shape.skipConsent.catch(D.skipConsent).default(D.skipConsent),
+  simulateEhrFrame: shape.simulateEhrFrame.catch(D.simulateEhrFrame).default(D.simulateEhrFrame),
+  simulatedError: shape.simulatedError.catch(D.simulatedError).default(D.simulatedError),
+  accessTokenLifetime: searchText(),
+  launchUrl: searchText(),
+});
