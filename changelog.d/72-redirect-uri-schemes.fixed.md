@@ -1,1 +1,0 @@
-- The launch options refuse a registered redirect URI whose scheme is `javascript`, `vbscript`, `data`, `blob` or `file`, plain `http` on a host that is not loopback, or a private-use scheme that is not a reverse domain name; the refusal names the URI (RFC 8252 §7.1, §7.3 and §8.4, RFC 9700 §4.1).

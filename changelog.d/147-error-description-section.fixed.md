@@ -1,1 +1,0 @@
-- Every `error_description`, `WWW-Authenticate` value and refused page now cites a specification as "RFC 6749 section 4.1.3", so the app reads plain text in place of a percent-encoded section sign (`%C2%A7`), and claim and member names appear in backticks, not double quotes, which RFC 6749 §4.1.2.1 and §5.2 exclude from `error_description`.

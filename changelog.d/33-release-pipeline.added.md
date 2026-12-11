@@ -1,1 +1,0 @@
-- Each release publishes `ghcr.io/ferrohealth/smart-on-openehr-launcher:X.Y.Z` with signed build provenance and an SPDX SBOM that `gh attestation verify` checks, after a Trivy scan that refuses a fixable HIGH or CRITICAL finding; the release page carries the image digest, the SPDX and CycloneDX SBOMs, the provenance bundle and the scan report (`docs/release.md`).

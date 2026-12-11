@@ -1,1 +1,0 @@
-- Every launcher page has a footer that links the openEHR community forum, GitHub issues and pull requests, the documentation and the security policy, and names the running version and commit. The image sets the new `LAUNCHER_VERSION` and `LAUNCHER_REVISION` variables from its `VERSION` and `REVISION` build arguments; a value that does not parse stops the server.

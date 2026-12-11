@@ -1,1 +1,0 @@
-- A standalone launch that asks for `launch/episode` without `launch/patient` no longer ends on an episode picker with nothing to pick: the authorization server withholds `launch/episode`, the consent screen lists it as not granted because the launch has no EHR in context, and the token response `scope` omits it (RFC 6749 §3.3; SMART App Launch 2.2, Scopes and Launch Context).
