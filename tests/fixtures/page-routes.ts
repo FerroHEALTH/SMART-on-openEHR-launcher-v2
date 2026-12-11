@@ -18,6 +18,7 @@ export const PAGE_ROUTES: readonly PageRouteCase[] = [
   { routeId: "/sample-app/", path: "/sample-app" },
   { routeId: "/sample-app/launch", path: "/sample-app/launch" },
   { routeId: "/sample-app/callback", path: "/sample-app/callback" },
+  { routeId: "/ehr", path: "/ehr" },
 ];
 
 /** The `Allow` value of every page (RFC 9110 §10.2.1): navigation only. */

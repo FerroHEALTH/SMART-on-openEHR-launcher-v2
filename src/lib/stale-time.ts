@@ -16,6 +16,11 @@ export const STALE_TIME = {
   pickerPractitioners: Number.POSITIVE_INFINITY,
   /** A `launch` value lives one hour, so a reused tab never hands out one near its expiry. */
   launchOutput: 10 * 60 * 1000,
+  /**
+   * The EHR frame's view decodes one `launch` value: a refetch after the value expires would
+   * replace a running app with an error.
+   */
+  ehrFrame: Number.POSITIVE_INFINITY,
   /** The sample app's copy of the issuer's key set: the sandbox keys rotate rarely. */
   sampleAppKeySet: 5 * 60 * 1000,
 } as const;

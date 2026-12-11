@@ -9,7 +9,7 @@ import {
   standaloneLaunchInput,
   testPublicJwks,
 } from "../../../tests/fixtures/launch-options";
-import { parseLaunchOptions } from "./options";
+import { frameShowsBanner, parseLaunchOptions } from "./options";
 
 type Input = Record<string, unknown>;
 
@@ -329,6 +329,28 @@ describe("parseLaunchOptions: refusals of a combination", () => {
 
   it("refuses skipping a patient's sign-in with two EHRs", () => {
     expect(refusal({ ...standaloneLaunchInput(), skipLogin: true })).toContain("skipLogin");
+  });
+
+  it("accepts a hidden frame banner inside the EHR frame and shows the banner otherwise", () => {
+    expect(frameShowsBanner(accepted(ehrLaunchInput()))).toBe(true);
+    expect(frameShowsBanner(accepted({ ...ehrLaunchInput(), frameBanner: "shown" }))).toBe(true);
+    expect(frameShowsBanner(accepted({ ...ehrLaunchInput(), frameBanner: "hidden" }))).toBe(false);
+    expect(frameShowsBanner(accepted({ ...ehrLaunchInput(), simulateEhrFrame: false }))).toBe(
+      false,
+    );
+    expect(frameShowsBanner(accepted(standaloneLaunchInput()))).toBe(false);
+  });
+
+  it("refuses a frame banner outside the EHR frame", () => {
+    expect(
+      refusal({ ...ehrLaunchInput(), simulateEhrFrame: false, frameBanner: "hidden" }),
+    ).toContain("frameBanner: the frame banner applies only inside the EHR frame");
+  });
+
+  it("refuses a frame banner outside an ehr launch", () => {
+    expect(refusal({ ...standaloneLaunchInput(), frameBanner: "hidden" })).toContain(
+      "`frameBanner` is not an option of the standalone launch type",
+    );
   });
 
   it("refuses the simulated EHR frame outside an ehr launch", () => {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
+import { ehrFrameUrl } from "../../lib/ehr-frame/frame-url";
 import type { LaunchFormIssue, LaunchRequest } from "../../lib/launch/form-request";
 import { appLaunchUrl } from "../../lib/launch/form-request";
 import type { SimulatedError } from "../../lib/launch/options";
@@ -33,6 +34,8 @@ export type LaunchOutput =
       readonly ehrId: string;
       readonly episodeId?: string;
       readonly simulateEhrFrame: boolean;
+      /** The simulated EHR frame that loads the app, when the options open the app in it. */
+      readonly frameUrl?: string;
     })
   | (OutputCommon & { readonly kind: "standalone" | "backend-service" })
   | ({ readonly kind: "refused" } & LaunchFormIssue);
@@ -88,16 +91,18 @@ export async function buildLaunchOutput(
     );
     if (!launch.ok) return refusal(request, launch.error);
     const iss = plainIssuer(context.origin);
+    const appUrl = appLaunchUrl(
+      request.launchUrl ?? sampleAppLaunchUrl(context.origin),
+      iss,
+      launch.value,
+    );
     return {
       kind: "ehr",
       iss,
       discoveryUrl: `${iss}/.well-known/smart-configuration`,
       launch: launch.value,
-      appLaunchUrl: appLaunchUrl(
-        request.launchUrl ?? sampleAppLaunchUrl(context.origin),
-        iss,
-        launch.value,
-      ),
+      appLaunchUrl: appUrl,
+      ...(options.simulateEhrFrame ? { frameUrl: ehrFrameUrl(context.origin, appUrl) } : {}),
       ehrId: request.context.ehrId,
       ...(request.context.episodeId === undefined ? {} : { episodeId: request.context.episodeId }),
       simulateEhrFrame: options.simulateEhrFrame,

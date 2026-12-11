@@ -67,6 +67,23 @@ describe("buildLaunchOutput", () => {
     expect(url.searchParams.get("launch")).toBe(output.launch);
   });
 
+  it("opens the app through the simulated EHR frame when the options ask for it", async () => {
+    const output = await buildLaunchOutput(
+      request({ ehrIds: EHR_1, simulateEhrFrame: true }),
+      context,
+    );
+    if (output.kind !== "ehr") throw new Error(`expected an ehr output, got ${output.kind}`);
+    if (output.frameUrl === undefined) throw new Error("expected a frame URL");
+    const frame = new URL(output.frameUrl);
+    expect(frame.origin + frame.pathname).toBe(`${ORIGIN}/ehr`);
+    expect(frame.searchParams.get("app")).toBe(output.appLaunchUrl);
+  });
+
+  it("gives no frame URL to a launch outside the frame", async () => {
+    const output = await buildLaunchOutput(request({ ehrIds: EHR_1 }), context);
+    expect(output.kind === "ehr" && output.frameUrl).toBeUndefined();
+  });
+
   it("gives a standalone launch a /sim/{code} issuer whose code holds the options", async () => {
     const launch = request({
       launchType: "standalone",

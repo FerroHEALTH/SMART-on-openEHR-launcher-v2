@@ -54,6 +54,17 @@ export const EPISODE_MODES = ["ask", "none"] as const;
 export type EpisodeMode = (typeof EPISODE_MODES)[number];
 
 /**
+ * Whether the simulated EHR frame shows its patient banner: `shown` or `hidden`. Absent means
+ * `shown`. The frame's banner and the `need_patient_banner` of the token response follow it
+ * together (SMART App Launch 2.2, "Launch context arrives with your access_token"). No
+ * specification governs the choice: our own design (#27).
+ */
+export const FRAME_BANNER_MODES = ["shown", "hidden"] as const;
+
+/** One frame banner mode. */
+export type FrameBannerMode = (typeof FRAME_BANNER_MODES)[number];
+
+/**
  * Parses the CDR a launch reads and writes through the proxy.
  *
  * Only the configured CDR exists; a remote CDR descriptor never carries a credential (R1).
@@ -99,7 +110,12 @@ const interactiveShape = {
 };
 
 const ehrLaunchSchema = z.strictObject(
-  { launchType: z.literal("ehr"), ...interactiveShape, simulateEhrFrame: z.boolean() },
+  {
+    launchType: z.literal("ehr"),
+    ...interactiveShape,
+    simulateEhrFrame: z.boolean(),
+    frameBanner: z.enum(FRAME_BANNER_MODES).optional(),
+  },
   noOtherKeys("ehr"),
 );
 
@@ -146,6 +162,17 @@ function checkInteractive(options: Interactive, ctx: z.RefinementCtx): void {
       code: "custom",
       path: ["episodeId"],
       message: "an episode is chosen, so episodeMode must be absent: it applies only without one",
+    });
+  }
+  if (
+    options.launchType === "ehr" &&
+    options.frameBanner !== undefined &&
+    !options.simulateEhrFrame
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["frameBanner"],
+      message: "the frame banner applies only inside the EHR frame: simulateEhrFrame must be true",
     });
   }
   if (options.userType === "patient" && options.practitionerIds.length > 0) {
@@ -231,6 +258,17 @@ export type LaunchOptions = z.output<typeof launchOptionsSchema>;
 
 /** The options of an embedded (EHR) launch. */
 export type EhrLaunchOptions = Extract<LaunchOptions, { readonly launchType: "ehr" }>;
+
+/**
+ * Answers whether the simulated EHR frame shows the patient banner for a launch: an embedded
+ * launch in the frame whose banner is not hidden. The token response sends `need_patient_banner`
+ * as its negation, so the frame and the app never both show a banner or both leave it out.
+ */
+export function frameShowsBanner(options: LaunchOptions): boolean {
+  return (
+    options.launchType === "ehr" && options.simulateEhrFrame && options.frameBanner !== "hidden"
+  );
+}
 
 /** The launch types: embedded, standalone, and backend services. */
 export type LaunchType = LaunchOptions["launchType"];

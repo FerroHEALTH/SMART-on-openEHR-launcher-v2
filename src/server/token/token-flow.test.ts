@@ -37,8 +37,8 @@ function publicEhrInput(): Record<string, unknown> {
   return { ...input, client: { ...client, auth: { type: "public" } } };
 }
 
-async function ehrCode(): Promise<string> {
-  const launch = await h.launchValue(publicEhrInput());
+async function ehrCode(input: Record<string, unknown> = publicEhrInput()): Promise<string> {
+  const launch = await h.launchValue(input);
   return h.codeFor(
     getRequest(`${AUTH_ORIGIN}/auth/authorize`, {
       response_type: "code",
@@ -101,6 +101,29 @@ describe("an EHR launch from authorize to token (SMART App Launch 2.2, Obtain ac
       smart_style_url: `${AUTH_ORIGIN}/smart-style/v1.json`,
     });
     expect(body).not.toHaveProperty("patient");
+  });
+
+  it("returns need_patient_banner true when the frame hides its banner (SMART App Launch 2.2, Launch context)", async () => {
+    const hidden = { ...publicEhrInput(), frameBanner: "hidden" };
+    const body: { access_token: string; need_patient_banner: unknown } = await (
+      await h.postToken({ kind: "plain" }, exchange(await ehrCode(hidden)))
+    ).json();
+    expect(body.need_patient_banner).toBe(true);
+    const { payload } = await verifyJwt(
+      h.signing,
+      body.access_token,
+      { typ: "at+jwt", issuer: AUTH_ORIGIN, audience: `${AUTH_ORIGIN}/openehr/rest/v1` },
+      fixedClock(T0),
+    );
+    expect(payload).toMatchObject({ need_patient_banner: true });
+  });
+
+  it("returns need_patient_banner true for an embedded launch outside the frame", async () => {
+    const direct = { ...publicEhrInput(), simulateEhrFrame: false };
+    const body: { need_patient_banner: unknown } = await (
+      await h.postToken({ kind: "plain" }, exchange(await ehrCode(direct)))
+    ).json();
+    expect(body.need_patient_banner).toBe(true);
   });
 
   it("signs an RFC 9068 access token for the openEHR base with the context claims", async () => {

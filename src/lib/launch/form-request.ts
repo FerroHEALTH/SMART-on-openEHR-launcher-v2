@@ -308,6 +308,10 @@ function draftOptions(values: LaunchFormValues, issues: LaunchFormIssue[]): unkn
     skipConsent: values.skipConsent,
     pkce: values.pkce,
     ...(values.launchType === "ehr" ? { simulateEhrFrame: values.simulateEhrFrame } : {}),
+    // NOTE: absent means "shown", so only a hidden banner of a framed launch travels.
+    ...(values.launchType === "ehr" && values.simulateEhrFrame && !values.showFrameBanner
+      ? { frameBanner: "hidden" }
+      : {}),
     ...optional,
   };
 }

@@ -193,6 +193,7 @@ export const FIELD_NAMES: Readonly<Record<LaunchFormField | "form", string>> = {
   skipLogin: "Skip sign-in",
   skipConsent: "Skip consent",
   simulateEhrFrame: "EHR frame",
+  showFrameBanner: "Patient banner",
   simulatedError: "Simulated error",
   accessTokenLifetime: "Access token lifetime",
   launchUrl: "Launch URL",

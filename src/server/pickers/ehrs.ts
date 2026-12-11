@@ -51,7 +51,17 @@ export function patientBirthDate(patient: FixturePatient, today: string): string
   throw new Error(`The fixture patient ${patient.id} has no birthDate and no birthDaysAgo.`);
 }
 
-function displayOf(fixture: LaunchFixture, ehrId: EhrId, today: string): PatientDisplay | null {
+/**
+ * Returns the fixture's synthetic display data of an EHR on a day, or `null` when the fixture
+ * does not describe it.
+ *
+ * @param today - The server clock's day as `YYYY-MM-DD`.
+ */
+export function patientDisplayOf(
+  fixture: LaunchFixture,
+  ehrId: EhrId,
+  today: string,
+): PatientDisplay | null {
   const patient = fixture.patients.find((entry) => entry.ehrId === ehrId);
   if (patient === undefined) {
     return null;
@@ -158,7 +168,7 @@ export async function listEhrs(
             fixture.patients.map(async (patient) => ({
               ehrId: patient.ehrId,
               source: "fixture" as const,
-              display: displayOf(fixture, patient.ehrId, today),
+              display: patientDisplayOf(fixture, patient.ehrId, today),
               state: await readEhrState(client, patient.ehrId),
             })),
           );
@@ -184,7 +194,7 @@ export async function listEhrs(
       .map((ehr) => ({
         ehrId: ehr.ehrId,
         source: "aql",
-        display: displayOf(fixture, ehr.ehrId, today),
+        display: patientDisplayOf(fixture, ehr.ehrId, today),
         // NOTE: RM EHR IM §4.8.5: a population query only includes EHRs whose is_queryable is true.
         state: {
           kind: "present",
@@ -226,7 +236,7 @@ export async function readNamedEhrs(
       ehrIds.map(async (ehrId) => ({
         ehrId,
         source: "named" as const,
-        display: displayOf(fixture, ehrId, today),
+        display: patientDisplayOf(fixture, ehrId, today),
         state: await readEhrState(client, ehrId),
       })),
     );
@@ -261,7 +271,12 @@ export async function checkEhr(
     }
     return {
       ok: true,
-      ehr: { ehrId, source: "typed", display: displayOf(fixture, ehrId, serverDay(clock)), state },
+      ehr: {
+        ehrId,
+        source: "typed",
+        display: patientDisplayOf(fixture, ehrId, serverDay(clock)),
+        state,
+      },
     };
   } catch (error) {
     if (error instanceof CdrError) {

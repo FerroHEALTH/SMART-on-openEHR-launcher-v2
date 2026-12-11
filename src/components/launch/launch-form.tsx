@@ -110,7 +110,10 @@ export function LaunchForm({
           focusField(output.field);
           return;
         case "ehr":
-          if (isSafeAppUrl(output.appLaunchUrl)) {
+          if (output.frameUrl !== undefined && isSafeAppUrl(output.frameUrl)) {
+            window.open(output.frameUrl, "_blank", "noopener,noreferrer");
+            toast.success("The simulated EHR opened your app in a new tab");
+          } else if (isSafeAppUrl(output.appLaunchUrl)) {
             window.open(output.appLaunchUrl, "_blank", "noopener,noreferrer");
             toast.success("Your app opened in a new tab");
           }

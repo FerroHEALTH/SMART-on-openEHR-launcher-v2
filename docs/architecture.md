@@ -855,7 +855,7 @@ and advertises no FHIR context capability (upstream report, section 7).
 | `expires_in` | always; 3600 by default, a launch option may lower it | `sal app-launch`: "SHOULD have a valid lifetime no greater than one hour" |
 | `id_token` | when `openid` is granted and a user signed in | `sal scopes-and-launch-context`; `oidc core §3.1.3.3` |
 | `refresh_token` | when `offline_access` or `online_access` is granted | `sal app-launch`, "Refresh access token" |
-| `need_patient_banner` | whenever an EHR is in context; `false` inside the simulated EHR frame (#27), `true` otherwise | `sal scopes-and-launch-context`; `sal conformance` `context-banner` |
+| `need_patient_banner` | whenever an EHR is in context; `false` inside the simulated EHR frame while it shows its banner (#27, F1), `true` otherwise | `sal scopes-and-launch-context`; `sal conformance` `context-banner` |
 | `smart_style_url` | a versioned URL on the launcher, new whenever the style changes | `sal scopes-and-launch-context`, "SMART App Styling" |
 | `patient`, `encounter`, `fhirContext`, `tenant`, `intent` | never | no FHIR server, no tenant, no intent vocabulary |
 | client secret, PKCE values, registration options | never | smart-launcher-v2 leaks its client secret into the access token; the launcher does not |
@@ -1824,7 +1824,49 @@ end-to-end tests (#29). Untrusted text (fixture values, CDR answers, the
 echo of the launch options) renders as text, never as HTML. The simulated
 EHR frame loads the app in an `iframe` whose `sandbox` and `allow` attributes
 are the minimum the launch needs, and sets `need_patient_banner` to `false`
-because the frame shows the banner. Each simulated screen says that it is a
+because the frame shows the banner.
+
+**The simulated EHR frame (#27).** No specification governs its layout or
+its options: our own design, after smart-launcher-v2's `/ehr` page.
+
+- **Opening it.** An EHR launch whose options set `simulateEhrFrame` opens
+  `/ehr?app={the app's launch URL with iss and launch}` in a new tab; the
+  launch details list that URL as well. The page trusts nothing in the
+  query: the app URL must be `https` or loopback `http`, its `iss` must be
+  the launcher's plain issuer, and the context, the practitioners, the
+  banner choice and the simulated error come from the sealed `launch` value
+  alone, so an altered or expired value is refused with a message to launch
+  again.
+- **The banner (F1).** The ehr-only option `frameBanner` (`shown` or
+  `hidden`, absent means `shown`, allowed only with `simulateEhrFrame`)
+  decides whether the frame shows the patient banner, and the token
+  response's `need_patient_banner` is its negation (`sal
+  scopes-and-launch-context`), computed by one function for the frame, the
+  token endpoint and introspection. The banner shows the fixture's
+  synthetic name, sex, age, birth date and `ehr_id`, read as the EHR picker
+  reads them, and "Deceased" with the date and the age at death for a
+  patient with a `deceasedDate`. An EHR
+  without a fixture entry shows its `ehr_id` only (E1).
+- **The iframe (F2).** `sandbox="allow-scripts allow-same-origin
+  allow-forms"`: scripts run the app, same-origin keeps its own storage and
+  its origin for the token request, and forms post the server-rendered
+  sign-in and consent steps that run inside the frame. No popups, no top
+  navigation, no downloads. `allow="clipboard-write"` only, for an app's
+  copy buttons in a frame of another origin. The bundled sample app is
+  same-origin with the launcher, so in its case `allow-same-origin` with
+  `allow-scripts` does not isolate it from the frame page; it is the
+  launcher's own code.
+- **CSP (F3).** The frame page answers with
+  `frame-src 'self' {app origin}; frame-ancestors 'none'`: the app's origin,
+  and the launcher's own for the authorize steps the app navigates its
+  frame to; an app URL that is not `https` or loopback `http` gets
+  `frame-src 'none'`. The authorize step pages keep `frame-ancestors
+  'self'`, which the frame page satisfies.
+- **Around the app.** One `h1` ("Simulated EHR"), the sandbox statement,
+  the simulated error when one is active, "Open the app in a new tab" for an
+  app that refuses to be framed, "Back to the launcher", a "Skip past the
+  app frame" link before the iframe, and an iframe `title` that names the
+  app ("Sample app", or the registered client id and the app's host). Each simulated screen says that it is a
 simulation. The sign-in, consent and picker steps of the authorize flow are
 server-rendered pages without script (section 3.4), so they work while the
 app's frame or a browser without script runs the flow; they show the step
@@ -2234,6 +2276,9 @@ corrected D6, S4 and S7 and changed P1.
 | I4: introspection errors: 401 `invalid_client` with a `Basic` or `Bearer` challenge, 401 `invalid_token` for the authorizing bearer token, 400 `invalid_request` for the form, 405 for a method other than `POST` | `rfc7662 §2.3`; `rfc6749 §5.2`; `rfc6750 §3`; the challenge choice is our own design | decided on #19 (owner delegated), 2026-12-11 |
 | T11: a JWKS URL is fetched under the SSRF rules R3 to R13 that fit one GET, 5 s and 64 KiB, cached for `min(max-age, 300 s)` and never without `max-age` | OWASP SSRF Prevention Cheat Sheet; `sal client-confidential-asymmetric`; the limits are our own design | decided on #16 (owner delegated), 2026-12-11 |
 | T12: `client_credentials` only under a backend-service issuer with `private_key_jwt`; a public or open-mode client elsewhere is `invalid_client`, an authenticated confidential client of an interactive launch `unauthorized_client`; a missing `scope` is `invalid_scope`; partly covered scopes narrow as in every grant, nothing granted is `invalid_scope`; no refresh token, `smart_style_url` or context | `rfc6749 §3.3`, `§4.4`, `§5.2`; `sal backend-services`; `rfc9068 §2.2` | decided on #18 (owner delegated), 2026-12-11 |
+| F1: the ehr-only option `frameBanner` (`shown` or `hidden`, only with `simulateEhrFrame`) decides the frame's patient banner, and `need_patient_banner` is its negation | `sal scopes-and-launch-context`; the option is our own design | decided on #27 (owner delegated), 2026-12-11 |
+| F2: the frame's iframe gets `sandbox="allow-scripts allow-same-origin allow-forms"` and `allow="clipboard-write"` | HTML Living Standard, the iframe `sandbox` and `allow` attributes; our own design | decided on #27 (owner delegated), 2026-12-11 |
+| F3: the frame page sends `frame-src 'self' {app origin}; frame-ancestors 'none'`, and frames only an app URL whose `iss` is the plain issuer and whose `launch` value opens | CSP Level 3 `frame-src`, `frame-ancestors`; our own design | decided on #27 (owner delegated), 2026-12-11 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed; patients 9 to 24 take the invented values of FerroEHR's seed (E11) | our own design | amended on #161, 2026-12-11 |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |
