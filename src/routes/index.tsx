@@ -2,22 +2,37 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { ExternalLinkIcon, FlaskConicalIcon, TriangleAlertIcon } from "lucide-react";
+import { FlaskConicalIcon } from "lucide-react";
+import { z } from "zod";
 import { LaunchForm } from "@/components/launch/launch-form";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { REPOSITORY_URL } from "@/lib/build-info";
 import { toLaunchRequest } from "@/lib/launch/form-request";
-import { DEFAULT_LAUNCH_FORM_VALUES, launchSearchSchema } from "@/lib/launch/form-values";
+import {
+  DEFAULT_LAUNCH_SEARCH,
+  formValuesOf,
+  type LaunchSearch,
+  launchSearchSchema,
+} from "@/lib/launch/form-values";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 
-const REPOSITORY_URL = "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2";
+const DOCS_URL = "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/";
+
+const pageSearchSchema = launchSearchSchema.extend({
+  tab: z.enum(["launch", "client"]).catch("launch").default("launch"),
+});
+
+function valuesOf(search: LaunchSearch & { tab?: unknown }) {
+  const { tab: _tab, ...launch } = search;
+  return formValuesOf(launch);
+}
 
 export const Route = createFileRoute("/")({
-  validateSearch: launchSearchSchema,
+  validateSearch: pageSearchSchema,
   // The page URL carries only what differs from an empty form, so a shared link stays short.
-  search: { middlewares: [stripSearchParams(DEFAULT_LAUNCH_FORM_VALUES)] },
-  loaderDeps: ({ search }) => search,
+  search: { middlewares: [stripSearchParams({ ...DEFAULT_LAUNCH_SEARCH, tab: "launch" })] },
+  loaderDeps: ({ search }) => valuesOf(search),
   loader: async ({ context, deps }) => {
     // Values with a problem are shown in the form; only valid ones are encoded.
     if (toLaunchRequest(deps).ok) {
@@ -29,44 +44,42 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  const values = Route.useSearch();
+  const search = Route.useSearch();
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10">
-      <header className="flex flex-col items-start gap-3">
-        <Badge variant="secondary">
-          <FlaskConicalIcon aria-hidden="true" />
-          Developer sandbox
-        </Badge>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">{APP_NAME}</h1>
-        <p className="max-w-3xl text-muted-foreground">
-          Choose how your SMART on openEHR app launches, then launch it or copy its issuer. The app
-          signs in against the launcher's mock authorization server and reads demo data through its
-          openEHR proxy.
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">{APP_NAME}</h1>
+            <Badge variant="secondary">
+              <FlaskConicalIcon aria-hidden="true" />
+              Sandbox: synthetic data
+            </Badge>
+          </div>
+          <nav aria-label="Project" className="flex gap-4 text-sm">
+            <a
+              href={DOCS_URL}
+              className="inline-flex min-h-6 items-center underline-offset-4 hover:underline"
+            >
+              Docs
+            </a>
+            <a
+              href={REPOSITORY_URL}
+              className="inline-flex min-h-6 items-center underline-offset-4 hover:underline"
+            >
+              GitHub
+            </a>
+          </nav>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          This is a test sandbox and every record is synthetic demo data. Tokens are signed with
+          sandbox keys and grant nothing outside this sandbox; never use it with real patient data
+          or a production system.
         </p>
       </header>
-      <main id="main" className="flex flex-col gap-6">
-        {/* A standing notice, not a live update: role="note" keeps it out of the live regions. */}
-        <Alert role="note" aria-labelledby="sandbox-notice">
-          <TriangleAlertIcon aria-hidden="true" />
-          <AlertTitle>
-            <h2 id="sandbox-notice">A test sandbox with synthetic demo data only</h2>
-          </AlertTitle>
-          <AlertDescription>
-            The tokens are signed with sandbox keys and every record is invented. Never use the
-            launcher with real patient data or against a production system.
-          </AlertDescription>
-        </Alert>
-        <LaunchForm initialValues={values} />
+      <main id="main">
+        <LaunchForm initialValues={valuesOf(search)} tab={search.tab} />
       </main>
-      <footer className="border-t pt-4 text-sm">
-        <a
-          href={REPOSITORY_URL}
-          className="inline-flex min-h-6 items-center gap-1 underline underline-offset-4"
-        >
-          The launcher on GitHub
-          <ExternalLinkIcon aria-hidden="true" className="size-4" />
-        </a>
-      </footer>
     </div>
   );
 }

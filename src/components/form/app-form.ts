@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createFormHook } from "@tanstack/react-form";
-import { CheckboxField, RadioGroupField, SelectField, TextareaField, TextField } from "./fields";
+import { RadioGroupField, SelectField, ToggleGroupField } from "./choice-fields";
+import { SwitchField, TextareaField, TextField } from "./fields";
 import { FormError, SubmitButton } from "./form-components";
 import { fieldContext, formContext } from "./form-context";
 
@@ -10,6 +11,13 @@ import { fieldContext, formContext } from "./form-context";
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, TextareaField, SelectField, RadioGroupField, CheckboxField },
+  fieldComponents: {
+    TextField,
+    TextareaField,
+    SelectField,
+    RadioGroupField,
+    ToggleGroupField,
+    SwitchField,
+  },
   formComponents: { SubmitButton, FormError },
 });

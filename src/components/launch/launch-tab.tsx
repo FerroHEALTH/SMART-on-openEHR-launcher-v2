@@ -1,0 +1,187 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { useStore } from "@tanstack/react-form";
+import { ChevronDownIcon } from "lucide-react";
+import { useState } from "react";
+import { withForm } from "@/components/form/app-form";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
+import { splitList } from "@/lib/launch/form-request";
+import {
+  LAUNCH_KIND_CHOICES,
+  type LaunchKind,
+  launchKindOf,
+  launchKindParts,
+  simulatedErrorChoices,
+} from "./choices";
+import { launchFormOptions } from "./launch-form-options";
+
+const KIND_HELP = new Map(
+  LAUNCH_KIND_CHOICES.flatMap((group) => group.choices).map((c) => [c.value, c.description]),
+);
+
+/**
+ * The launch tab: how the launch runs on the left, who and what on the right. Everything a
+ * launch type does not use is hidden.
+ */
+export const LaunchTab = withForm({
+  ...launchFormOptions,
+  render: function LaunchTabRender({ form }) {
+    const launchType = useStore(form.store, (state) => state.values.launchType);
+    const userType = useStore(form.store, (state) => state.values.userType);
+    const ehrCount = useStore(form.store, (state) => splitList(state.values.ehrIds).length);
+    const practitionerCount = useStore(
+      form.store,
+      (state) => splitList(state.values.practitionerIds).length,
+    );
+    const lifetimeSet = useStore(form.store, (state) => state.values.accessTokenLifetime !== "");
+    const lifetimeInvalid = useStore(
+      form.store,
+      (state) => (state.fieldMeta.accessTokenLifetime?.errors.length ?? 0) > 0,
+    );
+    const [moreOpen, setMoreOpen] = useState(false);
+    const kind = launchKindOf(launchType, userType);
+    const backend = launchType === "backend-service";
+    const ehr = launchType === "ehr";
+    const patient = userType === "patient";
+    const users = patient ? ehrCount : practitionerCount;
+    const skipLoginReason =
+      users === 1
+        ? undefined
+        : patient
+          ? "Pick exactly one EHR to skip sign-in."
+          : "Pick exactly one practitioner to skip sign-in.";
+
+    return (
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-x-10">
+        <FieldGroup className="gap-6 lg:col-start-1">
+          <form.AppField name="launchType">
+            {(field) => (
+              <field.SelectField<LaunchKind>
+                label="Launch type"
+                description={KIND_HELP.get(kind)}
+                groups={LAUNCH_KIND_CHOICES}
+                mapping={{
+                  current: kind,
+                  choose: (next) => {
+                    const parts = launchKindParts(next);
+                    field.handleChange(parts.launchType);
+                    if (parts.userType !== undefined)
+                      form.setFieldValue("userType", parts.userType);
+                  },
+                }}
+              />
+            )}
+          </form.AppField>
+        </FieldGroup>
+        {backend ? null : (
+          <FieldGroup className="gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            {/* TODO(#26): the EHR picker dialog of the pickers work plugs in beside this field. */}
+            <form.AppField name="ehrIds">
+              {(field) => (
+                <field.TextField
+                  label={ehr ? "EHR" : "EHRs"}
+                  description={
+                    ehr
+                      ? "The ehr_id the launch opens with."
+                      : "The EHRs the picker offers, separated by commas. Empty offers every demo EHR."
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              )}
+            </form.AppField>
+            {patient ? null : (
+              <form.AppField name="practitionerIds">
+                {(field) => (
+                  <field.TextField
+                    label="Practitioners"
+                    description="Ids separated by commas. Empty: the sign-in screen offers every practitioner."
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                )}
+              </form.AppField>
+            )}
+            <form.AppField name="episodeId">
+              {(field) => (
+                <field.TextField
+                  label="Episode"
+                  description="Optional: the episode folder path, such as episodes/episode-1."
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              )}
+            </form.AppField>
+          </FieldGroup>
+        )}
+        <FieldGroup className="gap-6 lg:col-start-1">
+          <form.AppField name="simulatedError">
+            {(field) => (
+              <field.SelectField
+                label="Simulated error"
+                description="The launcher answers with this error at its step."
+                groups={simulatedErrorChoices(backend)}
+              />
+            )}
+          </form.AppField>
+          {backend ? null : (
+            <FieldSet>
+              <FieldLegend variant="label">Options</FieldLegend>
+              <FieldGroup className="gap-4">
+                {ehr ? (
+                  <form.AppField name="simulateEhrFrame">
+                    {(field) => (
+                      <field.SwitchField label="Open the app in the simulated EHR frame" />
+                    )}
+                  </form.AppField>
+                ) : null}
+                <form.AppField name="skipLogin">
+                  {(field) => (
+                    <field.SwitchField
+                      label="Skip the sign-in screen"
+                      disabledReason={skipLoginReason}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="skipConsent">
+                  {(field) => <field.SwitchField label="Skip the consent screen" />}
+                </form.AppField>
+              </FieldGroup>
+            </FieldSet>
+          )}
+          <Collapsible open={moreOpen || lifetimeSet || lifetimeInvalid} onOpenChange={setMoreOpen}>
+            <CollapsibleTrigger asChild>
+              <Button type="button" variant="ghost" className="group -ml-2.5 h-9">
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none"
+                />
+                More options
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="flex flex-col gap-6 pt-2">
+              <form.AppField name="accessTokenLifetime">
+                {(field) => (
+                  <field.TextField
+                    label="Access token lifetime in seconds"
+                    description={backend ? "Optional, at most 300." : "Optional, at most 3600."}
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                )}
+              </form.AppField>
+              {/* TODO(#42): offer a CDR the developer names beside the configured one. */}
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium">CDR</p>
+                <FieldDescription>The CDR this launcher is configured with.</FieldDescription>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </FieldGroup>
+      </div>
+    );
+  },
+});

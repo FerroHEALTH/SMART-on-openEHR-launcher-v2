@@ -5,27 +5,30 @@ import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
-/** Renders a button that copies a value and announces the result through a toast. */
+/** Copies a value and announces the result through a toast, which is a live region. */
+export async function copyText(value: string, what: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success(`${what} copied`);
+  } catch (error) {
+    console.error(error);
+    toast.error(`Could not copy the ${what.toLowerCase()}: select it and copy it by hand`);
+  }
+}
+
+/** Renders an icon button that copies a value; its accessible name says what it copies. */
 export function CopyButton({ value, what }: Readonly<{ value: string; what: string }>) {
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success(`Copied the ${what}`);
-    } catch (error) {
-      console.error(error);
-      toast.error(`Could not copy the ${what}: select the text and copy it by hand`);
-    }
-  };
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={`Copy the ${what}`}
       onClick={() => {
-        void copy();
+        void copyText(value, what);
       }}
     >
-      <CopyIcon aria-hidden="true" data-icon="inline-start" />
-      Copy the {what}
+      <CopyIcon aria-hidden="true" />
     </Button>
   );
 }

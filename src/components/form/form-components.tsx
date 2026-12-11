@@ -14,11 +14,14 @@ import { useFormContext } from "./form-context";
  * Renders the submit button: it shows a spinner and refuses a second submit while one runs, and
  * stays enabled while the form is invalid, so a press reveals the reason.
  */
-export function SubmitButton({ children }: Readonly<{ children: ReactNode }>) {
+export function SubmitButton({
+  children,
+  className,
+}: Readonly<{ children: ReactNode; className?: string }>) {
   const form = useFormContext();
   const submitting = useStore(form.store, (state) => state.isSubmitting);
   return (
-    <Button type="submit" aria-disabled={submitting || undefined} disabled={submitting}>
+    <Button type="submit" disabled={submitting} className={className}>
       {submitting ? <Spinner aria-hidden="true" data-icon="inline-start" /> : null}
       {children}
     </Button>

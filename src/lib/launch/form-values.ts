@@ -100,7 +100,7 @@ const searchText = () => z.preprocess(asText, text()).catch("").default("");
  * unparsable one replaced by its default, so a shared link restores the form (WCAG 2.2 SC 3.3.7).
  *
  * A stale or hand-edited link still opens the form; the strict checks run on the form values,
- * never on the URL.
+ * never on the URL. The client secret is never a search param, so a shared link never shows it.
  */
 export const launchSearchSchema = z.object({
   launchType: shape.launchType.catch(D.launchType).default(D.launchType),
@@ -109,7 +109,6 @@ export const launchSearchSchema = z.object({
   clientId: searchText(),
   redirectUris: searchText(),
   scope: searchText(),
-  secret: searchText(),
   jwksUrl: searchText(),
   jwks: searchText(),
   pkce: shape.pkce.catch(D.pkce).default(D.pkce),
@@ -124,3 +123,20 @@ export const launchSearchSchema = z.object({
   accessTokenLifetime: searchText(),
   launchUrl: searchText(),
 });
+
+/** The search params of the launch page, which hold every launch form value but the secret. */
+export type LaunchSearch = z.output<typeof launchSearchSchema>;
+
+/** The search params an empty launch form leaves out of the page URL. */
+export const DEFAULT_LAUNCH_SEARCH: LaunchSearch = launchSearchSchema.parse({});
+
+/** Returns the launch form values of the page's search params, with an empty secret. */
+export function formValuesOf(search: LaunchSearch): LaunchFormValues {
+  return { ...search, secret: "" };
+}
+
+/** Returns the search params of launch form values: every value but the secret. */
+export function searchOf(values: LaunchFormValues): LaunchSearch {
+  const { secret: _secret, ...search } = values;
+  return search;
+}

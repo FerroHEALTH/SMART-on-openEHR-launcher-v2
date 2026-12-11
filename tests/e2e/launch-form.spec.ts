@@ -23,42 +23,59 @@ async function tabTo(page: Page, target: Locator, limit = 60) {
   throw new Error(`Tab never reached ${target.toString()}`);
 }
 
+/** Picks a launch type in the select with the keyboard. */
+async function chooseLaunchType(page: Page, name: string) {
+  await page.getByRole("combobox", { name: "Launch type" }).click();
+  await page.getByRole("option", { name }).click();
+}
+
+function statusLine(page: Page) {
+  return page.getByRole("region", { name: "Launch" }).getByRole("status");
+}
+
 test.describe("the launch form", () => {
   test("launches an EHR launch with the keyboard alone (WCAG 2.1.1)", async ({ page, context }) => {
     await page.goto("/");
     await expect(
       page.getByRole("heading", { level: 1, name: "SMART on openEHR launcher" }),
     ).toBeVisible();
-    await expect(page.getByRole("radio", { name: "EHR launch" })).toBeChecked();
+    await expect(page.getByRole("tab", { name: "Launch" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByRole("combobox", { name: "Launch type" })).toHaveText(
+      "Practitioner EHR launch",
+    );
 
+    const ehr = page.getByRole("textbox", { name: "EHR", exact: true });
+    await tabTo(page, ehr);
+    await page.keyboard.type(EHR_1);
+    const episode = page.getByRole("textbox", { name: "Episode" });
+    await tabTo(page, episode);
+    await page.keyboard.type(EPISODE_1);
     const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
     await tabTo(page, launchUrl);
     await page.keyboard.type(APP_LAUNCH_URL);
-    const ehrId = page.getByRole("textbox", { name: "EHR id" });
-    await tabTo(page, ehrId);
-    await page.keyboard.type(EHR_1);
-    const episode = page.getByRole("textbox", { name: "Episode id" });
-    await tabTo(page, episode);
-    await page.keyboard.type(EPISODE_1);
-
-    const launch = page.getByRole("link", { name: "Launch the app (opens in a new tab)" });
-    await expect(launch).toBeVisible();
-    await expect(page.getByText("launch context: ehrId")).toBeVisible();
-    await expect(page.getByRole("definition").filter({ hasText: EPISODE_1 })).toBeVisible();
+    await expect(statusLine(page)).toContainText("Ready. Practitioner EHR launch, open client.");
 
     // The app is not served in this test, so its page is answered here.
     await context.route(`${APP_LAUNCH_URL}?**`, (route) =>
       route.fulfill({ contentType: "text/html", body: "<title>App</title>" }),
     );
+    const launch = page.getByRole("button", { name: "Launch", exact: true });
     // A shift-tab round trip keeps the order logical in both directions (WCAG 2.4.3).
     await tabTo(page, launch);
     await page.keyboard.press("Shift+Tab");
+    await expect(launchUrl).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(launch).toBeFocused();
     const opened = context.waitForEvent("page");
     await page.keyboard.press("Enter");
     const app = await opened;
     await app.waitForLoadState();
+    const toast = page.getByRole("listitem").filter({ hasText: "Your app opened in a new tab" });
+    // The scan reads the toast once its entry animation has finished.
+    await expect(toast).toHaveCSS("opacity", "1");
     const url = new URL(app.url());
     expect(url.origin + url.pathname).toBe(APP_LAUNCH_URL);
     expect(url.searchParams.get("iss")).toBe(new URL(page.url()).origin);
@@ -71,56 +88,107 @@ test.describe("the launch form", () => {
     await expectNoAxeViolations(page);
   });
 
-  test("keeps the options in the URL, so a reload restores them (WCAG 3.3.7)", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("textbox", { name: "Your app's launch URL" }).fill(APP_LAUNCH_URL);
-    await page.getByRole("textbox", { name: "EHR id" }).fill(EHR_1);
-    await page.getByRole("checkbox", { name: "Skip the consent screen" }).check();
-    await expect(page).toHaveURL(/skipConsent=true/);
-    await expect(page).toHaveURL(new RegExp(`ehrIds=${EHR_1}`));
-    await expect(page).not.toHaveURL(/clientMode=/);
-
-    await page.reload();
-    await expect(page.getByRole("textbox", { name: "EHR id" })).toHaveValue(EHR_1);
-    await expect(page.getByRole("checkbox", { name: "Skip the consent screen" })).toBeChecked();
-    await expect(page.getByRole("link", { name: /Launch the app/ })).toBeVisible();
+  test("shows the launch URL and the decoded launch context in the details sheet", async ({
+    page,
+  }) => {
+    await page.goto(
+      `/?launchUrl=${encodeURIComponent(APP_LAUNCH_URL)}&ehrIds=${EHR_1}&episodeId=${EPISODE_1}`,
+    );
+    await page.getByRole("button", { name: "Details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Launch details" });
+    await expect(sheet).toBeVisible();
+    // The scan reads the sheet once its entry animation has finished.
+    await expect(sheet).toHaveCSS("opacity", "1");
+    await expect(sheet.getByRole("definition").first()).toContainText(APP_LAUNCH_URL);
+    await expect(
+      sheet.getByRole("term").filter({ hasText: "Launch context: ehrId" }),
+    ).toBeVisible();
+    await expect(sheet.getByRole("definition").filter({ hasText: EPISODE_1 })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Copy the iss" })).toBeVisible();
+    await expectNoAxeViolations(page);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Details" })).toBeFocused();
   });
 
-  test("shows each problem next to its field after a check and focuses the first", async ({
+  test("keeps the options and the tab in the URL, so a reload restores them (WCAG 3.3.7)", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("status").filter({ hasText: "2 problems" })).toBeVisible();
-    // Nothing is shown before the first check.
+    await page.getByRole("textbox", { name: "Your app's launch URL" }).fill(APP_LAUNCH_URL);
+    await page.getByRole("textbox", { name: "EHR", exact: true }).fill(EHR_1);
+    await page.getByRole("switch", { name: "Skip the consent screen" }).click();
+    await page.getByRole("tab", { name: "Client registration" }).click();
+    await expect(page).toHaveURL(/skipConsent=true/);
+    await expect(page).toHaveURL(new RegExp(`ehrIds=${EHR_1}`));
+    await expect(page).toHaveURL(/tab=client/);
+    await expect(page).not.toHaveURL(/clientMode=/);
+
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "Client registration" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.getByRole("tab", { name: "Launch", exact: true }).click();
+    await expect(page).not.toHaveURL(/tab=/);
+    await expect(page.getByRole("textbox", { name: "EHR", exact: true })).toHaveValue(EHR_1);
+    await expect(page.getByRole("switch", { name: "Skip the consent screen" })).toBeChecked();
+    await expect(statusLine(page)).toContainText("Ready.");
+  });
+
+  test("never writes the client secret to the page URL", async ({ page }) => {
+    await page.goto("/?tab=client&clientMode=registered&clientType=confidential-symmetric");
+    await page.getByRole("textbox", { name: "Client secret" }).fill("sandbox-secret-Zq7wX2");
+    await page.getByRole("textbox", { name: "Client id" }).fill("my-app");
+    await expect(page).toHaveURL(/clientId=my-app/);
+    expect(page.url()).not.toContain("sandbox-secret");
+    await expectNoAxeViolations(page);
+  });
+
+  test("lists the problems after Launch, focuses the first and marks each field", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(statusLine(page)).toContainText("2 problems: EHR, Launch URL.");
+    // Nothing is shown next to a field before the first submit.
     await expect(page.getByText("Enter the app's launch URL to launch it")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Check the launch options" }).click();
-    const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
-    await expect(launchUrl).toBeFocused();
-    await expect(launchUrl).toHaveAttribute("aria-invalid", "true");
-    await expect(launchUrl).toHaveAccessibleDescription(/Enter the app's launch URL to launch it/);
-    await expect(page.getByRole("textbox", { name: "EHR id" })).toHaveAccessibleDescription(
+    await page.getByRole("button", { name: "Launch", exact: true }).click();
+    const ehr = page.getByRole("textbox", { name: "EHR", exact: true });
+    await expect(ehr).toBeFocused();
+    await expect(ehr).toHaveAttribute("aria-invalid", "true");
+    await expect(ehr).toHaveAccessibleDescription(
       /An EHR launch opens with one EHR: enter exactly one EHR id/,
     );
+    const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
+    await expect(launchUrl).toHaveAccessibleDescription(/Enter the app's launch URL to launch it/);
     await expectNoAxeViolations(page);
 
+    // A problem in the status line moves focus to its field.
+    await statusLine(page).getByRole("button", { name: "Launch URL" }).click();
+    await expect(launchUrl).toBeFocused();
     await launchUrl.fill("javascript:alert(1)");
     await expect(launchUrl).toHaveAccessibleDescription(
       /must be an absolute https URL, or http on localhost/,
     );
-    await expect(page.getByRole("link", { name: /Launch the app/ })).toHaveCount(0);
   });
 
-  test("names the scope token the grammar refuses", async ({ page }) => {
+  test("marks the client tab and names the scope token the grammar refuses", async ({ page }) => {
     await page.goto("/?launchType=standalone&clientMode=registered&clientId=my-app");
+    await page.getByRole("tab", { name: /Client registration/ }).click();
     await page.getByRole("textbox", { name: "Redirect URIs" }).fill("https://app.example.test/cb");
     await page
       .getByRole("textbox", { name: "Allowed scopes" })
       .fill("launch patient/composition-*.rx");
-    await page.getByRole("button", { name: "Check the launch options" }).click();
+    await page.getByRole("tab", { name: "Launch", exact: true }).click();
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+
     const scope = page.getByRole("textbox", { name: "Allowed scopes" });
     await expect(scope).toBeFocused();
     await expect(scope).toHaveAccessibleDescription(/patient\/composition-\*\.rx/);
+    await expect(
+      page.getByRole("tab", { name: /^Client registration ?, has problems$/ }),
+    ).toBeVisible();
     await expectNoAxeViolations(page);
   });
 
@@ -130,21 +198,22 @@ test.describe("the launch form", () => {
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/");
-    await page.getByRole("radio", { name: "Standalone launch" }).check();
+    await chooseLaunchType(page, "Patient standalone launch");
     await expect(page.getByRole("textbox", { name: "Your app's launch URL" })).toHaveCount(0);
+    await page.getByRole("combobox", { name: "Simulated error" }).click();
     await page
-      .getByRole("combobox", { name: "Simulated error" })
-      .selectOption("authorize-invalid-scope");
+      .getByRole("option", { name: /invalid_scope/ })
+      .first()
+      .click();
+    await expect(page.getByText(/^Simulated error: /)).toBeVisible();
+    await expectNoAxeViolations(page);
 
-    const output = page.getByRole("region", { name: "Your launch" });
-    await expect(output.getByRole("note")).toContainText("A simulated error is active");
-    await expect(output.getByRole("note")).toContainText("Authorize: invalid_scope");
-    const iss = output.getByRole("definition").first();
-    await expect(iss).toContainText("/sim/");
-    const issuer = (await iss.textContent()) ?? "";
+    const issuerField = page.getByRole("textbox", { name: "Issuer URL (iss)" });
+    await expect(issuerField).toHaveValue(/\/sim\//);
+    const issuer = await issuerField.inputValue();
 
-    await output.getByRole("button", { name: "Copy the issuer URL" }).click();
-    const toast = page.getByRole("listitem").filter({ hasText: "Copied the issuer URL" });
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    const toast = page.getByRole("listitem").filter({ hasText: "Issuer URL copied" });
     await expect(toast).toBeVisible();
     // The scan reads the toast once its entry animation has finished.
     await expect(toast).toHaveCSS("opacity", "1");
@@ -163,12 +232,13 @@ test.describe("the launch form", () => {
       jwksUrl: "https://service.example.test/jwks",
     });
     await page.goto(`/?${search.toString()}`);
-    await expect(page.getByRole("heading", { level: 2, name: "Context and sign-in" })).toHaveCount(
-      0,
-    );
-    const output = page.getByRole("region", { name: "Your launch" });
-    await expect(output.getByText("my-service")).toBeVisible();
-    await expect(output.getByRole("button", { name: "Copy the issuer URL" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "EHR", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("switch")).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).toHaveValue(/\/sim\//);
+    await expectNoAxeViolations(page);
+
+    await page.getByRole("tab", { name: "Client registration" }).click();
+    await expect(page.getByText("A backend service is always a registered client")).toBeVisible();
     await expectNoAxeViolations(page);
   });
 
@@ -177,6 +247,7 @@ test.describe("the launch form", () => {
   }) => {
     const keys = Array.from({ length: 4 }, () => testPublicJwks(4096).keys).flat();
     const search = new URLSearchParams({
+      tab: "client",
       launchType: "backend-service",
       clientId: "my-service",
       scope: "system/composition-*.rs",
@@ -188,22 +259,19 @@ test.describe("the launch form", () => {
     await expect(jwks).toHaveAccessibleDescription(
       /over the limit of 3072; register a JWKS URL in place of an inline JWKS/,
     );
-    await expect(
-      page
-        .getByRole("region", { name: "Your launch" })
-        .getByText("The launcher cannot encode these options"),
-    ).toBeVisible();
     await expectNoAxeViolations(page);
   });
 
   test("reflows at 320 CSS px without horizontal scrolling (WCAG 1.4.10)", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(`/?launchUrl=${encodeURIComponent(APP_LAUNCH_URL)}&ehrIds=${EHR_1}`);
-    await expect(page.getByRole("link", { name: /Launch the app/ })).toBeVisible();
+    await expect(statusLine(page)).toContainText("Ready.");
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+    await expectNoAxeViolations(page);
+    await page.getByRole("tab", { name: "Client registration" }).click();
     await expectNoAxeViolations(page);
   });
 });

@@ -1,47 +1,118 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Choice, ChoiceGroup } from "@/components/form/fields";
+import type { Choice, ChoiceGroup } from "@/components/form/choice-fields";
 import type { ClientType } from "@/lib/launch/client";
-import type { LaunchFormValues } from "@/lib/launch/form-values";
+import type { LaunchFormField, LaunchFormValues } from "@/lib/launch/form-values";
 import type { LaunchType, PkceMode, SimulatedError } from "@/lib/launch/options";
 
-/** The launch types, as the launch form offers them. */
-export const LAUNCH_TYPE_CHOICES: readonly Choice<LaunchType>[] = [
+/** The launch kinds of the launch type select: a launch type and who signs in, in one choice. */
+export const LAUNCH_KINDS = [
+  "practitioner-ehr",
+  "patient-portal",
+  "practitioner-standalone",
+  "patient-standalone",
+  "backend-service",
+] as const;
+
+/** One launch kind. */
+export type LaunchKind = (typeof LAUNCH_KINDS)[number];
+
+/** The launch kinds with their one line of help. */
+export const LAUNCH_KIND_CHOICES: readonly ChoiceGroup<LaunchKind>[] = [
   {
-    value: "ehr",
-    label: "EHR launch",
-    description:
-      "The EHR opens your app with iss and launch; the launch carries the EHR and episode in context.",
-  },
-  {
-    value: "standalone",
-    label: "Standalone launch",
-    description:
-      "Your app starts on its own from the issuer URL and asks for its context with launch scopes.",
-  },
-  {
-    value: "backend-service",
-    label: "Backend service",
-    description:
-      "A service without a user gets a token with the client credentials grant and a signed assertion.",
+    choices: [
+      {
+        value: "practitioner-ehr",
+        label: "Practitioner EHR launch",
+        description: "A practitioner opens your app inside the EHR.",
+      },
+      {
+        value: "patient-portal",
+        label: "Patient portal launch",
+        description: "A patient opens your app inside the patient portal.",
+      },
+      {
+        value: "practitioner-standalone",
+        label: "Practitioner standalone launch",
+        description: "A practitioner opens your app directly; it asks for its context.",
+      },
+      {
+        value: "patient-standalone",
+        label: "Patient standalone launch",
+        description: "A patient opens your app directly; it asks for its context.",
+      },
+      {
+        value: "backend-service",
+        label: "Backend service",
+        description: "Your service gets a token with no user.",
+      },
+    ],
   },
 ];
 
+/** Returns the launch kind of a launch type and the user who signs in. */
+export function launchKindOf(
+  launchType: LaunchType,
+  userType: LaunchFormValues["userType"],
+): LaunchKind {
+  switch (launchType) {
+    case "ehr":
+      return userType === "patient" ? "patient-portal" : "practitioner-ehr";
+    case "standalone":
+      return userType === "patient" ? "patient-standalone" : "practitioner-standalone";
+    case "backend-service":
+      return "backend-service";
+    default: {
+      const unreachable: never = launchType;
+      return unreachable;
+    }
+  }
+}
+
+/** Returns the launch type and the user of a launch kind; a backend service keeps the user. */
+export function launchKindParts(kind: LaunchKind): {
+  launchType: LaunchType;
+  userType?: LaunchFormValues["userType"];
+} {
+  switch (kind) {
+    case "practitioner-ehr":
+      return { launchType: "ehr", userType: "practitioner" };
+    case "patient-portal":
+      return { launchType: "ehr", userType: "patient" };
+    case "practitioner-standalone":
+      return { launchType: "standalone", userType: "practitioner" };
+    case "patient-standalone":
+      return { launchType: "standalone", userType: "patient" };
+    case "backend-service":
+      return { launchType: "backend-service" };
+    default: {
+      const unreachable: never = kind;
+      return unreachable;
+    }
+  }
+}
+
+/** Returns the label of a launch kind. */
+export function launchKindLabel(kind: LaunchKind): string {
+  return (
+    LAUNCH_KIND_CHOICES.flatMap((group) => group.choices).find((c) => c.value === kind)?.label ??
+    kind
+  );
+}
+
 /** The client modes of an interactive launch. */
 export const CLIENT_MODE_CHOICES: readonly Choice<LaunchFormValues["clientMode"]>[] = [
-  {
-    value: "open",
-    label: "Open client",
-    description:
-      "A sandbox tolerance: any client_id is accepted as a public client and the redirect_uri your app sends is bound to the code. It must be https, or http on a loopback host.",
-  },
-  {
-    value: "registered",
-    label: "Registered client",
-    description:
-      "The launcher holds your client id, exact redirect URIs, allowed scopes and credential, and checks each strictly.",
-  },
+  { value: "open", label: "Open client" },
+  { value: "registered", label: "Registered client" },
+];
+
+/** What the launcher accepts from an open client, shown as a checklist. */
+export const OPEN_CLIENT_RULES: readonly string[] = [
+  "Any client_id is accepted as a public client.",
+  "The redirect_uri your app sends is bound to the code (https, or http on a loopback host).",
+  "Any scope the launcher offers can be requested.",
+  "PKCE follows the rule below.",
 ];
 
 /** The client types of SMART App Launch 2.2, "Client Authentication". */
@@ -49,31 +120,62 @@ export const CLIENT_TYPE_CHOICES: readonly Choice<ClientType>[] = [
   { value: "public", label: "Public", description: "No credential; PKCE protects the code." },
   {
     value: "confidential-symmetric",
-    label: "Confidential, symmetric",
-    description: "Authenticates at the token endpoint with a client secret (client_secret_basic).",
+    label: "Confidential with a client secret",
+    description: "Authenticates at the token endpoint with client_secret_basic.",
   },
   {
     value: "confidential-asymmetric",
-    label: "Confidential, asymmetric",
-    description: "Authenticates with a signed JWT assertion (private_key_jwt, RS384 or ES384).",
+    label: "Confidential with a signed JWT",
+    description: "Authenticates with private_key_jwt, signed with RS384 or ES384.",
   },
 ];
 
 /** The PKCE rules of decision D8. */
-export const PKCE_CHOICES: readonly ChoiceGroup<PkceMode>[] = [
-  {
-    choices: [
-      { value: "s256-required", label: "Required for every client (S256)" },
-      { value: "optional-for-confidential", label: "Optional for a confidential client" },
-    ],
-  },
+export const PKCE_CHOICES: readonly Choice<PkceMode>[] = [
+  { value: "s256-required", label: "Required (S256)" },
+  { value: "optional-for-confidential", label: "Optional for a confidential client" },
 ];
 
-/** Who signs in to an interactive launch. */
-export const USER_TYPE_CHOICES: readonly Choice<LaunchFormValues["userType"]>[] = [
-  { value: "practitioner", label: "A practitioner" },
-  { value: "patient", label: "The patient of the EHR" },
+/** The fields of the client registration tab; every other field is on the launch tab or the bar. */
+export const CLIENT_TAB_FIELD_LIST: readonly LaunchFormField[] = [
+  "clientMode",
+  "clientType",
+  "clientId",
+  "redirectUris",
+  "scope",
+  "secret",
+  "jwksUrl",
+  "jwks",
+  "pkce",
 ];
+
+/** {@link CLIENT_TAB_FIELD_LIST} as a set of names. */
+export const CLIENT_TAB_FIELDS: ReadonlySet<string> = new Set(CLIENT_TAB_FIELD_LIST);
+
+/** The name of each field, as the status line lists the fields with a problem. */
+export const FIELD_NAMES: Readonly<Record<LaunchFormField | "form", string>> = {
+  launchType: "Launch type",
+  clientMode: "Client mode",
+  clientType: "Client type",
+  clientId: "Client id",
+  redirectUris: "Redirect URIs",
+  scope: "Allowed scopes",
+  secret: "Client secret",
+  jwksUrl: "JWKS URL",
+  jwks: "JWKS",
+  pkce: "PKCE",
+  userType: "Launch type",
+  ehrIds: "EHR",
+  practitionerIds: "Practitioners",
+  episodeId: "Episode",
+  skipLogin: "Skip sign-in",
+  skipConsent: "Skip consent",
+  simulateEhrFrame: "EHR frame",
+  simulatedError: "Simulated error",
+  accessTokenLifetime: "Access token lifetime",
+  launchUrl: "Launch URL",
+  form: "Launch options",
+};
 
 /** The text of each simulated error, as the form and the output name it. */
 export const SIMULATED_ERROR_LABELS: Readonly<Record<SimulatedError, string>> = {

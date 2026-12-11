@@ -20,8 +20,10 @@ import {
 } from "./form-request";
 import {
   DEFAULT_LAUNCH_FORM_VALUES,
+  formValuesOf,
   type LaunchFormValues,
   launchSearchSchema,
+  searchOf,
 } from "./form-values";
 
 const LAUNCH_URL = "https://app.example.test/launch";
@@ -333,13 +335,20 @@ describe("launchRequestSchema", () => {
 
 describe("launchSearchSchema", () => {
   it("fills every missing search param with its default", () => {
-    expect(launchSearchSchema.parse({})).toEqual(DEFAULT_LAUNCH_FORM_VALUES);
+    expect(formValuesOf(launchSearchSchema.parse({}))).toEqual(DEFAULT_LAUNCH_FORM_VALUES);
+  });
+
+  it("never reads or writes the client secret as a search param", () => {
+    expect(launchSearchSchema.parse({ secret: "s3cret" })).not.toHaveProperty("secret");
+    expect(searchOf({ ...DEFAULT_LAUNCH_FORM_VALUES, secret: "s3cret" })).not.toHaveProperty(
+      "secret",
+    );
   });
 
   it("replaces an unparsable search param with its default and keeps the rest", () => {
     expect(
       launchSearchSchema.parse({ launchType: "implicit", skipLogin: "yes", ehrIds: EHR_1 }),
-    ).toEqual({ ...DEFAULT_LAUNCH_FORM_VALUES, ehrIds: EHR_1 });
+    ).toEqual(searchOf({ ...DEFAULT_LAUNCH_FORM_VALUES, ehrIds: EHR_1 }));
   });
 });
 
