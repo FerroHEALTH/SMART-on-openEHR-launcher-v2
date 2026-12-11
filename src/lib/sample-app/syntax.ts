@@ -1,16 +1,22 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+/**
+ * The kinds of code text that take a colour, each from the FerroUI `--syntax-<kind>` token in
+ * the theme. Every highlighted block in the launcher colours its text with these and no other.
+ */
+export const SYNTAX_KINDS = [
+  "key",
+  "string",
+  "number",
+  "keyword",
+  "comment",
+  "path",
+  "parameter",
+] as const;
+
 /** What a piece of code text is, which decides its colour; `plain` keeps the ink colour. */
-export type SyntaxKind =
-  | "key"
-  | "string"
-  | "number"
-  | "keyword"
-  | "comment"
-  | "path"
-  | "parameter"
-  | "plain";
+export type SyntaxKind = (typeof SYNTAX_KINDS)[number] | "plain";
 
 /** One piece of code text and its kind; the pieces joined give the text back unchanged. */
 export interface SyntaxPiece {

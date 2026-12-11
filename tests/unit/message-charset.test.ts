@@ -34,7 +34,6 @@ const NOT_MESSAGES: ReadonlyArray<readonly [string, string, string]> = [
   ["src/server/token/response.ts", 'Basic realm="token"', "the RFC 7617 challenge"],
   ["src/server/userinfo/response.ts", '="', "the RFC 6750 auth-param quoting"],
   ["src/server/userinfo/response.ts", '"', "the RFC 6750 auth-param quoting"],
-  ["src/lib/highlighter.tsx", "\n", "the line splitter of the code highlighter"],
   ["src/lib/json/strict-parse.ts", '"', "the JSON string delimiter the scanner reads"],
   ["src/lib/json/strict-parse.ts", "\\", "the JSON escape character the scanner reads"],
   ["src/lib/page-title.ts", " · ", "the separator of the browser tab title"],
