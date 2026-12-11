@@ -598,18 +598,10 @@ jobs:
           test "$(jq '.keys | length' jwks.json)" = 1
           test "$(jq -r '.keys[0] | [.kty, .alg, .use] | join(" ")' jwks.json)" = "RSA RS256 sig"
           test "$(jq '.keys[0] | has("d")' jwks.json)" = false
-      # The same check deploy.sh runs on the box before it installs the file:
-      # compose.yml resolves to exactly what deploy.sh's own copy resolves to,
-      # compared in the Node.js image docker/Dockerfile pins.
-      - name: The public instance's compose file is valid and passes the box's check
+      - name: The public instance's compose file is valid
         env:
-          LAUNCHER_IMAGE: ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
-        run: |
-          set -euo pipefail
-          docker compose -f deploy/hosted/compose.yml config --quiet
-          bash scripts/ci/pull-image.sh "$(bash deploy/hosted/deploy.sh --print-node-image)"
-          bash deploy/hosted/deploy.sh --check-config "$DIGEST" deploy/hosted/compose.yml
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+        run: docker compose -f deploy/hosted/compose.yml config --quiet
       - name: Install Trivy from its GitHub release, checked by sha256
         run: bash scripts/ci/install-trivy.sh "$TRIVY_VERSION" "$RUNNER_TEMP/trivy-bin"
       - name: Scan for fixable HIGH and CRITICAL findings and for secrets

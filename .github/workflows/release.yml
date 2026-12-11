@@ -374,9 +374,11 @@ jobs:
   # A stable release only, after it is published: a prerelease deploys
   # nothing. The `hosted` environment holds LAUNCHER_SSH_KEY, restricted on
   # the box to deploy/hosted/deploy.sh, and LAUNCHER_KNOWN_HOSTS, the box's
-  # host key, so no other job can reach them. The job sends compose.yml with
-  # `deploy <digest>`, then proves from the runner that the public origin
-  # serves this tag at this commit: a bare 200 is not proof, the build being
+  # host key, so no other job can reach them. deploy.sh carries compose.yml
+  # itself, so the job first asks `verbs` for the sha256 of that copy and
+  # stops unless it is the tag's file, then sends `deploy <digest>` and
+  # nothing else. It proves from the runner that the public origin serves
+  # this tag at this commit: a bare 200 is not proof, the build being
   # replaced answers 200 too. The environment waits for the owner's approval.
   deploy:
     name: deploy launch.ferrohealth.eu
@@ -388,7 +390,7 @@ jobs:
       name: hosted
       url: https://launch.ferrohealth.eu
     permissions:
-      contents: read # check out compose.yml at the tag
+      contents: read # check out compose.yml at the tag, for its sha256
     env:
       # The box by its IPv4 address: GitHub-hosted runners have no IPv6
       # route, and LAUNCHER_KNOWN_HOSTS is keyed to this address.
@@ -429,9 +431,18 @@ jobs:
           dir="$(mktemp -d)"
           trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
           ( umask 077; printf '%s\n' "$SSH_KEY" > "$dir/key"; printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts" )
-          ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
-            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$dir/known_hosts" \
-            "deploy@${BOX}" "deploy ${DIGEST}" < deploy/hosted/compose.yml
+          box() {
+            ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+              -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$dir/known_hosts" \
+              "deploy@${BOX}" "$1" < /dev/null
+          }
+          want="compose.yml sha256:$(sha256sum deploy/hosted/compose.yml | cut -d' ' -f1)"
+          got="$(box verbs | sed -n 2p)"
+          if [ "$got" != "$want" ]; then
+            echo "::error::the box's deploy.sh carries ${got:-no compose.yml hash}, not this tag's ${want}: reinstall deploy.sh from the tag (deploy/hosted/README.md, Bootstrap step 1)" >&2
+            exit 1
+          fi
+          box "deploy ${DIGEST}"
       - name: The public origin serves this release
         env:
           VERSION: ${{ needs.plan.outputs.version }}

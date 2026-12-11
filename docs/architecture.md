@@ -2192,24 +2192,24 @@ runs it on the box and `docker/compose.yml` runs it on a developer machine.
   needs only a network and an alias on the FerroEHR side, where https with
   `CDR_CA_FILE` would need a certificate for the CDR.
 - **Deploy (#34).** After a stable release is published, the `deploy` job of
-  `release.yml`, in the `hosted` environment (`v*` tags only, secrets
-  `LAUNCHER_SSH_KEY` and `LAUNCHER_KNOWN_HOSTS`), sends
-  `deploy sha256:<digest>` with `compose.yml` on stdin over one SSH
-  connection. The key is `restrict,command="/opt/smart-launcher/deploy.sh"`
-  for the `deploy` user; `deploy.sh` accepts `deploy <digest>`, `restart`
-  and `verbs` and nothing else. Before `up` it refuses a compose file over
-  64 KiB, with a byte other than printable ASCII or whitespace, a backslash
-  or a word naming a key that reads another file; requires the
-  configuration compose resolves from it to equal, at every key and value,
-  the one it resolves from the copy of `compose.yml` that `deploy.sh`
-  carries, with the digest as the only variable, compared in the Node.js
-  image `docker/Dockerfile` pins and never in the image being deployed;
-  checks that each secret file is `65532:65532` 0400; and checks that
+  `release.yml`, in the `hosted` environment (`v*` tags only, the owner's
+  approval, secrets `LAUNCHER_SSH_KEY` and `LAUNCHER_KNOWN_HOSTS`), asks the
+  box for `verbs`, stops unless the `compose.yml` sha256 it names is the
+  tag's file, and sends `deploy sha256:<digest>` and nothing else. The key
+  is `restrict,command="/opt/smart-launcher/deploy.sh"` for the `deploy`
+  user; `deploy.sh` accepts `deploy <digest>`, `restart` and `verbs` and
+  nothing else, and reads nothing from stdin. It carries `compose.yml` and
+  writes its own copy on every `deploy` and `restart`, so the client chooses
+  only the digest and a hand edit on the box does not persist; it runs every
+  `docker` call under `env -i`, so `LC_*`, which sshd accepts from the
+  client, never reaches compose's interpolation; and before `up` it checks
+  that each secret file is `65532:65532` 0400 and that
   `ferroehr-launcher-cdr` is internal and holds only the CDR and the
   launcher. The job then requires `GET /version` on the public origin to
   name the tag's version and commit; a bare 200 from `/healthz` is not
-  proof. `deploy.sh` does not update itself; the owner installs it once
-  (`deploy/hosted/README.md`, Bootstrap).
+  proof. `deploy.sh` does not update itself; the owner installs it by hand,
+  again whenever `compose.yml` changes (`deploy/hosted/README.md`,
+  Bootstrap).
 - **Version.** `GET /version` answers `{"version", "revision"}` from the
   build information the footer shows, so it discloses nothing new.
 - **Secrets on a developer machine.** A one-shot service of the same image
@@ -2442,6 +2442,6 @@ corrected D6, S4 and S7 and changed P1.
 | The UI uses the full shadcn/ui component set with eduLIMS's `components.json` | owner decision 2026-12-10 | none |
 | The public instance runs at `launch.ferrohealth.eu` on the FerroEHR sandbox box, never GitHub Pages | owner decision 2026-12-10 | the box side is FerroHEALTH/FerroEHR#7452 |
 | The CDR hop of the public instance runs on `ferroehr-launcher-cdr`, an internal network of the launcher and the CDR alone, as `ferroehr-cdr`; the launcher stays on `ferroehr-sandbox-shared` only for Caddy, drops every capability and runs with `no-new-privileges` | RFC 7617 §4; no specification governs the network: our own design, the option that needs least of FerroEHR (section 5.1) | decided on #192 (owner delegated), 2026-12-11; the box side is FerroHEALTH/FerroEHR#7522 |
-| A stable release deploys itself: the `deploy` job in the `hosted` environment sends `deploy <digest>` and `compose.yml` to a key restricted to `deploy.sh`, which requires the file to resolve to exactly the configuration of its own copy of `compose.yml`, compared in a pinned Node.js image, and checks the CDR network before it installs it, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
+| A stable release deploys itself: the `deploy` job in the `hosted` environment sends only `deploy <digest>` to a key restricted to `deploy.sh`, which writes its own copy of `compose.yml` (the job first checks its sha256 against the tag's file), runs docker under `env -i`, and checks the secret files and the CDR network, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
 | The plan lives on milestones and the tracker only, with no project board | owner decision 2026-12-10 | none |
 | The sandbox is strict: it refuses what the specifications refuse, and a tolerance outside a specification is recorded here with the owner's decision | owner decision 2026-12-10; section 6 lists each refusal with its ground | none |

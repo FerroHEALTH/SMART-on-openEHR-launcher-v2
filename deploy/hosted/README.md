@@ -31,9 +31,11 @@ The job:
 
 1. checks, as an anonymous reader, that the tag `X.Y.Z` names the digest the
    image job pushed (so the package must be public, `docs/release.md`);
-2. opens one SSH connection as `deploy` and sends `deploy sha256:<digest>`
-   with `compose.yml` of the tag on stdin;
-3. waits up to five minutes until `https://launch.ferrohealth.eu/version`
+2. asks the box's `deploy.sh` for `verbs` and stops, naming "reinstall
+   deploy.sh", unless the `compose.yml` sha256 it prints is that of the
+   tag's `deploy/hosted/compose.yml`;
+3. sends `deploy sha256:<digest>` and nothing else: no file travels;
+4. waits up to five minutes until `https://launch.ferrohealth.eu/version`
    answers `{"version":"X.Y.Z","revision":"<tagged commit>"}`, then checks
    that `/healthz` answers `ok`. A bare 200 is not proof: the build being
    replaced answers 200 too.
@@ -41,7 +43,7 @@ The job:
 The environment waits for the owner's approval before the job starts. A
 failed deploy fails the job, and the published release stands as it is; the
 milestone does not wait on the deploy. Fix the cause, then re-run the deploy
-job, or send `restart` when only the box's files changed.
+job, or send `restart` when only the box's secret files changed.
 
 ### The deploy key runs one script
 
@@ -58,31 +60,25 @@ accepts exactly these, refusing anything else without echoing it:
 
 | Request | Does |
 |---|---|
-| `deploy sha256:<64 hex>` | reads `compose.yml` on stdin (at most 64 KiB), checks the secret files, the CDR network and the file, pulls the image by digest, keeps the previous `compose.yml` and `.env` as `*.prev`, writes `LAUNCHER_IMAGE=ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:<digest>` into `.env` and runs `docker compose -f compose.yml --env-file .env up -d --wait` |
-| `restart` | checks the secret files and the CDR network, then recreates the container with the files in place, so a rotated key takes effect |
-| `verbs` | prints `deploy restart verbs` |
+| `deploy sha256:<64 hex>` | checks the secret files and the CDR network, pulls the image by digest, keeps the previous `compose.yml` and `.env` as `*.prev`, writes its own copy of `compose.yml` and `LAUNCHER_IMAGE=ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:<digest>` into `.env`, and runs `docker compose -f compose.yml --env-file .env up -d --wait` |
+| `restart` | checks that `.env` is that one line, the secret files and the CDR network, writes its own copy of `compose.yml` again, and recreates the container, so a rotated key takes effect |
+| `verbs` | prints `deploy restart verbs` and, on a second line, `compose.yml sha256:<hex>` of its copy |
 
-The `deploy` user is in the `docker` group, which is root on the box in
-effect, so `deploy.sh` checks everything before it starts a container:
+Nothing is read from stdin. The `deploy` user is in the `docker` group,
+which is root on the box in effect, so the client chooses nothing but the
+digest:
 
-- **The text.** A file that is empty or larger than 64 KiB, that holds a
-  byte other than printable ASCII or whitespace, that holds a backslash, or
-  in which `include`, `extends`, `env_file`, `label_file`, `build` or
-  `models` stands as a word anywhere, comments included, is refused before
-  compose reads it. With only printable ASCII and no backslash, no YAML
-  escape or encoding can spell a key, so a key that makes compose read
-  another file shows as that word whether it is plain, quoted or in a flow
-  mapping.
-- **The configuration.** `deploy.sh` carries a copy of this `compose.yml`.
-  Compose resolves that copy and the file on stdin in the same directory,
-  with `-f` and the same `--env-file` (`LAUNCHER_IMAGE` set to the digest
-  being deployed, the only variable), so no override file is read. The two
-  results must be equal: every key and every value at every depth,
-  `healthcheck`, `ulimits`, `tmpfs`, `logging`, `deploy`, `networks` and the
-  rest. The comparison runs in `node` in the Node.js image
-  `docker/Dockerfile` pins (by digest, with no network, no capability, a
-  read-only root, `no-new-privileges` and user 65532), never in the image
-  being deployed, and the refusal names the first path that differs.
+- **The compose file is the script's own.** `deploy.sh` carries
+  `compose.yml` and writes it on every `deploy` and `restart`, so a file the
+  client could shape never reaches compose, and a hand edit on the box does
+  not survive. Any change to `compose.yml` is therefore a change to
+  `deploy.sh`, installed by hand; the self-test fails while the two copies
+  differ, and the deploy job refuses a box whose copy is not the tag's.
+- **The environment is clean.** sshd on the box accepts `LANG` and `LC_*`
+  from the client, so every `docker` and `docker compose` call runs under
+  `env -i PATH=/usr/bin:/bin HOME=$HOME`: nothing the client sends reaches
+  compose's interpolation. `.env` holds the one `LAUNCHER_IMAGE` line, and
+  `restart` refuses any other content.
 - **The secret files.** Each must be a plain file of `65532:65532` with
   mode 0400.
 - **The CDR network.** `docker network inspect ferroehr-launcher-cdr` must
@@ -90,15 +86,9 @@ effect, so `deploy.sh` checks everything before it starts a container:
   `ferroehr-sandbox-issuer` whose network namespace the CDR shares) and no
   container but `smart-launcher` beside it. The refusal names what it found.
 
-We embed the copy in `deploy.sh` and resolve it on the box at check time,
-rather than embedding the resolved document: the box's own Compose then
-resolves both sides, so a Compose upgrade on the box cannot make the
-untouched file differ, and the copy travels with the script that trusts it.
-So any change to `compose.yml` is a change to `deploy.sh` too, installed by
-hand; the self-test fails while the two copies differ. The
-`guard-self-tests` job runs `deploy.sh --self-test`, which holds the
-refusals above, and the `image` job of `ci.yml` runs the whole check against
-this `compose.yml`.
+The `guard-self-tests` job runs `deploy.sh --self-test`, which holds the
+refusals above and, with Docker present, shows that `LC_*` in the
+environment does not change `docker compose config`.
 
 `deploy.sh` is owned by `deploy`, as FerroEHR's own `deploy.sh` is, and no
 request ever writes it: it never updates itself, and a new copy is installed
@@ -186,13 +176,14 @@ the password file owned by 65532 and the key line. They run with the owner's
 shell key as `deploy`, which has no root and needs none. `BOX` is
 `167.233.172.220`.
 
-1. **Install the script and the compose file**, by hand, once, from a
-   checkout of `main` on your machine. Later releases send `compose.yml`
-   themselves; `deploy.sh` is installed this way again only when it changes:
+1. **Install the script**, by hand, from a checkout of the release tag on
+   your machine. It carries `compose.yml`, so install it again whenever a
+   release changes either file; the deploy job says so when the box's copy
+   is not the tag's:
 
    ```sh
-   scp deploy/hosted/deploy.sh deploy/hosted/compose.yml deploy@"$BOX":/opt/smart-launcher/
-   ssh deploy@"$BOX" 'chmod 0755 /opt/smart-launcher/deploy.sh && chmod 0644 /opt/smart-launcher/compose.yml'
+   scp deploy/hosted/deploy.sh deploy@"$BOX":/opt/smart-launcher/
+   ssh deploy@"$BOX" 'chmod 0755 /opt/smart-launcher/deploy.sh'
    ```
 
 2. **Make the two keys**, as `deploy` on the box. The second command hands
@@ -256,7 +247,7 @@ shell key as `deploy`, which has no root and needs none. `BOX` is
    checkout at the release tag:
 
    ```sh
-   ssh -i launcher-deploy deploy@"$BOX" "deploy sha256:<digest>" < deploy/hosted/compose.yml
+   ssh -i launcher-deploy deploy@"$BOX" "deploy sha256:<digest>"
    ```
 
 ## Rolling back

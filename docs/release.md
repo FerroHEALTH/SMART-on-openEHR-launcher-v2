@@ -52,9 +52,10 @@ Pushing the tag `vX.Y.Z` starts `.github/workflows/release.yml`:
    because immutability freezes the release from that moment.
 7. **deploy launch.ferrohealth.eu** runs after a stable release is
    published. It waits for approval in the `hosted` environment, as the
-   draft waits in `release`, then sends the digest and
-   `deploy/hosted/compose.yml` to the box's restricted deploy script and
-   waits until `https://launch.ferrohealth.eu/version` names the version and
+   draft waits in `release`. It checks that the box's restricted deploy
+   script carries the tag's `deploy/hosted/compose.yml` (by sha256, from
+   its `verbs` answer; otherwise it stops and asks you to reinstall
+   `deploy.sh`), sends it the digest and nothing else, and waits until `https://launch.ferrohealth.eu/version` names the version and
    the tagged commit (`deploy/hosted/README.md`). A prerelease deploys
    nothing. The milestone does not wait on the deploy: a failed deploy
    leaves the published release as it stands, and you fix it by re-running
