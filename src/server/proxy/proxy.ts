@@ -9,6 +9,7 @@ import { type DiscoveryContext, type IssuerPath, resolveIssuerOptions } from "..
 import { openehrRestBase, plainIssuer } from "../discovery/issuer";
 import { answerOptions } from "../http/method-policy";
 import type { SigningKeys } from "../keys/key-ring";
+import { newRequestId, type RequestId, serverLog } from "../log/logger";
 import { cdrTargetOf, type RemoteContext } from "../remote-cdr/context";
 import type { CdrTarget } from "../remote-cdr/descriptor";
 import type { SpentIdStore } from "../spent-ids";
@@ -161,6 +162,7 @@ async function handle(
   match: Extract<EndpointMatch, { kind: "endpoint" }>,
   segments: readonly string[],
   url: URL,
+  requestId: RequestId,
 ): Promise<Result<Response, { failure: ProxyFailure; realm: string }>> {
   const plainRealm = openehrRestBase(plainIssuer(context.origin));
   const resolved = await resolveIssuerOptions(issuerPath, context);
@@ -268,15 +270,18 @@ async function handle(
     forwarding,
   );
   if (!relayed.ok) {
-    if (relayed.error.kind === "bad-gateway" || relayed.error.kind === "gateway-timeout") {
-      // NOTE: reliability.md, logs carry ids and status codes only, never a token or a body.
-      // NOTE: SSRF R16: the host of a remote CDR is logged, never the credential or a body.
-      // NOTE: OWASP Logging Cheat Sheet, "Event data sources": the client id comes from the app,
-      // so it is logged as a JSON string, which escapes a line break.
-      const host = cdr.value.label === undefined ? "" : ` (${new URL(cdr.value.baseUrl).host})`;
-      console.error(
-        `proxy: ${request.method} for client ${JSON.stringify(token.value.clientId)}${host} failed: ${relayed.error.kind}`,
-      );
+    const kind = relayed.error.kind;
+    if (kind === "bad-gateway" || kind === "gateway-timeout") {
+      // NOTE: reliability.md, Secrets and data: the line carries ids and the status, never a token
+      // or a body; SSRF R16: a remote CDR is named by its host alone.
+      serverLog.log({
+        event: "proxy.relay-failed",
+        requestId,
+        clientId: token.value.clientId,
+        endpoint: match.endpoint.kind,
+        status: kind === "bad-gateway" ? 502 : 504,
+        remoteCdrHost: cdr.value.label === undefined ? undefined : new URL(cdr.value.baseUrl).host,
+      });
     }
     return fail(relayed.error);
   }
@@ -372,6 +377,7 @@ export async function serveProxy(
     route.match,
     route.segments,
     route.url,
+    newRequestId(),
   );
   return outcome.ok
     ? outcome.value

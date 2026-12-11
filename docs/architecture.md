@@ -1183,7 +1183,7 @@ characters `rfc6750 §3` allows; `error_description` holds only `%x20-21 /
 The same fields go in a JSON body (`error`, `error_description`, `scope`)
 for the browser; the header is the normative carrier, the body our own
 design. The CDR's own 401 (a wrong CDR credential) never passes through as
-the app's 401: the proxy answers 502 with a fixed message and logs the cause,
+the app's 401: the proxy answers 502 with a fixed message and logs the failure (L1),
 so the app is never told to refresh a token that is fine.
 
 **Simulated errors** (#20, #24) are launch options. Each yields exactly the
@@ -2087,6 +2087,20 @@ secrets); a local run keeps them in the git-ignored `.env`. Logs carry request
 ids, client ids and status codes, never a token, a client secret, a client
 assertion, a request body or a CDR response body.
 
+The server writes every log line through one logger,
+`src/server/log/logger.ts` (L1; ASVS 5.0 16.2.5, 16.4.1). Each line is one JSON object on standard
+error with `time` (whole seconds), `level`, `msg` and the fields of its
+event. The events are a closed union: each names its own fields, and each
+field is an id (a request id the server makes, a parsed `client_id`), a
+status, a kind from a closed set or a remote CDR's host. No field takes free
+text from a request or a CDR, so a token, a secret or a body has nowhere to
+go, and `tsc` refuses a call that tries. The one exception is the startup
+refusal, whose problems are the configuration check's own sentences, which
+name variables and never a secret's value; the startup tests feed secrets
+through it and assert they stay out. Biome's `noConsole` refuses `console`
+under `src/server`, `src/routes` and `src/lib`, and a unit test refuses a
+direct write to standard output or error outside the logger.
+
 ## 5. Deployment
 
 The launcher ships as one OCI image. The public instance runs on the app box
@@ -2348,6 +2362,7 @@ corrected D6, S4 and S7 and changed P1.
 | C2: with `CDR_AUTH=basic`, an `http` `CDR_BASE_URL` is taken only for a loopback literal (`127.0.0.0/8`, `[::1]`) or `localhost`, which reach any address, and for another single-label name (a Compose service such as `ferroehr`), whose lookup admits only loopback, `10/8`, `172.16/12`, `192.168/16` and `fc00::/7` and refuses any other address before a byte is sent, so a search domain cannot carry the password to a public host; every other `http` host is refused at start and by `pnpm configure` | `rfc7617 §4` (Basic is cleartext); `rfc9700 §2.6` by analogy only (it recommends end-to-end TLS for OAuth traffic, not for the CDR login); for the exception, no specification governs this: our own design | decided on #150 (security review of #191) |
 | C3: when `CDR_ITS_REST_VERSION` is unset, discovery reads the release from the configured CDR's `OPTIONS /` with its own 2 s bound, keeps a release once read, and holds a failed or unsupported answer for 60 s before it asks again, so unauthenticated discovery requests cannot make the launcher send its credential on each one; `documentation` names the release discovery reports, else 1.1.0 | `soe master04`, "Services" (`version` optional); for the bounds, no specification governs this: our own design | decided on #153 (security review of #191) |
 | C4: `CDR_MAX_RESPONSE_BYTES` also caps every picker read of the configured CDR and the `OPTIONS /` read of C3; past it the picker says the answer is too large | no specification governs this: our own design | decided on #191 |
+| L1: the server logs through one logger of our own, with no dependency: JSON Lines on standard error, one event type per line from a closed union whose fields are ids, statuses, closed kinds and a remote host; the proxy and the pickers make a random request id per request; the level and the message are fixed by the event | ASVS 5.0 16.2.1, 16.2.4, 16.2.5, 16.4.1; no specification governs the format: our own design | decided on #145 (owner delegated), 2026-12-11 |
 | M1: a method RFC 9110 Table 4 defines gets 405 with `Allow` where the route or page does not support it, an unrecognised method gets 501; a page allows `GET`, `HEAD` and `OPTIONS`; a path no route serves stays 404 | `rfc9110 §9.1`, `§10.2.1`, `§15.5.6`, `§15.6.2` | decided 2026-12-11 on #87 |
 | R1: a remote CDR credential is held for the browser session in a sealed cookie, never in a launch code or URL, and needs a registered client with exact redirect URIs | `rfc9700 §4.3`; ASVS 5.0 14.2.1; `rfc9068 §6`; RFC 7516; the model is our own design | none |
 | R2: the public instance runs `REMOTE_CDR_MODE=off` until #42's negative tests and a security review pass, then `session` | owner decision 2026-12-10 | the owner switches the mode |

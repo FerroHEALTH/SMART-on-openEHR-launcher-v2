@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import bundledFixture from "../../../fixtures/ferroehr-sandbox.json";
+import { captureStderr } from "../../../tests/fixtures/log-capture";
 import { memoryFiles, testSealText } from "../../../tests/fixtures/test-keys";
 import type { ConfigInputs } from "../config/problems";
 
@@ -56,7 +57,7 @@ describe("checkConfigAtStartup", () => {
     ],
     ["the CDR", { CDR_BASE_URL: "" }, "CDR_BASE_URL is required"],
   ])("stops the process with code 1 and names %s when it is refused", async (_, change, text) => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = captureStderr();
     const exit = exitSpy();
     const { checkConfigAtStartup } = await import("./check-config");
 
@@ -64,20 +65,23 @@ describe("checkConfigAtStartup", () => {
       "exit 1",
     );
     expect(exit).toHaveBeenCalledWith(1);
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining(text));
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("run `pnpm configure`"));
+    expect(stderr.lines()).toMatchObject([{ level: "error", event: "startup.refused" }]);
+    expect(stderr.text()).toContain(text);
+    expect(stderr.text()).toContain("run `pnpm configure`");
   });
 
   it("prints every problem in one message", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = captureStderr();
     const { checkConfigAtStartup } = await import("./check-config");
 
     await expect(checkConfigAtStartup(exitSpy(), inputs({}))).rejects.toThrow("exit 1");
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith(
-      expect.stringContaining("the launcher cannot start: 4 configuration problems"),
-    );
+    const lines = stderr.lines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      msg: expect.stringContaining("the launcher cannot start: 4 configuration problems"),
+      problems: expect.arrayContaining([expect.stringContaining("LAUNCHER_ORIGIN")]),
+    });
+    expect(lines[0]?.["problems"]).toHaveLength(4);
   });
 
   it.each([
@@ -86,7 +90,7 @@ describe("checkConfigAtStartup", () => {
   ])(
     "stops the process with code 1 when the check rejects with %s, printing no message or stack",
     async (_, failure) => {
-      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const stderr = captureStderr();
       const exit = exitSpy();
       const { checkConfigAtStartup } = await import("./check-config");
 
@@ -94,8 +98,8 @@ describe("checkConfigAtStartup", () => {
         checkConfigAtStartup(exit, inputs(validEnv), () => Promise.reject(failure)),
       ).rejects.toThrow("exit 1");
       expect(exit).toHaveBeenCalledWith(1);
-      expect(log).toHaveBeenCalledTimes(1);
-      const printed = log.mock.calls.flat().map(String).join("\n");
+      expect(stderr.lines()).toMatchObject([{ level: "error", event: "startup.check-failed" }]);
+      const printed = stderr.text();
       expect(printed).toContain("the launcher cannot start: the configuration check failed");
       expect(printed).toContain(failure instanceof Error ? "TypeError" : "an unknown error");
       expect(printed).not.toContain("leaked-value-7f3a");
@@ -130,7 +134,7 @@ describe("checkConfigAtStartup", () => {
       "CDR_ITS_REST_VERSION must be one of the ITS-REST releases the launcher supports",
     ],
   ])("stops the process for %s and prints no secret", async (_, change, text) => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = captureStderr();
     const exit = exitSpy();
     const { checkConfigAtStartup } = await import("./check-config");
     const files = memoryFiles({
@@ -146,7 +150,7 @@ describe("checkConfigAtStartup", () => {
         readTextFile: files,
       }),
     ).rejects.toThrow("exit 1");
-    const printed = log.mock.calls.flat().map(String).join("\n");
+    const printed = stderr.text();
     expect(printed).toContain(text);
     expect(printed).not.toContain("leaked-password-91c2");
     expect(printed).not.toContain("bGVha2VkLWtleS1ieXRlcw==");
@@ -185,7 +189,7 @@ describe("checkConfigAtStartup", () => {
   });
 
   it("names an exported variable in the startup output", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = captureStderr();
     const { checkConfigAtStartup } = await import("./check-config");
     await expect(
       checkConfigAtStartup(exitSpy(), {
@@ -193,7 +197,7 @@ describe("checkConfigAtStartup", () => {
         dotenvFiles: [{ name: ".env", values: { LAUNCHER_SEAL_KEY_FILE: "/seal" } }],
       }),
     ).rejects.toThrow("exit 1");
-    const output = log.mock.calls.flat().join("\n");
+    const output = stderr.text();
     expect(output).toContain("LAUNCHER_SEAL_KEY and LAUNCHER_SEAL_KEY_FILE are both set");
     expect(output).toContain(
       "LAUNCHER_SEAL_KEY is exported in the environment (run `unset LAUNCHER_SEAL_KEY` or open a new terminal)",

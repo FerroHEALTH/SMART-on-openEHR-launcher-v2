@@ -14,6 +14,7 @@ import {
   VERIFIER,
 } from "../../../tests/fixtures/authorize";
 import { EHR_1, EPISODE_1 } from "../../../tests/fixtures/launch-options";
+import { captureStderr } from "../../../tests/fixtures/log-capture";
 import { createTokenHarness, type TokenHarness } from "../../../tests/fixtures/token-harness";
 import { fixedClock } from "../clock";
 import { verifyJwt } from "../jose/jwt";
@@ -215,8 +216,7 @@ describe("an EHR launch from authorize to token (SMART App Launch 2.2, Obtain ac
   });
 
   it("puts no secret, PKCE value or launch option in the response, and logs nothing", async () => {
-    const error = vi.spyOn(console, "error");
-    const warn = vi.spyOn(console, "warn");
+    const stderr = captureStderr();
     const response = await h.postToken({ kind: "plain" }, exchange(await ehrCode()));
     const text = await response.text();
     for (const leak of [VERIFIER, challenge, "redirectUris", "skipLogin", "code_challenge"]) {
@@ -224,8 +224,7 @@ describe("an EHR launch from authorize to token (SMART App Launch 2.2, Obtain ac
     }
     const body: { access_token: string } = JSON.parse(text);
     expect(decodeJwt(body.access_token)).not.toHaveProperty("opt");
-    expect(error).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
+    expect(stderr.text()).toBe("");
   });
 });
 

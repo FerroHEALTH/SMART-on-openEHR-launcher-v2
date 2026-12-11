@@ -3,7 +3,8 @@
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { captureStderr, memoryLogger } from "../../../tests/fixtures/log-capture";
 import { testOrigin } from "../../../tests/fixtures/origin";
 import { testSealText } from "../../../tests/fixtures/test-keys";
 import { type Clock, toNumericDate } from "../clock";
@@ -32,8 +33,11 @@ const client = (...answers: (CdrAnswer | Error)[]) => {
   return { cdr, options };
 };
 const json = (body: unknown): CdrAnswer => ({ kind: "json", body });
-const HINT = "discovery leaves version out; set CDR_ITS_REST_VERSION to name the release";
 const T0 = 1_800_000_000;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** A clock the test moves by hand. */
 function movingClock(): Clock & { at: number } {
@@ -58,15 +62,17 @@ describe("itsRestVersionSource", () => {
   });
 
   it(`asks no more within ${VERSION_RETRY_SECONDS} s of a failure, and again at that boundary`, async () => {
-    const warn = vi.fn();
+    const log = memoryLogger();
     const clock = movingClock();
     const { cdr, options } = client(
       new CdrError("unreachable", "the connection failed"),
       json({ restapi_specs_version: "1.1.0" }),
     );
-    const source = itsRestVersionSource({}, cdr, clock, warn);
+    const source = itsRestVersionSource({}, cdr, clock, log);
     expect(await source()).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(`cdr: OPTIONS / failed (unreachable); ${HINT}`);
+    expect(log.events).toEqual([
+      { event: "cdr.version-unknown", reason: "options-failed", problem: "unreachable" },
+    ]);
     clock.at = T0 + VERSION_RETRY_SECONDS - 1;
     expect(await source()).toBeUndefined();
     expect(options).toHaveBeenCalledTimes(1);
@@ -79,27 +85,23 @@ describe("itsRestVersionSource", () => {
     ["no restapi_specs_version", json({ solution: "x" })],
     ["no content", { kind: "no-content" } as const],
   ])("leaves the release unknown for an answer with %s, and holds that", async (_, answer) => {
-    const warn = vi.fn();
+    const log = memoryLogger();
     const { cdr, options } = client(answer);
-    const source = itsRestVersionSource({}, cdr, movingClock(), warn);
+    const source = itsRestVersionSource({}, cdr, movingClock(), log);
     expect(await source()).toBeUndefined();
     expect(await source()).toBeUndefined();
     expect(options).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      `cdr: OPTIONS / answered without restapi_specs_version; ${HINT}`,
-    );
+    expect(log.events).toEqual([{ event: "cdr.version-unknown", reason: "no-version" }]);
   });
 
   it("leaves the release unknown when the CDR reports one the launcher does not support", async () => {
-    const warn = vi.fn();
+    const log = memoryLogger();
     const { cdr, options } = client(json({ restapi_specs_version: "2.0.0" }));
-    const source = itsRestVersionSource({}, cdr, movingClock(), warn);
+    const source = itsRestVersionSource({}, cdr, movingClock(), log);
     expect(await source()).toBeUndefined();
     expect(await source()).toBeUndefined();
     expect(options).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      `cdr: OPTIONS / reports a release outside 1.0.2, 1.0.3, 1.1.0; ${HINT}`,
-    );
+    expect(log.events).toEqual([{ event: "cdr.version-unknown", reason: "unsupported-version" }]);
   });
 
   it("passes on an error that is no CdrError, and asks again next time", async () => {
@@ -144,7 +146,7 @@ describe("configuredVersionSource against a CDR that hangs", () => {
       features: ALL_FEATURES,
       configuredCdrVersion: configuredVersionSource(config, clock),
     };
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const stderr = captureStderr();
     const started = Date.now();
     const response = await serveDiscovery("smart-configuration", { kind: "plain" }, context);
     expect(Date.now() - started).toBeLessThan(VERSION_TIMEOUT_MS + 1_000);
@@ -156,5 +158,8 @@ describe("configuredVersionSource against a CDR that hangs", () => {
     await serveDiscovery("smart-configuration", { kind: "plain" }, context);
     expect(Date.now() - again).toBeLessThan(500);
     expect(asked).toBe(1);
+    expect(stderr.lines()).toMatchObject([
+      { level: "warn", event: "cdr.version-unknown", reason: "options-failed", problem: "timeout" },
+    ]);
   }, 10_000);
 });

@@ -10,6 +10,7 @@ import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
 import { getFixture } from "../fixture/runtime";
 import { getKeyRing } from "../keys/runtime";
+import { newRequestId, type PickerRead, type RequestId, serverLog } from "../log/logger";
 import { browserRequest } from "../remote-cdr/request";
 import { getPickerLimiter, getRemoteContext } from "../remote-cdr/runtime";
 import { checkEhr, listEhrs, REMOTE_DISCOVERY_LIMIT } from "./ehrs";
@@ -18,19 +19,24 @@ import { remoteProblem } from "./remote";
 import { type PickerSource, pickerCdrSchema, pickerSource } from "./source";
 
 /** Logs a failed CDR read with its kind only, never a credential, a host or a body. */
-function logProblem<T extends { ok: boolean; problem?: CdrProblem }>(read: string, result: T): T {
+function logProblem<T extends { ok: boolean; problem?: CdrProblem }>(
+  read: PickerRead,
+  requestId: RequestId,
+  result: T,
+): T {
   if (!result.ok && result.problem !== undefined) {
-    console.warn(`pickers: ${read} failed: ${result.problem.kind}`);
+    serverLog.log({ event: "pickers.read-failed", requestId, read, problem: result.problem.kind });
   }
   return result;
 }
 
 /** Reads with the CDR the input names, or answers the problem that stops it. */
 async function withSource<T extends { ok: boolean; problem?: CdrProblem }>(
-  read: string,
+  read: PickerRead,
   input: z.output<typeof pickerCdrSchema>,
   run: (source: PickerSource) => Promise<T>,
 ): Promise<T | { readonly ok: false; readonly problem: CdrProblem }> {
+  const requestId = newRequestId();
   const request = await browserRequest();
   const source = await pickerSource(input, {
     configured: getCdrClient,
@@ -43,11 +49,12 @@ async function withSource<T extends { ok: boolean; problem?: CdrProblem }>(
     launcherOrigin: getLauncherOrigin(),
     limiter: await getPickerLimiter(),
   });
-  if (!source.ok) return logProblem(read, { ok: false, problem: source.error });
+  if (!source.ok) return logProblem(read, requestId, { ok: false, problem: source.error });
   const result = await run(source.value);
   const remote = source.value.remote;
   return logProblem(
     read,
+    requestId,
     remote === undefined || result.ok || result.problem === undefined
       ? result
       : { ...result, problem: remoteProblem(result.problem, remote) },
@@ -62,7 +69,7 @@ function remoteRead(source: PickerSource) {
 export const listPickerEhrs = createServerFn({ method: "GET" })
   .validator(pickerCdrSchema)
   .handler(({ data }) =>
-    withSource("EHR list", data, (source) =>
+    withSource("ehr-list", data, (source) =>
       listEhrs(source.client, source.fixture, systemClock, remoteRead(source)),
     ),
   );
@@ -71,7 +78,7 @@ export const listPickerEhrs = createServerFn({ method: "GET" })
 export const checkPickerEhr = createServerFn({ method: "GET" })
   .validator(pickerCdrSchema.extend({ ehrId: ehrIdSchema }))
   .handler(({ data }) =>
-    withSource("EHR check", data, (source) =>
+    withSource("ehr-check", data, (source) =>
       checkEhr(source.client, source.fixture, data.ehrId, systemClock, remoteRead(source)),
     ),
   );
@@ -90,7 +97,7 @@ export const listPickerPractitioners = createServerFn({ method: "GET" }).handler
 export const listPickerEpisodes = createServerFn({ method: "GET" })
   .validator(pickerCdrSchema.extend({ ehrId: ehrIdSchema }))
   .handler(({ data }) =>
-    withSource("episode list", data, (source) =>
+    withSource("episode-list", data, (source) =>
       listEpisodes(source.client, source.fixture, data.ehrId, remoteRead(source)),
     ),
   );
@@ -99,7 +106,7 @@ export const listPickerEpisodes = createServerFn({ method: "GET" })
 export const checkPickerEpisode = createServerFn({ method: "GET" })
   .validator(pickerCdrSchema.extend({ ehrId: ehrIdSchema, episodeId: episodeIdSchema }))
   .handler(({ data }) =>
-    withSource("episode check", data, (source) =>
+    withSource("episode-check", data, (source) =>
       checkEpisode(source.client, data.ehrId, data.episodeId, remoteRead(source)),
     ),
   );

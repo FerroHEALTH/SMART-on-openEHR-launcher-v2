@@ -7,6 +7,7 @@ import type { Agent } from "node:https";
 import { getCdrConfig } from "../cdr/runtime";
 import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
+import { serverLog } from "../log/logger";
 import { loadRemoteCdrConfig, type RemoteCdrConfig } from "./config";
 import type { RemoteContext } from "./context";
 import {
@@ -70,8 +71,8 @@ export function getRemoteAgent(): Promise<Agent> {
       throw new Error("the installed remote CDR test network is malformed");
     }
     // NOTE: no specification governs this: our own design; an end-to-end run swaps the network so
-    // a stub CDR on loopback can pass, and says so on stderr.
-    if (installed !== undefined) console.warn("remote CDR: using the installed test network");
+    // a stub CDR on loopback can pass, and says so in the log.
+    if (installed !== undefined) serverLog.log({ event: "remote-cdr.test-network" });
     return createRemoteAgent(installed ?? publicNetwork(loaded.denyCidrs));
   });
   return agent;

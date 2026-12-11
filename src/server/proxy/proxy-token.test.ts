@@ -207,6 +207,19 @@ describe("the proxy validates the access token (RFC 9068 §4)", () => {
     );
   });
 
+  it.each([
+    ["a line break", "my-app\nforged"],
+    ["a character outside VSCHAR", "my-appé"],
+  ])("refuses a client_id with %s (RFC 6749 Appendix A.1)", async (_, clientId) => {
+    const token = await harness.token({ client_id: clientId });
+    await expectChallenge(
+      await harness.call("GET", EHR, { token }),
+      401,
+      "invalid_token",
+      "client_id",
+    );
+  });
+
   it("treats a token with no scope claim as holding no resource scope", async () => {
     const token = await harness.token({ scope: undefined });
     const response = await harness.call("GET", EHR, { token });

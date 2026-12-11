@@ -6,11 +6,8 @@ import { resolve } from "node:path";
 import { definePlugin } from "nitro";
 import bundledFixture from "../../../fixtures/ferroehr-sandbox.json";
 import { readDotenvFiles } from "../config/env-origin";
-import {
-  type ConfigInputs,
-  collectConfigProblems,
-  describeConfigProblems,
-} from "../config/problems";
+import { type ConfigInputs, collectConfigProblems } from "../config/problems";
+import { errorNameOf, serverLog } from "../log/logger";
 
 /** The dotenv file `pnpm start` loads with Node's `--env-file-if-exists`, from the working directory. */
 export const START_DOTENV_FILES: readonly string[] = [".env"];
@@ -38,13 +35,6 @@ export async function runtimeConfigInputs(dir: string = process.cwd()): Promise<
 /** Collects the configuration problems; {@link collectConfigProblems} unless a test injects one. */
 export type CollectProblems = (inputs: ConfigInputs) => Promise<readonly string[]>;
 
-/** Names an unexpected error by its `name` alone: its message or stack may hold a value. */
-function errorName(error: unknown): string {
-  return error instanceof Error && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name)
-    ? error.name
-    : "an unknown error";
-}
-
 /**
  * Checks the whole configuration when the server starts, and stops the process with every
  * problem at once when any is refused, so a bad configuration never waits for a request.
@@ -64,15 +54,13 @@ export async function checkConfigAtStartup(
     // NOTE: no specification governs this: our own design. Nitro only logs a rejected plugin
     // promise, so a check that throws would leave the server running: fail closed instead,
     // and print no message or stack, which may quote a secret's value.
-    console.error(
-      `the launcher cannot start: the configuration check failed with ${errorName(error)}`,
-    );
+    serverLog.log({ event: "startup.check-failed", error: errorNameOf(error) });
     exit(1);
   }
   if (problems.length > 0) {
     // NOTE: no specification governs this: our own design; each line names a variable and its
     // fix, never a secret's value.
-    console.error(describeConfigProblems(problems));
+    serverLog.log({ event: "startup.refused", problems });
     exit(1);
   }
 }
