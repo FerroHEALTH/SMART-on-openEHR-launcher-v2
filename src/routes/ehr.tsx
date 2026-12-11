@@ -5,7 +5,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { EhrFramePage, EhrFrameRefusal } from "@/components/ehr-frame/ehr-frame-page";
-import { pageTitle } from "@/lib/page-title";
+import { matchedPageTitle } from "@/lib/page-title";
 import { ehrFrameCspMiddleware } from "@/server/ehr-frame/csp-middleware";
 import { ehrFrameQueryOptions } from "@/server/ehr-frame/queries";
 
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/ehr")({
       await context.queryClient.ensureQueryData(ehrFrameQueryOptions(deps.app));
     }
   },
-  head: () => ({ meta: [{ title: pageTitle("Simulated EHR") }] }),
+  head: ({ matches }) => ({ meta: [{ title: matchedPageTitle(matches, "Simulated EHR") }] }),
   component: EhrFrameRoute,
 });
 

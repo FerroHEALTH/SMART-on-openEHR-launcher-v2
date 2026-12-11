@@ -72,7 +72,7 @@ function EpisodeSelect({
     <Field>
       <FieldLabel htmlFor={id}>Episode</FieldLabel>
       <Select value={toItem(value)} onValueChange={(item) => onChange(fromItem(item))}>
-        <SelectTrigger id={id} className="h-9 w-full" aria-describedby={`${id}-description`}>
+        <SelectTrigger id={id} className="min-h-9 w-full" aria-describedby={`${id}-description`}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

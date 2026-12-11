@@ -85,7 +85,7 @@ export function SelectField<C extends string>({
       >
         <SelectTrigger
           id={wiring.id}
-          className="h-9 w-full"
+          className="min-h-9 w-full"
           onBlur={field.handleBlur}
           {...wiring.aria}
         >

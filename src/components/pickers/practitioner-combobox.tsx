@@ -2,23 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronsUpDownIcon } from "lucide-react";
-import { Suspense, useId, useState } from "react";
+import { Suspense, useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+} from "@/components/ui/combobox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PractitionerId } from "@/lib/launch/ids";
-import { formatPersonName } from "@/lib/pickers/types";
+import { formatPersonName, type PickerPractitioner } from "@/lib/pickers/types";
 import { pickerQueries } from "@/server/pickers/queries";
 
 /** The props of {@link PractitionerCombobox}: a controlled list of picked practitioner ids. */
@@ -27,79 +26,82 @@ export interface PractitionerComboboxProps {
   readonly onChange: (next: PractitionerId[]) => void;
 }
 
+const nameOf = (practitioner: PickerPractitioner) => formatPersonName(practitioner.name);
+
+/** Matches the typed text against a practitioner's name, role and id. */
+function matches(practitioner: PickerPractitioner, query: string): boolean {
+  const typed = query.trim().toLocaleLowerCase("en");
+  if (typed === "") return true;
+  return [nameOf(practitioner), practitioner.role, practitioner.id].some((text) =>
+    text.toLocaleLowerCase("en").includes(typed),
+  );
+}
+
 function ComboboxBody({ value, onChange }: PractitionerComboboxProps) {
   const { data: practitioners } = useSuspenseQuery(pickerQueries.practitioners());
-  const [open, setOpen] = useState(false);
   const triggerId = useId();
   const descriptionId = useId();
-  const listId = useId();
-  const picked = practitioners.filter((practitioner) => value.includes(practitioner.id));
-
-  function toggle(id: PractitionerId) {
-    onChange(value.includes(id) ? value.filter((entry) => entry !== id) : [...value, id]);
-  }
+  const picked = value.flatMap((id) => practitioners.filter((entry) => entry.id === id));
 
   return (
     <Field>
       <FieldLabel htmlFor={triggerId}>Practitioners</FieldLabel>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id={triggerId}
-            type="button"
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            aria-controls={listId}
-            aria-describedby={descriptionId}
-            className="h-auto min-h-8 w-full justify-between py-1 whitespace-normal"
-          >
-            <span className="flex flex-wrap gap-1">
-              {picked.length === 0 ? (
-                <span className="text-muted-foreground">Any practitioner</span>
-              ) : (
-                picked.map((practitioner) => (
-                  <Badge key={practitioner.id} variant="secondary">
-                    {formatPersonName(practitioner.name)}
-                  </Badge>
-                ))
-              )}
-            </span>
-            <ChevronsUpDownIcon aria-hidden="true" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-          <Command label="Search practitioners">
-            <CommandInput placeholder="Type a name, role or id" />
-            <CommandList id={listId} aria-label="Practitioners">
-              <CommandEmpty>No practitioner matches.</CommandEmpty>
-              <CommandGroup>
-                {practitioners.map((practitioner) => {
-                  const on = value.includes(practitioner.id);
-                  const name = formatPersonName(practitioner.name);
-                  return (
-                    <CommandItem
-                      key={practitioner.id}
-                      value={practitioner.id}
-                      keywords={[name, practitioner.role]}
-                      data-checked={on}
-                      aria-checked={on}
-                      onSelect={() => toggle(practitioner.id)}
-                    >
-                      <span className="flex min-w-0 flex-col">
-                        <span>{name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {practitioner.role} · <code className="font-mono">{practitioner.id}</code>
-                        </span>
-                      </span>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+      {/* A multiple-select listbox: each option's aria-selected says whether it is picked, and
+          the list carries aria-multiselectable (WCAG 2.2 SC 4.1.2). */}
+      <Combobox
+        items={practitioners}
+        multiple
+        autoHighlight
+        value={picked}
+        onValueChange={(next) => onChange(next.map((practitioner) => practitioner.id))}
+        itemToStringLabel={nameOf}
+        isItemEqualToValue={(item, other) => item.id === other.id}
+        filter={matches}
+      >
+        <ComboboxTrigger
+          id={triggerId}
+          aria-describedby={descriptionId}
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-8 w-full justify-between py-1 whitespace-normal"
+            />
+          }
+        >
+          <span className="flex flex-wrap gap-1">
+            {picked.length === 0 ? (
+              <span className="text-muted-foreground">Any practitioner</span>
+            ) : (
+              picked.map((practitioner) => (
+                <Badge key={practitioner.id} variant="secondary">
+                  {nameOf(practitioner)}
+                </Badge>
+              ))
+            )}
+          </span>
+        </ComboboxTrigger>
+        <ComboboxContent aria-label="Practitioners" className="min-w-72">
+          <ComboboxInput
+            aria-label="Search practitioners"
+            placeholder="Type a name, role or id"
+            showTrigger={false}
+          />
+          <ComboboxEmpty>No practitioner matches.</ComboboxEmpty>
+          <ComboboxList aria-label="Practitioners">
+            {(practitioner: PickerPractitioner) => (
+              <ComboboxItem key={practitioner.id} value={practitioner}>
+                <span className="flex min-w-0 flex-col">
+                  <span>{nameOf(practitioner)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {practitioner.role} · <code className="font-mono">{practitioner.id}</code>
+                  </span>
+                </span>
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
       <FieldDescription id={descriptionId}>
         Synthetic practitioners. The one who signs in becomes the token&rsquo;s{" "}
         <code className="font-mono">sub</code>. With none picked, the sign-in screen offers every

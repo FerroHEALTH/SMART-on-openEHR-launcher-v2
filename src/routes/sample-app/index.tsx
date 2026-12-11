@@ -14,7 +14,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { pageTitle } from "@/lib/page-title";
+import { matchedPageTitle } from "@/lib/page-title";
 import { DEFAULT_PAGE, pageTitleOf, sampleAppSearchSchema } from "@/lib/sample-app/pages";
 import { clearSession, readSession, type SampleSession } from "@/lib/sample-app/storage";
 
@@ -25,10 +25,11 @@ export const Route = createFileRoute("/sample-app/")({
   // to it can be shared and back and forward move between pages.
   validateSearch: sampleAppSearchSchema,
   search: { middlewares: [stripSearchParams({ page: DEFAULT_PAGE })] },
-  head: ({ match }) => ({
+  head: ({ match, matches }) => ({
     meta: [
       {
-        title: pageTitle(
+        title: matchedPageTitle(
+          matches,
           match.search.page === DEFAULT_PAGE
             ? "Sample app"
             : `${pageTitleOf(match.search.page)}: sample app`,

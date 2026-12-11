@@ -8,14 +8,16 @@ import { ProblemAlert } from "@/components/sample-app/problem-alert";
 import { SampleAppPage } from "@/components/sample-app/sample-app-page";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { pageTitle } from "@/lib/page-title";
+import { matchedPageTitle } from "@/lib/page-title";
 import { completeLaunch } from "@/lib/sample-app/flow";
 import type { LaunchProblem } from "@/lib/sample-app/problems";
 
 export const Route = createFileRoute("/sample-app/callback")({
   // The sample app stands in for a developer's own app: its own sandbox line, no footer (#184).
   staticData: { siteFooter: false },
-  head: () => ({ meta: [{ title: pageTitle("Callback: sample app") }] }),
+  head: ({ matches }) => ({
+    meta: [{ title: matchedPageTitle(matches, "Callback: sample app") }],
+  }),
   component: SampleCallbackPage,
 });
 
