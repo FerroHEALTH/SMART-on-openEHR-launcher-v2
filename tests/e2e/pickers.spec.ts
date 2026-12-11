@@ -3,6 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { test as ownCdrTest } from "../e2e-support/own-cdr";
 import {
   basicAuthorization,
   MARKUP_FOLDER,
@@ -16,25 +17,12 @@ const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 // The pickers live in the launch form; a standalone launch takes several EHRs.
 const PAGE = "/?launchType=standalone";
 const TITLE = "SMART on openEHR launcher";
-// playwright.config.ts picks the stub CDR port and stores it here for every worker.
-const STUB_CDR = `http://127.0.0.1:${process.env["LAUNCHER_E2E_STUB_CDR_PORT"] ?? ""}`;
 // A second launcher on the bundled 24-EHR fixture, so the EHR list fills more than one page.
 const FULL_FIXTURE = `http://localhost:${process.env["LAUNCHER_E2E_FULL_FIXTURE_PORT"] ?? ""}`;
-
-// The stub CDR is shared, and two journeys arm a one-time failure on it, so this file runs its
-// journeys in order in one worker.
-test.describe.configure({ mode: "default" });
 
 async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   expect(results.violations).toEqual([]);
-}
-
-async function failNext(page: Page, prefix: string) {
-  const response = await page.request.post(
-    `${STUB_CDR}/__control/fail-next?prefix=${encodeURIComponent(prefix)}`,
-  );
-  expect(response.status()).toBe(204);
 }
 
 const withEhrs = (...ehrIds: string[]) => `${PAGE}&ehrIds=${ehrIds.join(",")}`;
@@ -415,25 +403,33 @@ test.describe("the pickers of the launch form", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(STUB_EHR.active);
   });
 
-  test("shows a failed EHR read as an error, and Try again recovers", async ({ page }) => {
-    await failNext(page, `/ehr/${STUB_EHR.active}`);
-    await page.goto(withEhrs(STUB_EHR.active));
-    const alert = page.getByRole("alert").filter({ hasText: "The EHR list could not be read" });
-    await expect(alert).toContainText("answered 500");
-    await expectNoAxeViolations(page);
-    await alert.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
-  });
+  ownCdrTest(
+    "shows a failed EHR read as an error, and Try again recovers",
+    async ({ page, cdr }) => {
+      cdr.failNext(`/ehr/${STUB_EHR.active}`);
+      await page.goto(withEhrs(STUB_EHR.active));
+      const alert = page.getByRole("alert").filter({ hasText: "The EHR list could not be read" });
+      await expect(alert).toContainText("answered 500");
+      await expectNoAxeViolations(page);
+      await alert.getByRole("button", { name: "Try again" }).click();
+      await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
+    },
+  );
 
-  test("shows a failed episode read as an error, and Try again recovers", async ({ page }) => {
-    await failNext(page, `/ehr/${STUB_EHR.active}/directory`);
-    await page.goto(withEhrs(STUB_EHR.active));
-    const alert = page.getByRole("alert").filter({ hasText: "The episodes could not be read" });
-    await expect(alert).toBeVisible();
-    await alert.getByRole("button", { name: "Try again" }).click();
-    await page.getByRole("combobox", { name: "Episode" }).click();
-    await expect(page.getByRole("option", { name: /Cardiology outpatient episode/ })).toBeVisible();
-  });
+  ownCdrTest(
+    "shows a failed episode read as an error, and Try again recovers",
+    async ({ page, cdr }) => {
+      cdr.failNext(`/ehr/${STUB_EHR.active}/directory`);
+      await page.goto(withEhrs(STUB_EHR.active));
+      const alert = page.getByRole("alert").filter({ hasText: "The episodes could not be read" });
+      await expect(alert).toBeVisible();
+      await alert.getByRole("button", { name: "Try again" }).click();
+      await page.getByRole("combobox", { name: "Episode" }).click();
+      await expect(
+        page.getByRole("option", { name: /Cardiology outpatient episode/ }),
+      ).toBeVisible();
+    },
+  );
 
   test("reflows at 320 CSS px without scrolling the page sideways (WCAG 1.4.10)", async ({
     page,

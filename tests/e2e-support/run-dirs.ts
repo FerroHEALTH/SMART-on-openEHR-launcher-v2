@@ -6,6 +6,8 @@ export interface E2eRunDirs {
   readonly keysDir: string;
   readonly signingKeyFile: string;
   readonly sealKeyFile: string;
+  /** The stub CDR's password, which the launcher reads as `CDR_PASSWORD_FILE`. */
+  readonly cdrPasswordFile: string;
   readonly buildDir: string;
 }
 
@@ -21,6 +23,7 @@ export function e2eRunDirs(port: number): E2eRunDirs {
     keysDir,
     signingKeyFile: `${keysDir}/signing-key.pem`,
     sealKeyFile: `${keysDir}/seal-key`,
+    cdrPasswordFile: `${keysDir}/cdr-password`,
     buildDir: `.e2e-build/${port}`,
   };
 }

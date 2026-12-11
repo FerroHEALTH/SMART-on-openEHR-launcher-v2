@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { defineConfig, devices } from "@playwright/test";
+import { e2eLauncherEnv } from "./tests/e2e-support/launcher-env";
 import { e2ePort } from "./tests/e2e-support/ports";
 import { e2eRunDirs } from "./tests/e2e-support/run-dirs";
 import {
@@ -23,25 +24,13 @@ process.env["LAUNCHER_SEAL_KEY_FILE"] = DIRS.sealKeyFile;
 // The journeys read EHRs from a local stub CDR (tests/stub-cdr/server.ts), never from a real one.
 const STUB_CDR_PORT = await e2ePort("LAUNCHER_E2E_STUB_CDR_PORT");
 const STUB_CDR_AUTHORIZATION = basicAuthorization(STUB_CDR_USERNAME, STUB_CDR_PASSWORD);
-const CDR_PASSWORD_FILE = `${DIRS.keysDir}/cdr-password`;
+const CDR_PASSWORD_FILE = DIRS.cdrPasswordFile;
 // A second launcher on the same build reads the bundled fixture, whose 24 EHRs fill more than one
 // page of the EHR picker.
 const FULL_FIXTURE_PORT = await e2ePort("LAUNCHER_E2E_FULL_FIXTURE_PORT");
 const FULL_FIXTURE_URL = `http://localhost:${FULL_FIXTURE_PORT}`;
-const launcherEnv = (port: number, origin: string, fixtureFile: string) => ({
-  NODE_ENV: "production",
-  LAUNCHER_BUILD_DIR: DIRS.buildDir,
-  PORT: String(port),
-  LAUNCHER_ORIGIN: origin,
-  LAUNCHER_SIGNING_KEY_FILE: DIRS.signingKeyFile,
-  LAUNCHER_SEAL_KEY_FILE: DIRS.sealKeyFile,
-  LAUNCHER_FIXTURE_FILE: fixtureFile,
-  CDR_BASE_URL: `http://127.0.0.1:${STUB_CDR_PORT}/rest/openehr/v1`,
-  CDR_AUTH: "basic",
-  CDR_USERNAME: STUB_CDR_USERNAME,
-  CDR_PASSWORD_FILE,
-  CDR_REQUEST_TIMEOUT_MS: "5000",
-});
+const launcherEnv = (port: number, origin: string, fixtureFile: string) =>
+  e2eLauncherEnv({ dirs: DIRS, port, origin, fixtureFile, cdrPort: STUB_CDR_PORT });
 
 export default defineConfig({
   testDir: "tests/e2e",
