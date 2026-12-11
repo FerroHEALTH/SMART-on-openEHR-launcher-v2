@@ -1572,11 +1572,15 @@ The pickers are controlled components exported from
 
 Each takes `onChange` with the whole new value, reads its list through the
 Query cache (`pickerQueries` in `src/server/pickers/queries.ts`), and holds
-its own `Suspense` boundary. The launch form (#25) embeds them, binds them to
-`ehrIds`, `practitionerIds` and the episode choice, and resets the episode
-when the picked EHR changes. Until then they stand on the page
-`/launch-context`, which keeps the launch type and the picks in the search
-params `launch`, `ehr`, `practitioner`, `episode` and `askEpisode`.
+its own `Suspense` boundary. The launch form (#25) embeds `EhrField`, the
+`PractitionerCombobox` and the `EpisodePicker`, binds them to `ehrIds`,
+`practitionerIds` and `episodeId`, and resets the episode when the picked EHR
+changes. The launch options hold no "ask during the launch" episode: with no
+`episodeId`, the authorize step asks for one when the app requests
+`launch/episode`, so the form stores "Ask during the launch" as no episode.
+The page `/launch-context` still shows the pickers on their own, keeping the
+launch type and the picks in the search params `launch`, `ehr`,
+`practitioner`, `episode` and `askEpisode`.
 
 **The launch form (#25).** The home page is the launch form, laid out to
 the design on #25: two tabs, "Launch" and "Client registration", and a
@@ -1617,7 +1621,7 @@ design.
 - **Scopes.** The launch options carry no requested scope, so the scope field
   is the registered client's allowed scopes, checked against the scope
   grammar (section 3.1). An open client has none.
-- **The pickers** of #26 fill the same EHR, practitioner and episode fields.
+- **The pickers** of #26 are the EHR, practitioner and episode fields.
 
 ## 4. The configuration model
 

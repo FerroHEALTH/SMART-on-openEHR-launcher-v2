@@ -216,12 +216,12 @@ function checkInteractiveForm(values: LaunchFormValues, issues: LaunchFormIssue[
   if (values.launchType === "ehr" && ehrIds.length !== 1) {
     issues.push({
       field: "ehrIds",
-      message: "An EHR launch opens with one EHR: enter exactly one EHR id",
+      message: "An EHR launch opens with one EHR: pick exactly one EHR with Browse EHRs",
     });
   } else if (values.episodeId.trim() !== "" && ehrIds.length !== 1) {
     issues.push({
       field: "episodeId",
-      message: "An episode belongs to one EHR: enter exactly one EHR id, or clear the episode",
+      message: "An episode belongs to one EHR: pick exactly one EHR, or choose No episode",
     });
   }
   if (values.skipLogin) {
@@ -324,7 +324,10 @@ export function toLaunchRequest(
   const [ehrId] = options.ehrIds;
   if (ehrId === undefined) {
     return err([
-      { field: "ehrIds", message: "An EHR launch opens with one EHR: enter exactly one EHR id" },
+      {
+        field: "ehrIds",
+        message: "An EHR launch opens with one EHR: pick exactly one EHR with Browse EHRs",
+      },
     ]);
   }
   return ok({

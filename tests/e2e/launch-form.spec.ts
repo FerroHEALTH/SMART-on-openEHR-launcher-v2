@@ -47,12 +47,33 @@ test.describe("the launch form", () => {
       "Practitioner EHR launch",
     );
 
-    const ehr = page.getByRole("textbox", { name: "EHR", exact: true });
-    await tabTo(page, ehr);
-    await page.keyboard.type(EHR_1);
-    const episode = page.getByRole("textbox", { name: "Episode" });
+    const browse = page.getByRole("button", { name: "Browse EHRs" });
+    await tabTo(page, browse);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("searchbox", { name: "Search EHRs" })).toBeFocused();
+    await page.keyboard.type("lotte");
+    // An EHR launch opens one EHR, so the dialog offers radio items.
+    const lotte = dialog.getByRole("radio", { name: /^Select Lotte Brandsma/ });
+    await tabTo(page, lotte);
+    await page.keyboard.press("Space");
+    await expect(lotte).toBeChecked();
+    await tabTo(page, dialog.getByRole("button", { name: "Use this EHR" }));
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(browse).toBeFocused();
+
+    const episode = page.getByRole("combobox", { name: "Episode" });
     await tabTo(page, episode);
-    await page.keyboard.type(EPISODE_1);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("option", { name: "No episode" })).toBeFocused();
+    // Radix moves the focus after the key is up, so the journey waits for each step.
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: "Ask during the launch" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: /Cardiology outpatient episode/ })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/episodeId=episodes%2Fepisode-1/);
     const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
     await tabTo(page, launchUrl);
     await page.keyboard.type(APP_LAUNCH_URL);
@@ -116,7 +137,12 @@ test.describe("the launch form", () => {
   }) => {
     await page.goto("/");
     await page.getByRole("textbox", { name: "Your app's launch URL" }).fill(APP_LAUNCH_URL);
-    await page.getByRole("textbox", { name: "EHR", exact: true }).fill(EHR_1);
+    await page.getByRole("button", { name: "Browse EHRs" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("radio", { name: /^Select Lotte Brandsma/ })
+      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Use this EHR" }).click();
     await page.getByRole("switch", { name: "Skip the consent screen" }).click();
     await page.getByRole("tab", { name: "Client registration" }).click();
     await expect(page).toHaveURL(/skipConsent=true/);
@@ -131,7 +157,7 @@ test.describe("the launch form", () => {
     );
     await page.getByRole("tab", { name: "Launch", exact: true }).click();
     await expect(page).not.toHaveURL(/tab=/);
-    await expect(page.getByRole("textbox", { name: "EHR", exact: true })).toHaveValue(EHR_1);
+    await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
     await expect(page.getByRole("switch", { name: "Skip the consent screen" })).toBeChecked();
     await expect(statusLine(page)).toContainText("Ready.");
   });
@@ -154,12 +180,12 @@ test.describe("the launch form", () => {
     await expect(page.getByText("Enter the app's launch URL to launch it")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Launch", exact: true }).click();
-    const ehr = page.getByRole("textbox", { name: "EHR", exact: true });
-    await expect(ehr).toBeFocused();
-    await expect(ehr).toHaveAttribute("aria-invalid", "true");
-    await expect(ehr).toHaveAccessibleDescription(
-      /An EHR launch opens with one EHR: enter exactly one EHR id/,
-    );
+    await expect(page.getByRole("button", { name: "Browse EHRs" })).toBeFocused();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "An EHR launch opens with one EHR: pick exactly one EHR" }),
+    ).toBeVisible();
     const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
     await expect(launchUrl).toHaveAccessibleDescription(/Enter the app's launch URL to launch it/);
     await expectNoAxeViolations(page);
@@ -232,7 +258,7 @@ test.describe("the launch form", () => {
       jwksUrl: "https://service.example.test/jwks",
     });
     await page.goto(`/?${search.toString()}`);
-    await expect(page.getByRole("textbox", { name: "EHR", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Browse EHRs" })).toHaveCount(0);
     await expect(page.getByRole("switch")).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).toHaveValue(/\/sim\//);
     await expectNoAxeViolations(page);

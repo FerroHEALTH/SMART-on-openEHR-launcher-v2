@@ -4,7 +4,9 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
 import { z } from "zod";
+import { onlyEhrId } from "@/components/launch/context-pickers";
 import { LaunchForm } from "@/components/launch/launch-form";
+import { PickerSkeleton } from "@/components/pickers/picker-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { REPOSITORY_URL } from "@/lib/build-info";
 import { toLaunchRequest } from "@/lib/launch/form-request";
@@ -16,6 +18,7 @@ import {
 } from "@/lib/launch/form-values";
 import { APP_NAME, pageTitle } from "@/lib/page-title";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
+import { pickerQueries } from "@/server/pickers/queries";
 
 const DOCS_URL = "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/";
 
@@ -33,13 +36,25 @@ export const Route = createFileRoute("/")({
   // The page URL carries only what differs from an empty form, so a shared link stays short.
   search: { middlewares: [stripSearchParams({ ...DEFAULT_LAUNCH_SEARCH, tab: "launch" })] },
   loaderDeps: ({ search }) => valuesOf(search),
-  loader: async ({ context, deps }) => {
-    // Values with a problem are shown in the form; only valid ones are encoded.
-    if (toLaunchRequest(deps).ok) {
-      await context.queryClient.ensureQueryData(launchOutputQueryOptions(deps));
-    }
+  loader: async ({ context: { queryClient }, deps }) => {
+    const only = onlyEhrId(deps.ehrIds);
+    // The episodes stream in behind the picker's own Suspense boundary.
+    if (only !== undefined) void queryClient.prefetchQuery(pickerQueries.episodeList(only));
+    await Promise.all([
+      queryClient.ensureQueryData(pickerQueries.ehrList()),
+      queryClient.ensureQueryData(pickerQueries.practitioners()),
+      // Values with a problem are shown in the form; only valid ones are encoded.
+      toLaunchRequest(deps).ok
+        ? queryClient.ensureQueryData(launchOutputQueryOptions(deps))
+        : undefined,
+    ]);
   },
   head: () => ({ meta: [{ title: pageTitle() }] }),
+  pendingComponent: () => (
+    <main id="main" className="mx-auto max-w-5xl px-4 py-8">
+      <PickerSkeleton label="Loading the launch form" rows={6} />
+    </main>
+  ),
   component: Home,
 });
 

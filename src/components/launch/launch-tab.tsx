@@ -16,6 +16,12 @@ import {
   launchKindParts,
   simulatedErrorChoices,
 } from "./choices";
+import {
+  EhrPickerField,
+  EpisodePickerField,
+  onlyEhrId,
+  PractitionerPickerField,
+} from "./context-pickers";
 import { launchFormOptions } from "./launch-form-options";
 
 const KIND_HELP = new Map(
@@ -31,7 +37,9 @@ export const LaunchTab = withForm({
   render: function LaunchTabRender({ form }) {
     const launchType = useStore(form.store, (state) => state.values.launchType);
     const userType = useStore(form.store, (state) => state.values.userType);
-    const ehrCount = useStore(form.store, (state) => splitList(state.values.ehrIds).length);
+    const ehrIds = useStore(form.store, (state) => state.values.ehrIds);
+    const ehrCount = splitList(ehrIds).length;
+    const onlyEhr = onlyEhrId(ehrIds);
     const practitionerCount = useStore(
       form.store,
       (state) => splitList(state.values.practitionerIds).length,
@@ -78,42 +86,18 @@ export const LaunchTab = withForm({
         </FieldGroup>
         {backend ? null : (
           <FieldGroup className="gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            {/* TODO(#26): the EHR picker dialog of the pickers work plugs in beside this field. */}
             <form.AppField name="ehrIds">
-              {(field) => (
-                <field.TextField
-                  label={ehr ? "EHR" : "EHRs"}
-                  description={
-                    ehr
-                      ? "The ehr_id the launch opens with."
-                      : "The EHRs the picker offers, separated by commas. Empty offers every demo EHR."
-                  }
-                  autoComplete="off"
-                  spellCheck={false}
-                />
+              {() => (
+                <EhrPickerField single={ehr} onPicked={() => form.setFieldValue("episodeId", "")} />
               )}
             </form.AppField>
             {patient ? null : (
               <form.AppField name="practitionerIds">
-                {(field) => (
-                  <field.TextField
-                    label="Practitioners"
-                    description="Ids separated by commas. Empty: the sign-in screen offers every practitioner."
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                )}
+                {() => <PractitionerPickerField />}
               </form.AppField>
             )}
             <form.AppField name="episodeId">
-              {(field) => (
-                <field.TextField
-                  label="Episode"
-                  description="Optional: the episode folder path, such as episodes/episode-1."
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              )}
+              {() => <EpisodePickerField ehrId={onlyEhr} />}
             </form.AppField>
           </FieldGroup>
         )}

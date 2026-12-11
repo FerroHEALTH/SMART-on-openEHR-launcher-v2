@@ -3,9 +3,9 @@
 
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
+import { STALE_TIME } from "@/lib/stale-time";
 import { launchRequestSchema } from "../../lib/launch/form-request";
 import type { LaunchFormValues } from "../../lib/launch/form-values";
-import { STALE_TIME } from "../../lib/query-config";
 import { systemClock } from "../clock";
 import { getLauncherOrigin } from "../config/runtime";
 import { getKeyRing } from "../keys/runtime";

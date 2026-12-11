@@ -74,9 +74,11 @@ export function LaunchForm({
       setTab(tabOf(field));
       // The tab switch renders first, so the focus waits for the next frame.
       requestAnimationFrame(() => {
-        const control =
-          document.getElementById(fieldControlId(field)) ??
-          document.querySelector<HTMLElement>(`[name="${field}"]`);
+        const holder = document.getElementById(fieldControlId(field));
+        // A picker's id names its wrapper, so the focus goes to its first control.
+        const control = holder?.matches("input, textarea, button, [tabindex]")
+          ? holder
+          : holder?.querySelector<HTMLElement>("input, textarea, button, [role='combobox']");
         control?.focus();
       });
     },

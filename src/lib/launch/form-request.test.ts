@@ -86,7 +86,7 @@ describe("toLaunchRequest for an EHR launch", () => {
 
   it("refuses two EHR ids, since the launch opens with one", () => {
     expect(messagesOf(ehrForm({ ehrIds: `${EHR_1}, ${EHR_2}` }), "ehrIds")).toEqual([
-      "An EHR launch opens with one EHR: enter exactly one EHR id",
+      "An EHR launch opens with one EHR: pick exactly one EHR with Browse EHRs",
     ]);
   });
 
@@ -237,7 +237,7 @@ describe("toLaunchRequest for the context and the options", () => {
     expect(issues(values)).toEqual([
       {
         field: "episodeId",
-        message: "An episode belongs to one EHR: enter exactly one EHR id, or clear the episode",
+        message: "An episode belongs to one EHR: pick exactly one EHR, or choose No episode",
       },
     ]);
   });
