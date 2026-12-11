@@ -417,7 +417,7 @@ test fails when a listed endpoint, scope or capability is not implemented
   "services": {
     "org.openehr.rest": {
       "baseUrl": "https://launch.ferrohealth.eu/openehr/rest/v1",
-      "description": "openEHR ITS-REST API of the FerroEHR sandbox CDR, behind the launcher's proxy. Tokens are signed with sandbox keys.",
+      "description": "openEHR ITS-REST API of the configured CDR, behind the launcher's proxy. Tokens are signed with sandbox keys.",
       "version": "1.1.0",
       "documentation": "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0"
     }
@@ -425,11 +425,20 @@ test fails when a listed endpoint, scope or capability is not implemented
 }
 ```
 
-- `issuer`, `jwks_uri`, `authorization_endpoint`, `token_endpoint`,
-  `grant_types_supported`, `capabilities` and
+- `token_endpoint`, `grant_types_supported`, `capabilities` and
   `code_challenge_methods_supported` are REQUIRED by `sal conformance`,
   "Metadata"; `services` with `org.openehr.rest` is required by `soe
   master04`, "Services".
+- `issuer` and `jwks_uri` are CONDITIONAL (`sal conformance`, "Metadata"):
+  `issuer` is "Required if the server's capabilities include
+  `sso-openid-connect`; otherwise, omitted", and `jwks_uri` is required
+  under the same condition and otherwise optional. The launcher lists
+  `issuer` only while it advertises `sso-openid-connect`, and lists
+  `jwks_uri` always, because the key set it names is served whatever the
+  capabilities. `authorization_endpoint` is CONDITIONAL on `launch-ehr` or
+  `launch-standalone`.
+- The `services` `description` names the configured CDR, never a product:
+  the CDR behind the proxy is configuration.
 - `scopes_supported` follows the ceiling of section 3.1. The example in
   `soe master04` lists the FHIR scopes `patient/*.rs` and `user/*.rs`, which
   the launcher does not offer (upstream report, section 7).

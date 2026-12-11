@@ -38,13 +38,14 @@ and the [issues](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/iss
 
 The server refuses to start without its sealing key and `LAUNCHER_ORIGIN`,
 the external origin every issuer and discovery URL is built from. Generate
-sandbox keys into `.keys/`, which git ignores, and point the server at them:
+sandbox keys into `.keys/`, which git ignores, and load the environment the
+script prints, which sets `LAUNCHER_ORIGIN` to `http://localhost:3000`
+(`--port=<port>` changes the port):
 
 ```sh
 pnpm install
 pnpm keys:generate --print-env > .keys.env
 set -a && . ./.keys.env && set +a
-export LAUNCHER_ORIGIN=http://localhost:3000
 pnpm dev
 ```
 

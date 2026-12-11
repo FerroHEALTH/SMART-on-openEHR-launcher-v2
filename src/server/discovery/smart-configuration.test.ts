@@ -11,6 +11,7 @@ import {
   CAPABILITIES,
   ENDPOINT_FEATURES,
   ENDPOINT_PATHS,
+  GRANT_TYPES,
   SCOPES,
   type SmartConfiguration,
   smartConfigurationSchema,
@@ -129,6 +130,26 @@ describe("buildSmartConfiguration with features pending", () => {
     expect(document.issuer).toBeUndefined();
     expect(document.capabilities).not.toContain("sso-openid-connect");
     expect(document.scopes_supported).not.toContain("openid");
+  });
+
+  describe("grant_types_supported (SMART App Launch 2.2, Conformance, Metadata)", () => {
+    it("lists client_credentials on the client-credentials feature alone, for Backend Services", () => {
+      expect(GRANT_TYPES.find((grant) => grant.value === "client_credentials")?.requires).toEqual([
+        "client-credentials",
+      ]);
+      const document = buildSmartConfiguration(ISSUER, new Set<Feature>(["client-credentials"]));
+      expect(document.grant_types_supported).toEqual(["client_credentials"]);
+    });
+
+    it("drops client_credentials without the client-credentials feature", () => {
+      const document = buildSmartConfiguration(ISSUER, without("client-credentials"));
+      expect(document.grant_types_supported).toEqual(["authorization_code"]);
+    });
+
+    it("lists authorization_code with the token feature, for SMART App Launch", () => {
+      const document = buildSmartConfiguration(ISSUER, new Set<Feature>(["token"]));
+      expect(document.grant_types_supported).toEqual(["authorization_code"]);
+    });
   });
 
   it.each(Object.keys(FEATURES).filter((key): key is Feature => key in FEATURES))(
