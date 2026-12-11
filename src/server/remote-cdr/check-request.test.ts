@@ -84,7 +84,7 @@ describe("runCheckRequest (docs/architecture.md 3.12)", () => {
     expect(stub.seen).toHaveLength(0);
   });
 
-  it("answers 403 to a request from another origin (ASVS 3.5.1)", async () => {
+  it("answers 403 to a request from another origin (ASVS 5.0 3.5.1)", async () => {
     for (const origin of [undefined, "https://evil.example.org", "null"]) {
       const outcome = await runCheckRequest(
         { baseUrl: baseUrl(), credential: { kind: "none" } },

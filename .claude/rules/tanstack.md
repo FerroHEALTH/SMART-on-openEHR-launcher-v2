@@ -221,7 +221,7 @@ devDependencies.
 A development-only route throws `notFound()` in `beforeLoad` unless a server
 function that reads `NODE_ENV` at request time allows it, so the page is
 served in development and in the e2e build and is a 404 in production
-(ASVS V13.4). Never gate a page on `import.meta.env.DEV`; that is for code
+(ASVS 5.0 13.4.2). Never gate a page on `import.meta.env.DEV`; that is for code
 the production bundle must not contain at all, such as the devtools.
 
 ## SSR hygiene

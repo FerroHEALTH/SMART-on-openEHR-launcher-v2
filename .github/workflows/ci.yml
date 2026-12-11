@@ -502,7 +502,9 @@ jobs:
   # The vendored specifications under docs/specs/ still hash to the pins of
   # docs/VERSIONS.md and their PROVENANCE.md files, offline, and the guard
   # still refuses a tampered copy (.claude/rules/vendored-inputs.md). Every
-  # RFC cited in src/ and docs/architecture.md is vendored.
+  # RFC cited in src/ and docs/architecture.md is vendored, and every OWASP
+  # ASVS id cited there or under .claude/agents and .claude/rules exists in
+  # the vendored ASVS 5.0.0.
   vendored-specs:
     name: vendored-specs
     runs-on: ubuntu-latest
@@ -519,6 +521,8 @@ jobs:
           bash scripts/checks/versions.sh --self-test
           bash scripts/checks/rfc-citations.sh
           bash scripts/checks/rfc-citations.sh --self-test
+          bash scripts/checks/asvs-citations.sh
+          bash scripts/checks/asvs-citations.sh --self-test
 
   # ── 6. The container image ──────────────────────────────────────────────────
 

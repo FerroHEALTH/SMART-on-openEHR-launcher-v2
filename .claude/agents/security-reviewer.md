@@ -56,8 +56,11 @@ server") and `ci-cd.md`. The authorities, never their blog summaries:
   threats the protocol texts leave to the implementer.
 - **OWASP ASVS 5.0.0**
   (<https://owasp.org/www-project-application-security-verification-standard/>):
-  cite the requirement id (`V<chapter>.<section>.<item>`) after reading its
-  text in the published 5.0.0 release; never cite an id from memory. The
+  cite the requirement as `ASVS 5.0 <chapter>.<section>.<requirement>`
+  after reading its text in the vendored 5.0.0 release under
+  `docs/specs/owasp-asvs/5.0/en/`; never cite an id from memory.
+  `scripts/checks/asvs-citations.sh` refuses an id that text does not
+  define, and a section or requirement id without the edition. The
   same holds for every RFC 9700 section number below: confirm it in the
   text before you cite it. The chapters
   that matter most here are V1 (encoding and sanitisation, SSRF), V3 (web
