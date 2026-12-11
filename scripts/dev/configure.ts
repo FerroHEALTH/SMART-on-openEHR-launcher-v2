@@ -8,7 +8,7 @@
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { transportFetch } from "../../src/server/cdr/fetch.ts";
-import { cdrTrustAgent } from "../../src/server/cdr/trust.ts";
+import { agentFor } from "../../src/server/cdr/trust.ts";
 import { CDR_CHECK_TIMEOUT_MS } from "./check-cdr.ts";
 import { type Ask, ConfigureError, parseConfigureArgs, runConfigure } from "./configure-lib.ts";
 
@@ -67,13 +67,15 @@ try {
     ask: terminal?.ask,
     readStdin,
     stdinIsTerminal: process.stdin.isTTY === true,
-    // The check goes through the server's own transport, with the trust anchors of CDR_CA_FILE.
-    cdrFetch: (ca) =>
-      transportFetch({
+    // The check goes through the server's own transport and agent rules.
+    cdrFetch: (trust) => {
+      const agent = agentFor(trust);
+      return transportFetch({
         connectTimeoutMs: CDR_CHECK_TIMEOUT_MS,
         requestTimeoutMs: CDR_CHECK_TIMEOUT_MS,
-        ...(ca === undefined ? {} : { agent: cdrTrustAgent(ca) }),
-      }),
+        ...(agent === undefined ? {} : { agent }),
+      });
+    },
     env: process.env,
     log: (line) => process.stdout.write(`${line}\n`),
   });

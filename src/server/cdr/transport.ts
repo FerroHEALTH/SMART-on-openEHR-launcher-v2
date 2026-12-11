@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+  type Agent,
   type ClientRequest,
   request as httpRequest,
   type IncomingHttpHeaders,
   type IncomingMessage,
   type RequestOptions,
 } from "node:http";
-import { type Agent, request as httpsRequest } from "node:https";
+import { request as httpsRequest } from "node:https";
 import { Socket } from "node:net";
 import type { Readable } from "node:stream";
 

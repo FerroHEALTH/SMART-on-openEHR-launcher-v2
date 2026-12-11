@@ -1,14 +1,20 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Agent } from "node:https";
+import type { Agent } from "node:http";
 import { inspect } from "node:util";
 import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
 import { ConfigError } from "../config/config-error";
 import { readSecret, type SecretSource, secretSource } from "../config/secret-source";
 import { type ItsRestVersion, SUPPORTED_ITS_REST_VERSIONS } from "./its-rest-version";
-import { cdrTrustAgent, parseCaBundle, plaintextBasicProblem } from "./trust";
+import {
+  cdrTrustAgent,
+  parseCaBundle,
+  plaintextBasicReach,
+  privateOnlyAgent,
+  type Resolver,
+} from "./trust";
 
 /** Reads a whole file as UTF-8 text; injected so tests need no disk. */
 export type ReadTextFile = (path: string) => Promise<string>;
@@ -105,8 +111,9 @@ export interface CdrConfig {
   /** The longest a remote CDR may take to send its response headers (SSRF R12); unset otherwise. */
   readonly headersTimeoutMs?: number | undefined;
   /**
-   * The agent that opens every connection: the guarded agent of a remote CDR, or the agent that
-   * adds `CDR_CA_FILE` to the trust store of the configured CDR. Unset uses Node's own agent.
+   * The agent that opens every connection: the guarded agent of a remote CDR; for the configured
+   * CDR, the agent that adds `CDR_CA_FILE` to the trust store, or the private-only agent of a
+   * single-label `http:` host with a Basic login. Unset uses Node's own agent.
    */
   readonly agent?: Agent | undefined;
   /**
@@ -232,9 +239,8 @@ function transportProblems(
   vars: { readonly CDR_AUTH: "basic" | "none"; readonly CDR_CA_FILE?: string | undefined },
 ): string[] {
   const problems: string[] = [];
-  const plaintext =
-    vars.CDR_AUTH === "basic" ? plaintextBasicProblem(url, "CDR_BASE_URL") : undefined;
-  if (plaintext !== undefined) problems.push(plaintext);
+  const reach = vars.CDR_AUTH === "basic" ? plaintextBasicReach(url, "CDR_BASE_URL") : ok("free");
+  if (!reach.ok) problems.push(reach.error);
   if (vars.CDR_CA_FILE !== undefined && url.protocol !== "https:") {
     problems.push(
       "CDR_CA_FILE is set, but CDR_BASE_URL uses http, so no certificate is checked: use https or unset CDR_CA_FILE",
@@ -272,6 +278,7 @@ async function loadCaAgent(path: string, readTextFile: ReadTextFile): Promise<Ag
 export async function loadCdrConfig(
   env: Readonly<Record<string, string | undefined>>,
   readTextFile: ReadTextFile,
+  resolve?: Resolver,
 ): Promise<CdrConfig> {
   const parsed = cdrEnvironmentSchema.safeParse(env);
   const password = secretSource(env, "CDR_PASSWORD");
@@ -294,8 +301,14 @@ export async function loadCdrConfig(
   const source: SecretSource = password.ok ? password.value : { kind: "unset" };
   if (password.ok) problems.push(...credentialProblems(vars.CDR_AUTH, vars.CDR_USERNAME, source));
   if (!baseUrl.ok || !publicBaseUrl.ok || problems.length > 0) refuse(problems);
+  const reach =
+    vars.CDR_AUTH === "basic" ? plaintextBasicReach(new URL(baseUrl.value), "CDR_BASE_URL") : null;
   const agent =
-    vars.CDR_CA_FILE === undefined ? undefined : await loadCaAgent(vars.CDR_CA_FILE, readTextFile);
+    vars.CDR_CA_FILE !== undefined
+      ? await loadCaAgent(vars.CDR_CA_FILE, readTextFile)
+      : reach?.ok === true && reach.value === "private-only"
+        ? privateOnlyAgent(resolve)
+        : undefined;
 
   const settings = {
     baseUrl: baseUrl.value,

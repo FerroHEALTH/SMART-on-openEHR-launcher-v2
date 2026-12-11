@@ -157,9 +157,12 @@ export const INTROSPECTION_AUTH_SIGNING_ALGS: readonly Gated<"RS384" | "ES384">[
   { value: "ES384", requires: ["introspection", "private-key-jwt"] },
 ];
 
-/** The documentation of the ITS-REST release the proxy speaks. */
-const OPENEHR_REST_DOCUMENTATION =
-  "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0";
+/** The ITS-REST release the proxy's checks follow, documented while the CDR's is unknown. */
+const PROXY_ITS_REST_RELEASE = "1.1.0";
+
+/** Returns the specification page of an ITS-REST release. */
+const itsRestDocumentation = (release: string) =>
+  `https://specifications.openehr.org/releases/ITS-REST/Release-${release}`;
 // TODO(#22): name the configured CDR in the description once the proxy reads its configuration.
 const OPENEHR_REST_DESCRIPTION =
   "openEHR ITS-REST API of the configured CDR, behind the launcher's proxy. Tokens are signed with sandbox keys.";
@@ -416,7 +419,7 @@ export function buildSmartConfiguration(
                 ? OPENEHR_REST_DESCRIPTION
                 : `Launcher proxy to the openEHR CDR at ${service.remoteBaseUrl}`,
             ...(service.version === undefined ? {} : { version: service.version }),
-            documentation: OPENEHR_REST_DOCUMENTATION,
+            documentation: itsRestDocumentation(service.version ?? PROXY_ITS_REST_RELEASE),
           },
         }
       : undefined,

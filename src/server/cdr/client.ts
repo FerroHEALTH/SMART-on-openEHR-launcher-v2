@@ -131,6 +131,20 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
       // NOTE: no specification governs this: our own design; a fetch that already names the
       // problem (a refused redirect of a remote CDR) keeps its own message.
       if (cause instanceof CdrError) throw cause;
+      if (cause instanceof CdrTransportError && cause.kind === "refused-address") {
+        throw new CdrError(
+          "unreachable",
+          `The configured CDR cannot be reached (${request}): ${cause.message}.`,
+          { cause },
+        );
+      }
+      if (cause instanceof CdrTransportError && cause.kind === "too-large") {
+        throw new CdrError(
+          "malformed-response",
+          `The configured CDR's answer to ${request} is too large: ${cause.message}.`,
+          { cause },
+        );
+      }
       if (cause instanceof CdrTransportError && cause.kind === "connect-timeout") {
         throw new CdrError(
           "timeout",

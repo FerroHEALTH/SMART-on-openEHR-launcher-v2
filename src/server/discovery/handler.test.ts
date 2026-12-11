@@ -75,7 +75,12 @@ describe("serveDiscovery under the plain issuer", () => {
       { ...context(ALL_FEATURES), configuredCdrVersion: () => Promise.resolve("1.0.3") },
     );
     expect(await response.json()).toMatchObject({
-      services: { "org.openehr.rest": { version: "1.0.3" } },
+      services: {
+        "org.openehr.rest": {
+          version: "1.0.3",
+          documentation: "https://specifications.openehr.org/releases/ITS-REST/Release-1.0.3",
+        },
+      },
     });
   });
 

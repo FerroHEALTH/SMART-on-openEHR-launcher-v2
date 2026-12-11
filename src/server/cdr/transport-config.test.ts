@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { Agent as HttpsAgent } from "node:https";
+import { BlockList } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   conformingCdr,
@@ -9,6 +11,7 @@ import {
   testTlsIdentity,
 } from "../../../tests/fixtures/https-stub";
 import { ConfigError } from "../config/config-error";
+import { createRemoteAgent, publicNetwork, REMOTE_LIMITS } from "../remote-cdr/network";
 import { createCdrClient } from "./client";
 import { type CdrConfig, loadCdrConfig } from "./config";
 import { transportFetch } from "./fetch";
@@ -128,12 +131,14 @@ describe("CDR_CA_FILE", () => {
 
   it("adds every certificate of the bundle to Node's default trust store", async () => {
     const config = await loadCdrConfig({ ...basic(HTTPS_BASE), CDR_CA_FILE: "/bundle.pem" }, disk);
-    const ca = config.agent?.options.ca;
+    const agent = config.agent;
+    expect(agent).toBeInstanceOf(HttpsAgent);
+    const ca = agent instanceof HttpsAgent ? agent.options.ca : undefined;
     expect(Array.isArray(ca) ? ca.slice(-2) : ca).toEqual([
       stranger.cert.trim(),
       identity.cert.trim(),
     ]);
-    expect(config.agent?.options.rejectUnauthorized).toBe(true);
+    expect(agent instanceof HttpsAgent && agent.options.rejectUnauthorized).toBe(true);
   });
 });
 
@@ -198,6 +203,39 @@ describe("a configured CDR on a private CA", () => {
     ["a CA file that holds another CA", "/stranger.pem"],
   ])("refuses its certificate with %s", async (_, caFile) => {
     const error = await options(await configWith(caFile)).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+    expect(error).toBeInstanceOf(CdrTransportError);
+    expect(error).toMatchObject({ kind: "unreachable" });
+  });
+});
+
+describe("a CDR a developer names, signed by the CDR_CA_FILE CA (SSRF R10)", () => {
+  let stub: HttpsStub;
+
+  beforeAll(async () => {
+    stub = await startHttpsStub(identity, conformingCdr);
+  });
+
+  afterAll(() => stub.close());
+
+  it("is refused, because CDR_CA_FILE trusts the configured CDR alone", async () => {
+    const configured = await loadCdrConfig({ ...basic(HTTPS_BASE), CDR_CA_FILE: "/ca.pem" }, disk);
+    expect(configured.agent).toBeDefined();
+    const agent = createRemoteAgent({
+      ...publicNetwork(new BlockList()),
+      resolve: () => Promise.resolve([{ address: "127.0.0.1", family: 4 }]),
+      addressAllowed: () => true,
+    });
+    const error = await sendToCdr(
+      {
+        method: "OPTIONS",
+        url: new URL(`https://localhost:${stub.port}/openehr/rest/v1/`),
+        headers: {},
+      },
+      { ...REMOTE_LIMITS, agent },
+    ).then(
       () => undefined,
       (thrown: unknown) => thrown,
     );

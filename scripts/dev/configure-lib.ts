@@ -9,7 +9,7 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path";
 import { parseArgs, parseEnv } from "node:util";
 import type { Fetch } from "../../src/server/cdr/client.ts";
-import { parseCaBundle, plaintextBasicProblem } from "../../src/server/cdr/trust.ts";
+import { type CdrTrust, parseCaBundle, plaintextBasicReach } from "../../src/server/cdr/trust.ts";
 import { checkCdr } from "./check-cdr.ts";
 import { ENV_HEADER, ENV_SECTIONS, type EnvValues, renderEnv } from "./env-template.ts";
 
@@ -148,8 +148,8 @@ export interface ConfigureIo {
   /** Whether standard input is a terminal, where `--cdr-password-stdin` has no pipe to read. */
   readonly stdinIsTerminal: boolean;
   readonly log: (line: string) => void;
-  /** Returns the `fetch` of the CDR check, trusting `ca` besides the defaults; tests pass the stub CDR. */
-  readonly cdrFetch: (ca: readonly string[] | undefined) => Fetch;
+  /** Returns the `fetch` of the CDR check under the CDR's trust rules; tests pass the stub CDR. */
+  readonly cdrFetch: (trust: CdrTrust) => Fetch;
   /** The environment `pnpm configure` runs in, which `pnpm dev` started there inherits. */
   readonly env: Readonly<Record<string, string | undefined>>;
 }
@@ -264,6 +264,8 @@ interface CdrChoice {
   readonly password?: string;
   /** The path of `CDR_CA_FILE` and the certificates it holds. */
   readonly ca?: { readonly path: string; readonly certificates: readonly string[] };
+  /** Whether a single-label `http:` host with a Basic login may resolve only privately. */
+  readonly privateOnly?: boolean;
 }
 
 async function chooseCdr(
@@ -297,8 +299,8 @@ async function chooseCdr(
   }
   const ca = await chooseCa(io.root, url, options.cdrCaFile ?? login?.env["CDR_CA_FILE"]);
   if (auth === "none") return { url, auth, ...ca };
-  const plaintext = plaintextBasicProblem(new URL(url), "the CDR URL");
-  if (plaintext !== undefined) throw new ConfigureError(plaintext);
+  const reach = plaintextBasicReach(new URL(url), "the CDR URL");
+  if (!reach.ok) throw new ConfigureError(reach.error);
   if (url === SANDBOX_CDR_URL && !hinted) io.log(SANDBOX_LOGIN_HINT);
 
   let username = options.cdrUsername ?? login?.env["CDR_USERNAME"];
@@ -328,7 +330,7 @@ async function chooseCdr(
       "basic sign-in needs a CDR password: pass --cdr-password-stdin, or --cdr-auth none",
     );
   }
-  return { url, auth, username, password, ...ca };
+  return { url, auth, username, password, ...ca, privateOnly: reach.value === "private-only" };
 }
 
 /** Reads the CA file a run names, refusing it as the server would; no path takes none. */
@@ -507,7 +509,10 @@ export async function runConfigure(argv: readonly string[], io: ConfigureIo): Pr
         : []),
       ...describeExportedVariables(io.env, { ...values }),
       "",
-      await checkCdr(cdr, io.cdrFetch(cdr.ca?.certificates)),
+      await checkCdr(
+        cdr,
+        io.cdrFetch({ ca: cdr.ca?.certificates, privateOnly: cdr.privateOnly === true }),
+      ),
       "",
       `Next: pnpm dev, then open ${values.LAUNCHER_ORIGIN}`,
     ].join("\n"),

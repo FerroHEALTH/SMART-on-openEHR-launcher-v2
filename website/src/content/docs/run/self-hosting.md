@@ -83,7 +83,7 @@ listen on 3000 unless you set `PORT`.
 | `LAUNCHER_SIGNING_KEY_FILE` | no | the RSA signing key, PKCS #8 PEM, at least 2048 bits; unset, the server generates one at each start |
 | `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` | no | the previous signing key, still published in the key set until its tokens expire |
 | `CDR_BASE_URL` | yes | the CDR's full ITS-REST root, ending in `/v1`; the pickers read it now, and the proxy will forward only below it |
-| `CDR_AUTH` | yes | `basic` or `none` |
+| `CDR_AUTH` | yes | `basic` or `none`; with `basic`, an `http` `CDR_BASE_URL` must name a loopback address, `localhost`, or a single-label name such as a Compose service, and the launcher connects to that name only at a loopback or private address |
 | `CDR_USERNAME` | with `basic` | the launcher's own CDR user |
 | `CDR_PASSWORD` or `CDR_PASSWORD_FILE` | one of them, with `basic` | the launcher's own CDR password, or a file that holds it; secret |
 | `CDR_REQUEST_TIMEOUT_MS` | no, default `30000` | the bound on each CDR read |
@@ -108,7 +108,7 @@ The public instance's compose file already sets the `CDR_*` values.
 | `CDR_CONNECT_TIMEOUT_MS`, `CDR_MAX_RESPONSE_BYTES`, `CDR_MAX_REQUEST_BYTES` | limits on every CDR call and on the request bodies the proxy reads |
 | `CDR_ADL2_TEMPLATES`, `CDR_STORED_QUERIES` | what the configured CDR supports |
 | `CDR_CA_FILE` | a PEM bundle of the private CA the configured CDR's certificate chains to, added to Node's default trust store for every call to that CDR; it needs an `https` `CDR_BASE_URL`, holds only `CERTIFICATE` blocks, and never applies to a CDR a developer names |
-| `CDR_ITS_REST_VERSION` | `1.0.2`, `1.0.3` or `1.1.0`: the ITS-REST release discovery names for the configured CDR; unset, the launcher reads `restapi_specs_version` from the CDR's `OPTIONS /` and leaves `version` out while it cannot |
+| `CDR_ITS_REST_VERSION` | `1.0.2`, `1.0.3` or `1.1.0`: the ITS-REST release discovery names for the configured CDR; unset, the launcher reads `restapi_specs_version` from the CDR's `OPTIONS /` (waiting at most 2 s, and asking again 60 s after a failure) and leaves `version` out while it cannot |
 | `REMOTE_CDR_MODE` | `off`, `open` or `session`: whether a developer may name a CDR; default `off` |
 | `REMOTE_CDR_SEAL_KEY` or `REMOTE_CDR_SEAL_KEY_FILE`, and their `_PREVIOUS` forms | the secret key that seals a named CDR's credential |
 | `REMOTE_CDR_ALLOW_HOSTS`, `REMOTE_CDR_DENY_CIDRS`, `REMOTE_CDR_ALLOWED_PORTS` | which named CDRs the instance may reach |
