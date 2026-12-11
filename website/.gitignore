@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# Astro build output and caches
+/dist/
+/.astro/
+
+# Playwright output and the pinned lychee binary
+/test-results/
+/playwright-report/
+/.bin/

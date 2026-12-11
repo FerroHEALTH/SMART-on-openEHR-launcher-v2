@@ -40,7 +40,9 @@
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install --with-deps chromium",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "keys:generate": "node scripts/dev/generate-sandbox-keys.mjs"
+    "keys:generate": "node scripts/dev/generate-sandbox-keys.mjs",
+    "docs:dev": "pnpm --filter @smart-on-openehr-launcher/website dev",
+    "docs:build": "pnpm --filter @smart-on-openehr-launcher/website build"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

@@ -8,6 +8,7 @@
 **A developer sandbox for SMART on openEHR apps: launch your app against a mock authorization server and an openEHR CDR with demo data.**
 
 [Public instance (coming soon)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) ·
+[Documentation](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/) ·
 [Architecture](docs/architecture.md) ·
 [Run it locally](#run-it-locally) ·
 [Milestones](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestones) ·
@@ -21,13 +22,13 @@
   - with the OCI image (#31) and the release pipeline (#33): GHCR image;
   - with the deploy (#34): replace "public instance: coming soon" with a
     live status badge for https://launch.ferrohealth.eu;
-  - with the user documentation (#35): Docs, if it gets a site;
   - a coverage service badge and OpenSSF Best Practices only once the
     project is registered with them.
 -->
 
 **Build and release**<br>
 [![CI](https://img.shields.io/github/actions/workflow/status/FerroHEALTH/SMART-on-openEHR-launcher-v2/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/github/actions/workflow/status/FerroHEALTH/SMART-on-openEHR-launcher-v2/docs.yml?branch=main&logo=astro&logoColor=white&label=docs)](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTEyIDN2MThNNyAyMWgxME00IDdoMTZNNCA3TDEgMTRhMyAzIDAgMCAwIDYgMFpNMjAgN2wtMyA3YTMgMyAwIDAgMCA2IDBaIi8%2BPC9zdmc%2B)](LICENSE)
 [![Public instance: coming soon](https://img.shields.io/badge/public%20instance-coming%20soon-lightgrey?logo=googlechrome&logoColor=white)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4)
 
@@ -236,11 +237,15 @@ CDR and the options for a CDR you name) is in
 | [`src/components/`](src/components/) | React components; the shadcn/ui components sit under `ui/` |
 | [`tests/`](tests/) | Vitest unit tests, Playwright journeys with the axe scan, and fixtures |
 | [`docs/`](docs/) | the architecture, the version pins and the vendored specifications |
+| [`website/`](website/) | the documentation site (Astro Starlight), published to GitHub Pages; `pnpm docs:dev` runs it locally |
 | [`scripts/`](scripts/) | the local key script, the vendoring scripts, CI checks and tracker helpers |
 | [`changelog.d/`](changelog.d/) | changelog fragments, assembled into `CHANGELOG.md` at each release |
 
 ## Documentation
 
+- [Documentation site](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/): how to launch an app
+  against the sandbox, the scopes, the endpoints, the errors and how to run
+  your own instance.
 - [Architecture](docs/architecture.md): the design of record, with the
   specification section behind each decision.
 - [Version pins](docs/VERSIONS.md): every specification and corpus version
