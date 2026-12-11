@@ -724,7 +724,7 @@ fi
 
 # Never delete the licence or the working discipline.
 if printf '%s' "$cmd" | grep -qE '(^|[;&|[:space:]])(git[[:space:]]+rm|rm)[^;|&]*(LICENSE|CLAUDE\.md)([[:space:]]|$|["'"'"';&|])'; then
-  echo "BLOCKED: LICENSE (the Business Source License 1.1, the project licence) and CLAUDE.md (the working discipline) must not be deleted." >&2
+  echo "BLOCKED: LICENSE (the Apache License 2.0, the project licence) and CLAUDE.md (the working discipline) must not be deleted." >&2
   exit 2
 fi
 
