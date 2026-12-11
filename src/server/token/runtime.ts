@@ -7,13 +7,25 @@ import { getLauncherOrigin } from "../config/runtime";
 import { IMPLEMENTED_FEATURES } from "../discovery/features";
 import type { IssuerPath } from "../discovery/handler";
 import { getKeyRing } from "../keys/runtime";
+import { systemResolver } from "../outbound/guarded-get";
 import { SpentIdStore } from "../spent-ids";
+import { createJwksSource, JWKS_POLICY, type JwksSource } from "./jwks-source";
 import { toTokenResponse } from "./response";
 import { token } from "./token";
 
 // NOTE: decision D2: one in-process store for the life of the process, so the launcher runs as
 // one replica; no specification governs the store: our own design.
 const spent = new SpentIdStore();
+let jwks: JwksSource | undefined;
+
+function getJwksSource(): JwksSource {
+  jwks ??= createJwksSource({
+    policy: { ...JWKS_POLICY, ownHosts: [new URL(getLauncherOrigin()).hostname] },
+    resolve: systemResolver,
+    clock: systemClock,
+  });
+  return jwks;
+}
 
 /** Answers a token request with the process's origin, keys, clock, features and spent ids. */
 export async function serveTokenNow(request: Request, path: IssuerPath): Promise<Response> {
@@ -25,6 +37,7 @@ export async function serveTokenNow(request: Request, path: IssuerPath): Promise
     clock: systemClock,
     features: IMPLEMENTED_FEATURES,
     spent,
+    jwks: getJwksSource(),
   });
   return toTokenResponse(outcome);
 }

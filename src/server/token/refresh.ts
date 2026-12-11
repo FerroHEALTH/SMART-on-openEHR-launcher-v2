@@ -6,6 +6,7 @@ import { err, ok, type Result } from "../../lib/result";
 import { narrowForRefresh, parseScope, scopeErrorCode } from "../../lib/scopes";
 import { toNumericDate } from "../clock";
 import type { Issuer } from "../discovery/issuer";
+import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
 import { sealedScope } from "./authorization-code";
 import { authenticateClient, type PresentedClient } from "./client-auth";
 import { oauthError, type TokenFailure } from "./errors";
@@ -63,10 +64,11 @@ export async function refresh(
   }
   // NOTE: RFC 6749 §6: a confidential client authenticates again; a public client may send
   // client_id, which must name the client the token was issued to.
-  const client = authenticateClient(
+  const client = await authenticateClient(
     presented,
     { clientId: grant.client_id, registration: options.client },
     "optional",
+    { ...context, tokenEndpoint: `${issuer}${ENDPOINT_PATHS.token_endpoint}` },
   );
   if (!client.ok) return client;
 
