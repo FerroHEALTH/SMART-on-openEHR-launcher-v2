@@ -210,7 +210,8 @@ write_compose() {
 check_env_file() {
   local file="$1"
   [[ -f "$file" ]] || { echo "deploy.sh: .env is missing; run 'deploy sha256:<digest>' first" >&2; return 1; }
-  if [[ "$(wc -l <"$file" | tr -d ' ')" != 1 ]] || ! grep -Eq "$ENV_RE" "$file"; then
+  # The whole file in one anchored match; $(<) drops only the trailing newlines.
+  if ! [[ "$(<"$file")" =~ $ENV_RE ]]; then
     echo "deploy.sh: .env is not the one LAUNCHER_IMAGE line deploy writes; run 'deploy sha256:<digest>'" >&2
     return 1
   fi
@@ -361,6 +362,9 @@ self_test() {
   expect_env "another repository" refused "LAUNCHER_IMAGE=ghcr.io/x/y@${digest}"$'\n'
   expect_env "a tag" refused "LAUNCHER_IMAGE=${REPOSITORY}:latest"$'\n'
   expect_env "a second line" refused "LAUNCHER_IMAGE=${REPOSITORY}@${digest}"$'\n'"LC_X=1"$'\n'
+  expect_env "a second line with no trailing newline" refused "LAUNCHER_IMAGE=${REPOSITORY}@${digest}"$'\n'"LC_X=1"
+  expect_env "a line before it" refused "LC_X=1"$'\n'"LAUNCHER_IMAGE=${REPOSITORY}@${digest}"$'\n'
+  expect_env "the line with no trailing newline" pass "LAUNCHER_IMAGE=${REPOSITORY}@${digest}"
   expect_env "a default for another variable" refused "LAUNCHER_IMAGE=\${LC_X:-${REPOSITORY}@${digest}}"$'\n'
   rm -f "${tmp}/image-line"
   if check_env_file "${tmp}/image-line" 2>/dev/null; then failed "image line: a missing file passed"; fi

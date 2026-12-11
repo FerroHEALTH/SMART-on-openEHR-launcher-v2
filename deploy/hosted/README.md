@@ -253,9 +253,11 @@ shell key as `deploy`, which has no root and needs none. `BOX` is
 ## Rolling back
 
 Deploy the previous release's digest, from its release notes or its
-`.digest` asset, with the command of step 6 and `compose.yml` of that tag.
-`compose.yml.prev` and `.env.prev` on the box hold the deploy before the
-last one.
+`.digest` asset, with the command of step 6. The rollback runs that image
+with the `compose.yml` the installed `deploy.sh` carries, not the one of
+the older tag; when the older release needs its own compose file, install
+the `deploy.sh` of that tag first (step 1). `compose.yml.prev` and
+`.env.prev` on the box hold the deploy before the last one.
 
 ## A CDR the developer names
 
