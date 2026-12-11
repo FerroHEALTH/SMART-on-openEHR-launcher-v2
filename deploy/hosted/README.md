@@ -38,8 +38,10 @@ The job:
    that `/healthz` answers `ok`. A bare 200 is not proof: the build being
    replaced answers 200 too.
 
-A failed deploy fails the job, and the published release stays as it is.
-Re-run the failed job once the cause is fixed.
+The environment waits for the owner's approval before the job starts. A
+failed deploy fails the job, and the published release stands as it is; the
+milestone does not wait on the deploy. Fix the cause, then re-run the deploy
+job, or send `restart` when only the box's files changed.
 
 ### The deploy key runs one script
 
@@ -56,26 +58,52 @@ accepts exactly these, refusing anything else without echoing it:
 
 | Request | Does |
 |---|---|
-| `deploy sha256:<64 hex>` | reads `compose.yml` on stdin (at most 64 KiB), pulls the image by digest, checks the file, keeps the previous `compose.yml` and `.env` as `*.prev`, writes `LAUNCHER_IMAGE=ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:<digest>` into `.env` and runs `docker compose up -d --wait` |
-| `restart` | recreates the container with the files in place, so a rotated key takes effect |
+| `deploy sha256:<64 hex>` | reads `compose.yml` on stdin (at most 64 KiB), checks the secret files, the CDR network and the file, pulls the image by digest, keeps the previous `compose.yml` and `.env` as `*.prev`, writes `LAUNCHER_IMAGE=ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:<digest>` into `.env` and runs `docker compose -f compose.yml --env-file .env up -d --wait` |
+| `restart` | checks the secret files and the CDR network, then recreates the container with the files in place, so a rotated key takes effect |
 | `verbs` | prints `deploy restart verbs` |
 
 The `deploy` user is in the `docker` group, which is root on the box in
-effect, so the file on stdin is checked before it is installed. `deploy.sh`
-refuses a file that uses `include`, `extends`, `env_file`, `label_file`,
-`build` or `models`, has compose resolve it, and runs a check of the
-resolved configuration with `node` inside the image being deployed (no
-network, no capability, read-only, user 65532). The check passes only the
-shape of this file: one service `smart-launcher` with that image digest,
-user `65532:65532`, a read-only root, `cap_drop: [ALL]`,
-`no-new-privileges`, a memory limit of at most 512m, the two external
-networks, and secrets that are files in `/opt/smart-launcher/secrets`. No
-port, volume, device, host namespace or added capability passes. The
-`guard-self-tests` job runs `deploy.sh --self-test`, and the `image` job of
-`ci.yml` runs the same check against this `compose.yml` in the built image.
+effect, so `deploy.sh` checks everything before it starts a container:
 
-`deploy.sh` never updates itself. A change to it is installed by hand, as in
-the bootstrap below.
+- **The text.** A file larger than 64 KiB, one with a backslash, or one in
+  which `include`, `extends`, `env_file`, `label_file`, `build` or `models`
+  stands as a word anywhere, comments included, is refused. Without a
+  backslash no YAML escape can spell a key, so a key that makes compose read
+  another file shows as that word whether it is plain, quoted or in a flow
+  mapping.
+- **The configuration.** Compose resolves the file with `-f` and
+  `--env-file` named, so no override file on the box is read. A check in
+  `node` then reads the result, in the Node.js image `docker/Dockerfile`
+  pins (by digest, with no network, no capability, a read-only root,
+  `no-new-privileges` and user 65532), never in the image being deployed.
+  It passes only the public instance, value for value: one service
+  `smart-launcher` whose image is exactly
+  `ghcr.io/ferrohealth/smart-on-openehr-launcher@<the digest>`, the
+  environment of `compose.yml` with no variable added, removed or changed,
+  user `65532:65532`, a read-only root, `/tmp` as the only tmpfs,
+  `cap_drop: [ALL]`, `no-new-privileges`, a memory limit of at most 512m,
+  the two external networks with no alias or fixed address, and the three
+  secrets as `/opt/smart-launcher/secrets/signing-key.pem`, `seal-key` and
+  `cdr-password`. The forbidden words are refused as keys anywhere in the
+  result too. No port, volume, device, command, host namespace or added
+  capability passes.
+- **The secret files.** Each must be a plain file of `65532:65532` with
+  mode 0400.
+- **The CDR network.** `docker network inspect ferroehr-launcher-cdr` must
+  show `Internal` true, the CDR (`ferroehr-sandbox`, or
+  `ferroehr-sandbox-issuer` whose network namespace the CDR shares) and no
+  container but `smart-launcher` beside it. The refusal names what it found.
+
+So a change to the environment of `compose.yml` is a change to `deploy.sh`
+too, installed by hand. The `guard-self-tests` job runs
+`deploy.sh --self-test`, which holds the refusals above, and the `image` job
+of `ci.yml` runs the configuration check against this `compose.yml`.
+
+`deploy.sh` is owned by `deploy`, as FerroEHR's own `deploy.sh` is, and no
+request ever writes it: it never updates itself, and a new copy is installed
+by hand, as in the bootstrap below. Verifying the image's attestations on the
+box (`gh attestation verify`) before the deploy is a possible later step; the
+release pipeline verifies them before it tags the digest.
 
 ## The CDR network (#192)
 
@@ -93,32 +121,26 @@ This option needs the least on the FerroEHR side: a network and an alias in
 its compose file, with no certificate for the CDR (the other option of #192,
 https with `CDR_CA_FILE`). The FerroEHR project creates the network, as it
 creates the shared one, so neither project's `up -d` waits on the other.
-Until the box runs that change, `docker compose up` in this project stops and
-names the missing network.
+Until the box runs that change, `deploy.sh` refuses every deploy and names
+the missing network.
 
-The change FerroHEALTH/FerroEHR#7522 asks of FerroEHR's
-`deploy/hosted/docker-compose.yml` (drafted here for the owner, never made
-from this repository):
+FerroHEALTH/FerroEHR#7522 asks FerroEHR's `deploy/hosted/docker-compose.yml`
+to declare the network and to attach the CDR service, `ferroehr`, to it with
+the alias `ferroehr-cdr`:
 
 ```yaml
-services:
-  identity-issuer:
-    networks:
-      default:
-        aliases: [ferroehr]
-      # The launcher's project reaches the CDR here, as ferroehr-cdr:8080.
-      # The issuer leaves `shared`, which keeps Caddy and the launcher alone.
-      launcher-cdr:
-        aliases: [ferroehr-cdr]
-
 networks:
-  shared:
-    name: ferroehr-sandbox-shared
-  # Only the CDR's namespace and the launcher join it; no route out.
-  launcher-cdr:
+  ferroehr-launcher-cdr:
     name: ferroehr-launcher-cdr
     internal: true
 ```
+
+In that file the `ferroehr` service runs in the network namespace of
+`identity-issuer` (`network_mode: service:identity-issuer`), and Compose
+refuses `networks` on a service with `network_mode`. So the attachment and
+the alias go on `identity-issuer`, and `docker network inspect` lists its
+container, `ferroehr-sandbox-issuer`. `deploy.sh` accepts that name or
+`ferroehr-sandbox`.
 
 The same issue asks FerroEHR's box steps to write `secrets/cdr-password` as
 `65532:65532` with mode `0400`, and its `cloud-init.yaml` to carry the
@@ -163,8 +185,9 @@ the password file owned by 65532 and the key line. They run with the owner's
 shell key as `deploy`, which has no root and needs none. `BOX` is
 `167.233.172.220`.
 
-1. **Install the script and the compose file**, from a checkout of `main`
-   on your machine:
+1. **Install the script and the compose file**, by hand, once, from a
+   checkout of `main` on your machine. Later releases send `compose.yml`
+   themselves; `deploy.sh` is installed this way again only when it changes:
 
    ```sh
    scp deploy/hosted/deploy.sh deploy/hosted/compose.yml deploy@"$BOX":/opt/smart-launcher/
@@ -183,15 +206,19 @@ shell key as `deploy`, which has no root and needs none. `BOX` is
      head -c 32 /dev/urandom | basenc --base64url | tr -d '=\n' > secrets/seal-key
    )
    docker run --rm --network none --read-only --user 0:0 \
+     --security-opt no-new-privileges:true \
      --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --cap-add DAC_READ_SEARCH \
      -v /opt/smart-launcher/secrets:/s \
      docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 \
      sh -c 'chmod 0400 /s/signing-key.pem /s/seal-key && chown 65532:65532 /s/signing-key.pem /s/seal-key'
-   stat -c '%n %u:%g %a' secrets/*
+   sh -ec 'for f in signing-key.pem seal-key cdr-password; do
+     test "$(stat -c "%u:%g %a" "secrets/$f")" = "65532:65532 400" \
+       || { echo "secrets/$f is not 65532:65532 400" >&2; exit 1; }
+   done; echo "the three files are 65532:65532 400"'
    ```
 
-   `stat` prints `65532:65532 400` for all three files. Never copy a key off
-   the box.
+   The loop stops at the first file that is not `65532:65532 400`; fix that
+   file before you go on. Never copy a key off the box.
 
 3. **The deploy key pair**, on your machine, if `LAUNCHER_SSH_KEY` does not
    hold one yet:

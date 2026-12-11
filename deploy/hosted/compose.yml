@@ -26,8 +26,8 @@ services:
     image: ${LAUNCHER_IMAGE:?LAUNCHER_IMAGE must name the release image, ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:...}
     container_name: smart-launcher
     restart: unless-stopped
-    # The configuration model of docs/architecture.md §4. The proxy reads the
-    # CDR_* and REMOTE_CDR_* values once it lands (#22, #42).
+    # The configuration model of docs/architecture.md §4. deploy.sh holds this
+    # map value for value, so a change here is a change to deploy.sh too.
     environment:
       LAUNCHER_ORIGIN: https://launch.ferrohealth.eu
       LAUNCHER_SIGNING_KEY_FILE: /run/secrets/signing-key

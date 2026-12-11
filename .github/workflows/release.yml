@@ -24,6 +24,11 @@
 # a new patch version, never a retag. No specification governs the lane: our
 # own design, the Ferro family's (docs/release.md).
 #
+# deploy puts a stable release on launch.ferrohealth.eu once it is published,
+# after the owner approves the `hosted` environment. The milestone does not
+# wait on it: a failed deploy leaves the published release as it stands, and
+# is fixed by re-running the deploy job or by `deploy.sh restart` on the box.
+#
 # workflow_dispatch re-runs the pipeline for an existing tag and must be
 # dispatched at that tag.
 name: Release
@@ -372,7 +377,7 @@ jobs:
   # host key, so no other job can reach them. The job sends compose.yml with
   # `deploy <digest>`, then proves from the runner that the public origin
   # serves this tag at this commit: a bare 200 is not proof, the build being
-  # replaced answers 200 too. A failed deploy is re-run with the failed jobs.
+  # replaced answers 200 too. The environment waits for the owner's approval.
   deploy:
     name: deploy launch.ferrohealth.eu
     needs: [plan, image, finalize-release]
