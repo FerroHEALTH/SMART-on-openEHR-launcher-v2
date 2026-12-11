@@ -155,12 +155,12 @@ function toPublicJwk(jwk: Record<string, unknown>, alg: AssertionAlg): Result<JW
 }
 
 /**
- * Authenticates a `private_key_jwt` client (RFC 7523 §2.2, §3; SMART App Launch 2.2,
- * client-confidential-asymmetric): the assertion's header, claims, key and signature, then its
- * `jti`, which is spent so the assertion is used once.
+ * Authenticates a `private_key_jwt` client (RFC 7521 §4.2, §5.2; RFC 7523 §2.2, §3; SMART App
+ * Launch 2.2, client-confidential-asymmetric): the assertion's header, claims, key and signature,
+ * then its `jti`, which is spent so the assertion is used once.
  *
- * Every failure is `invalid_client` (RFC 7523 §3.2), except a missing `client_assertion_type`,
- * which is `invalid_request` (RFC 6749 §5.2).
+ * Every failure is `invalid_client` (RFC 7521 §4.2.1, RFC 7523 §3.2), except a missing
+ * `client_assertion_type`, which is `invalid_request` (RFC 6749 §5.2).
  */
 export async function verifyClientAssertion(
   presented: PresentedAssertion,
@@ -225,24 +225,26 @@ export async function verifyClientAssertion(
     );
   }
   const { iss, sub, aud, exp, jti, nbf } = claims.data;
-  // NOTE: RFC 7523 §3 items 1 and 2.B and SMART App Launch 2.2: iss and sub are both the
-  // client_id, compared as simple strings (RFC 3986 §6.2.1).
+  // NOTE: RFC 7521 §5.2, RFC 7523 §3 items 1 and 2.B and SMART App Launch 2.2: iss and sub are
+  // both the client_id, compared as simple strings (RFC 3986 §6.2.1).
   if (iss !== client.clientId || sub !== client.clientId) {
     return refuse(
       `client_assertion iss and sub must both be the client_id ${client.clientId}; iss is ${iss} and sub is ${sub}`,
     );
   }
+  // NOTE: RFC 7521 §4.2: a client_id, when sent, "MUST identify the same client" as the assertion.
   if (presented.clientId !== undefined && presented.clientId !== iss) {
     return refuse(`client_id ${presented.clientId} does not match the client_assertion iss ${iss}`);
   }
   const audiences = typeof aud === "string" ? [aud] : aud;
   if (!audiences.includes(context.tokenEndpoint)) {
     // NOTE: SMART App Launch 2.2, client-confidential-asymmetric: aud is the token URL, the URL
-    // the assertion is posted to (RFC 7523 §3 item 3).
+    // the assertion is posted to (RFC 7521 §5.2; RFC 7523 §3 item 3).
     return refuse(`client_assertion aud must be the token endpoint ${context.tokenEndpoint}`);
   }
   const now = context.clock.now();
-  // NOTE: RFC 7523 §3 item 4 allows clock skew; the sandbox allows none, so an app sees the bound.
+  // NOTE: RFC 7521 §5.2 and RFC 7523 §3 item 4 allow clock skew; the sandbox allows none, so an
+  // app sees the bound.
   if (exp <= now) return refuse(`client_assertion has expired: exp ${exp} is not after ${now}`);
   if (exp > now + ASSERTION_MAX_LIFETIME_SECONDS) {
     return refuse(
@@ -277,7 +279,8 @@ export async function verifyClientAssertion(
       currentDate: new Date(now * 1000),
     });
   } catch {
-    // NOTE: RFC 7523 §3 item 9: a bad signature, or a key the algorithm cannot use, refuses it.
+    // NOTE: RFC 7521 §5.2 and RFC 7523 §3 item 9: a bad signature, or a key the algorithm cannot
+    // use, refuses it.
     return refuse(`the client_assertion signature does not verify with the client's key ${kid}`);
   }
   // NOTE: SMART App Launch 2.2, client-confidential-asymmetric: a jti seen before for this iss

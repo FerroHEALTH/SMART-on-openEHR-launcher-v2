@@ -15,8 +15,8 @@ import { basicClientError, oauthError, type TokenFailure } from "./errors";
 import type { TokenParameters } from "./request";
 
 /**
- * The client credential a token request presents, by the method it uses (RFC 6749 §2.3; RFC 7523
- * §2.2). `none` is a public client that identifies itself with `client_id` alone.
+ * The client credential a token request presents, by the method it uses (RFC 6749 §2.3; RFC 7521
+ * §4.2; RFC 7523 §2.2). `none` is a public client that identifies itself with `client_id` alone.
  */
 export type PresentedClient =
   | { readonly method: "none"; readonly clientId: string | undefined }
