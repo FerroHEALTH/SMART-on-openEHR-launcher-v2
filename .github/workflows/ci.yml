@@ -18,8 +18,11 @@
 #      the title, description or an escape label changes.
 #   5. The self-tests of every helper under scripts/gh/, scripts/checks/ and
 #      scripts/release/, and the vendored-specification check.
-# The image lane and the integration lane against the Compose test stack join
-# when the server parts land.
+#   6. The container image: docker/Dockerfile built without a push, run
+#      read-only through docker/compose.yml, probed, checked for secrets and
+#      scanned.
+# The integration lane against the Compose test stack joins when the proxy
+# lands.
 name: CI
 
 on:
@@ -441,6 +444,7 @@ jobs:
           bash scripts/checks/linked-issue.sh --self-test
           bash scripts/checks/conflict-markers.sh --self-test
           bash scripts/checks/conflict-markers.sh
+          bash scripts/checks/image-secrets.sh --self-test
           bash scripts/release/changelog.sh --self-test
 
   # The vendored specifications under docs/specs/ still hash to the pins of
@@ -460,6 +464,74 @@ jobs:
           set -euo pipefail
           bash scripts/checks/versions.sh
           bash scripts/checks/versions.sh --self-test
+
+  # ── 6. The container image ──────────────────────────────────────────────────
+
+  # Every run builds docker/Dockerfile, because the server's sources are the
+  # image's input too. No login, no push, no cache: the image stays on the
+  # runner. The job then starts it the way a developer does (docker/compose.yml,
+  # read-only, user 65532, throwaway keys), asks the endpoints the box's health
+  # check and an app's first request need, and refuses an image that carries a
+  # secret or a fixable HIGH or CRITICAL finding.
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      IMAGE: smart-on-openehr-launcher:ci
+      TRIVY_VERSION: "0.77.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint the Dockerfile
+        # The official hadolint image, pinned by digest.
+        run: |
+          docker run --rm -i \
+            hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d \
+            < docker/Dockerfile
+      - name: Build without pushing
+        env:
+          REVISION: ${{ github.sha }}
+        run: |
+          docker build --pull --no-cache -f docker/Dockerfile -t "$IMAGE" \
+            --build-arg VERSION=ci --build-arg "REVISION=${REVISION}" .
+      - name: The image carries no key, credential or environment file
+        run: bash scripts/checks/image-secrets.sh "$IMAGE"
+      - name: Start the local stack on the built image
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+        run: docker compose -f docker/compose.yml up -d --wait --no-build
+      - name: The health check and the key set answer
+        run: |
+          set -euo pipefail
+          test "$(docker inspect smart-launcher-dev-launcher-1 --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}')" = "65532:65532 true"
+          test "$(curl -fsS http://localhost:8080/healthz)" = "ok"
+          headers="$(curl -fsS -D - -o jwks.json http://localhost:8080/.well-known/jwks.json)"
+          grep -qi '^content-type: application/jwk-set+json' <<<"$headers"
+          test "$(jq '.keys | length' jwks.json)" = 1
+          test "$(jq -r '.keys[0] | [.kty, .alg, .use] | join(" ")' jwks.json)" = "RSA RS256 sig"
+          test "$(jq '.keys[0] | has("d")' jwks.json)" = false
+      - name: The public instance's compose file is valid
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+        run: docker compose -f deploy/hosted/compose.yml config --quiet
+      - name: Install Trivy from its GitHub release, checked by sha256
+        run: bash scripts/ci/install-trivy.sh "$TRIVY_VERSION" "$RUNNER_TEMP/trivy-bin"
+      - name: Scan for fixable HIGH and CRITICAL findings and for secrets
+        run: |
+          trivy image --scanners vuln,secret --severity HIGH,CRITICAL \
+            --ignore-unfixed --exit-code 1 --format table "$IMAGE"
+      - name: Show the stack's logs
+        if: failure()
+        run: docker compose -f docker/compose.yml logs --no-color
+      - name: Stop the stack
+        if: always()
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+        run: docker compose -f docker/compose.yml down -v
 
   # The ruleset requires this job alone, so jobs can come and go without a
   # settings change. A skipped job (a guard in the merge queue) counts as a
@@ -485,6 +557,7 @@ jobs:
       - tracker-helpers
       - guard-self-tests
       - vendored-specs
+      - image
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

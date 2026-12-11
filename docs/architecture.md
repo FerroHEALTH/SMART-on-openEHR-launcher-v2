@@ -1340,6 +1340,58 @@ pull requests; the launcher owns its image and its own deploy lane (#34).
 The container has a health endpoint and a restart policy, and a CDR outage
 shows as a clear error page.
 
+### 5.1 The image and the compose files
+
+No specification governs the image: our own design, decided for #31 under the
+owner's delegation. `docker/Dockerfile` builds it, `deploy/hosted/compose.yml`
+runs it on the box and `docker/compose.yml` runs it on a developer machine.
+
+- **Base.** The build stage is the official `node` image at the exact
+  version of `.node-version` (`26.13.1-trixie-slim`), pinned by digest, with
+  pnpm installed from the registry and checked against its sha512 integrity.
+  The runtime is `gcr.io/distroless/cc-debian13:nonroot`, pinned by digest,
+  with the `node` binary and `libatomic.so.1` copied from that same `node`
+  image. The distroless Node.js image carries a Node.js patch release of its
+  own, so it would run a version `.node-version` does not name. The runtime
+  has no shell, no package manager and no npm. Dependabot (`docker`) bumps
+  both digests.
+- **Contents.** Only the Nitro `.output/` tree, root-owned, under `/app`; it
+  bundles its dependencies, so the image needs no `node_modules` install.
+  `.dockerignore` keeps keys, `.env` files, secrets and the tests out of the
+  build context, and `scripts/checks/image-secrets.sh` refuses an image whose
+  configuration, history or files name one.
+- **Process.** `node` runs `.output/server/index.mjs` as PID 1 and user
+  65532, listening on `HOST=0.0.0.0` and `PORT=8080`. Nitro's server closes
+  gracefully on `SIGTERM`, so no init process is needed.
+- **Health.** `GET /healthz` answers 200 `ok` once `LAUNCHER_ORIGIN` and the
+  keys have loaded; it never calls the CDR, so a CDR outage is an error page
+  and not a restart loop. The image's `HEALTHCHECK` and both compose files
+  probe it with `node`, because the base has no HTTP client.
+- **Hardening.** Both compose files run the container with a read-only root
+  filesystem, a `/tmp` tmpfs, every capability dropped, `no-new-privileges`
+  and a 512m memory limit; the box file also caps the V8 heap at 384 MB with
+  `NODE_OPTIONS`.
+- **Secrets on the box.** `signing-key.pem`, `seal-key` and `cdr-password`
+  live in `/opt/smart-launcher/secrets/` and reach the container as compose
+  secrets at `/run/secrets/<name>`. A compose secret outside Swarm is a bind
+  mount that keeps the host owner and mode, so the deploy lane hands each
+  file to 65532 with mode 0400 (`deploy/hosted/README.md`). The image
+  reference comes from `LAUNCHER_IMAGE`, which the lane writes as a digest.
+- **Secrets on a developer machine.** A one-shot service of the same image
+  writes throwaway keys into a named volume on the first start
+  (`scripts/dev/generate-sandbox-keys.mjs --keep --owner=65532:65532`), so
+  `docker compose up` needs no setup and keeps its keys across restarts.
+- **CI.** The `image` job of `ci.yml` builds the image on every run without a
+  push, lints the Dockerfile with hadolint, runs the image secret guard,
+  starts `docker/compose.yml` on the built image, checks `/healthz` and the
+  key set, validates `deploy/hosted/compose.yml`, and scans with Trivy
+  (fixable HIGH and CRITICAL findings, and secrets). Trivy reads the Debian
+  packages and the bundled npm packages; it does not see the copied `node`
+  binary, whose fixes arrive with the `node` image bumps.
+- **The seeded CDR of the local stack** waits for the proxy (#22) and the
+  compose test stack of #30: the launcher reads no `CDR_*` variable yet. The
+  box file already sets them as section 4 names them.
+
 ## 6. What the launcher refuses
 
 The launcher refuses what the specifications refuse, and each refusal is an

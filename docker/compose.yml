@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The launcher on a developer machine, from the image docker/Dockerfile builds,
+# with the same hardening as the public instance (deploy/hosted/compose.yml):
+#
+#   docker compose -f docker/compose.yml up --build --wait
+#   open http://localhost:8080
+#
+# The `keys` one-shot writes throwaway sandbox keys into the `launcher-keys`
+# volume on the first start and keeps them after that, so tokens survive a
+# restart. `docker compose -f docker/compose.yml down -v` throws them away.
+# To use keys of your own (`pnpm keys:generate` writes them to .keys/), set
+# LAUNCHER_KEYS_DIR to its absolute path: the one-shot keeps a complete set and
+# hands it to the image's user, 65532.
+#
+# Another host port: LAUNCHER_PORT=8090 docker compose -f docker/compose.yml up
+# The port binds the loopback interface only, and LAUNCHER_ORIGIN follows it.
+#
+# CI runs this file against the image it built, with LAUNCHER_IMAGE set and
+# `--no-build` (.github/workflows/ci.yml, job `image`).
+#
+# TODO(#30): add the CDR seeded with the demo EHRs once the proxy reads the
+# CDR_* variables (#22).
+
+name: smart-launcher-dev
+
+services:
+  # Writes the sandbox keys when the volume holds none, and exits. It runs the
+  # launcher image's node as root only to hand the files to user 65532; it has
+  # no network and no capability but CHOWN.
+  keys:
+    image: ${LAUNCHER_IMAGE:-smart-on-openehr-launcher:dev}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    user: "0:0"
+    network_mode: none
+    command:
+      - /scripts/generate-sandbox-keys.mjs
+      - /keys
+      - --keep
+      - --owner=65532:65532
+    volumes:
+      - ${LAUNCHER_KEYS_DIR:-launcher-keys}:/keys
+      - ../scripts/dev:/scripts:ro
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+
+  launcher:
+    image: ${LAUNCHER_IMAGE:-smart-on-openehr-launcher:dev}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    environment:
+      LAUNCHER_ORIGIN: http://localhost:${LAUNCHER_PORT:-8080}
+      LAUNCHER_SIGNING_KEY_FILE: /keys/signing-key.pem
+      LAUNCHER_SEAL_KEY_FILE: /keys/seal-key
+    ports:
+      - "127.0.0.1:${LAUNCHER_PORT:-8080}:8080"
+    volumes:
+      - ${LAUNCHER_KEYS_DIR:-launcher-keys}:/keys:ro
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    healthcheck:
+      test:
+        - CMD
+        - /usr/local/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  launcher-keys:

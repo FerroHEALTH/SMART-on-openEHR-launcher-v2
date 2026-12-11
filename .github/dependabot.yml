@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: Apache-2.0
 
-# Automated dependency updates for two ecosystems: the npm packages pnpm
-# resolves (pnpm-lock.yaml), and the GitHub Actions the workflows and the
-# composite actions pin. The base images under docker/ join with the image.
+# Automated dependency updates for three ecosystems: the npm packages pnpm
+# resolves (pnpm-lock.yaml), the GitHub Actions the workflows and the
+# composite actions pin, and the base images docker/Dockerfile pins by digest.
 #
 # Every entry waits out a cooldown between a release and the pull request
 # that proposes it, so a compromised or yanked release has time to be caught
@@ -94,4 +94,24 @@ updates:
         update-types: ["minor", "patch"]
     commit-message:
       prefix: "ci"
+      include: "scope"
+
+  # The Node.js and distroless base images of docker/Dockerfile, pinned by
+  # digest. A Node.js bump also moves .node-version and package.json's
+  # engines, so its pull request is finished by hand before it merges.
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    labels:
+      - "dependencies"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    groups:
+      base-images:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "build"
       include: "scope"
