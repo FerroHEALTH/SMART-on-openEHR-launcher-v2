@@ -5,6 +5,7 @@ import "@tanstack/react-start/server-only";
 import { readFile } from "node:fs/promises";
 import { type CdrClient, createCdrClient } from "./client";
 import { type CdrConfig, loadCdrConfig } from "./config";
+import { transportFetch } from "./fetch";
 
 let config: Promise<CdrConfig> | undefined;
 
@@ -21,7 +22,8 @@ export function getCdrConfig(): Promise<CdrConfig> {
   return config;
 }
 
-/** Returns a {@link CdrClient} for the configured CDR. */
+/** Returns a {@link CdrClient} for the configured CDR, with its connect and request timeouts. */
 export async function getCdrClient(): Promise<CdrClient> {
-  return createCdrClient(await getCdrConfig());
+  const config = await getCdrConfig();
+  return createCdrClient(config, transportFetch(config));
 }

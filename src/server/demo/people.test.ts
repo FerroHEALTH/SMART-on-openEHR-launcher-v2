@@ -77,3 +77,12 @@ describe("the profile claims (OpenID Connect Core 1.0 §5.1)", () => {
     expect(testPeople.profile("practitioner-99")).toBeUndefined();
   });
 });
+
+describe("isPatient (P6)", () => {
+  it("tells a listed or unlisted patient from a practitioner", () => {
+    expect(testPeople.isPatient("patient-01")).toBe(true);
+    expect(testPeople.isPatient(unlistedPatientSub(EHR_2))).toBe(true);
+    expect(testPeople.isPatient("practitioner-01")).toBe(false);
+    expect(testPeople.isPatient(unlistedPractitionerSub("p9"))).toBe(false);
+  });
+});

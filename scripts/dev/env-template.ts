@@ -96,7 +96,10 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
         name: "CDR_PUBLIC_BASE_URL",
         description: "a further prefix the CDR uses in Location and meta._href",
       },
-      { name: "CDR_CA_FILE", description: "a PEM bundle for a CDR on a private CA" },
+      {
+        name: "CDR_CA_FILE",
+        description: "not read yet, so setting it stops the server: a PEM bundle for a private CA",
+      },
       {
         name: "CDR_CONNECT_TIMEOUT_MS",
         description: "the bound on connecting to the CDR",
@@ -109,8 +112,13 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
       },
       {
         name: "CDR_MAX_RESPONSE_BYTES",
-        description: "the most the proxy buffers to rewrite a body",
+        description: "the most the proxy buffers of a CDR answer to rewrite it",
         fallback: "16777216",
+      },
+      {
+        name: "CDR_MAX_REQUEST_BYTES",
+        description: "the most the proxy reads of a request body; past it, 413",
+        fallback: "4194304",
       },
       {
         name: "CDR_ADL2_TEMPLATES",
@@ -124,7 +132,7 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
       },
       {
         name: "CDR_ITS_REST_VERSION",
-        description: "overrides the restapi_specs_version read from OPTIONS /",
+        description: "not read yet, so setting it stops the server: the CDR's ITS-REST version",
       },
     ],
   },

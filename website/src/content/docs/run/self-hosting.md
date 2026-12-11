@@ -105,9 +105,10 @@ The public instance's compose file already sets the `CDR_*` values.
 | Variable | Meaning |
 |---|---|
 | `CDR_PUBLIC_BASE_URL` | another prefix the CDR uses in `Location` and `meta._href`, rewritten to the proxy base |
-| `CDR_CA_FILE` | a PEM bundle for a configured CDR on a private CA |
-| `CDR_CONNECT_TIMEOUT_MS`, `CDR_MAX_RESPONSE_BYTES` | limits on every CDR call |
-| `CDR_ADL2_TEMPLATES`, `CDR_STORED_QUERIES`, `CDR_ITS_REST_VERSION` | what the configured CDR supports |
+| `CDR_CONNECT_TIMEOUT_MS`, `CDR_MAX_RESPONSE_BYTES`, `CDR_MAX_REQUEST_BYTES` | limits on every CDR call and on the request bodies the proxy reads |
+| `CDR_ADL2_TEMPLATES`, `CDR_STORED_QUERIES` | what the configured CDR supports |
+| `CDR_CA_FILE` | not read yet: a PEM bundle for a configured CDR on a private CA; setting it stops the server |
+| `CDR_ITS_REST_VERSION` | not read yet: the ITS-REST version of the configured CDR; setting it stops the server |
 | `REMOTE_CDR_MODE` | `off`, `open` or `session`: whether a developer may name a CDR; default `off` |
 | `REMOTE_CDR_SEAL_KEY` or `REMOTE_CDR_SEAL_KEY_FILE`, and their `_PREVIOUS` forms | the secret key that seals a named CDR's credential |
 | `REMOTE_CDR_ALLOW_HOSTS`, `REMOTE_CDR_DENY_CIDRS`, `REMOTE_CDR_ALLOWED_PORTS` | which named CDRs the instance may reach |

@@ -4,7 +4,7 @@
 import { inspect } from "node:util";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfigError } from "../config/config-error";
-import { loadCdrConfig } from "./config";
+import { CdrCredential, cdrEndpointFlags, loadCdrConfig } from "./config";
 
 const PASSWORD = "s3cret-cdr-password";
 const BASE = "https://cdr.example.org/rest/openehr/v1";
@@ -192,6 +192,90 @@ describe("loadCdrConfig", () => {
     expect((await refusal({ ...basic, CDR_REQUEST_TIMEOUT_MS: value })).message).toContain(
       "CDR_REQUEST_TIMEOUT_MS must be a whole number of milliseconds",
     );
+  });
+});
+
+describe("the proxy's CDR settings (docs/architecture.md section 4)", () => {
+  it("defaults the connect timeout, the size cap and both features", async () => {
+    expect(await loadCdrConfig(basic, passwordFile)).toMatchObject({
+      connectTimeoutMs: 2000,
+      publicBaseUrl: null,
+      maxResponseBytes: 16_777_216,
+      maxRequestBytes: 4_194_304,
+      adl2Templates: true,
+      storedQueries: true,
+    });
+  });
+
+  it("reads each setting", async () => {
+    const config = await loadCdrConfig(
+      {
+        ...basic,
+        CDR_CONNECT_TIMEOUT_MS: "500",
+        CDR_PUBLIC_BASE_URL: "https://sandbox.example.org/ferroehr/rest/openehr/v1/",
+        CDR_MAX_RESPONSE_BYTES: "1024",
+        CDR_MAX_REQUEST_BYTES: "512",
+        CDR_ADL2_TEMPLATES: "false",
+        CDR_STORED_QUERIES: "false",
+      },
+      passwordFile,
+    );
+    expect(config).toMatchObject({
+      connectTimeoutMs: 500,
+      publicBaseUrl: "https://sandbox.example.org/ferroehr/rest/openehr/v1",
+      maxResponseBytes: 1024,
+      maxRequestBytes: 512,
+      adl2Templates: false,
+      storedQueries: false,
+    });
+  });
+
+  it.each([
+    ["CDR_CONNECT_TIMEOUT_MS", "0", "whole number of milliseconds"],
+    ["CDR_MAX_RESPONSE_BYTES", "-5", "whole number of octets"],
+    ["CDR_MAX_REQUEST_BYTES", "4MiB", "whole number of octets"],
+    ["CDR_CA_FILE", "/run/secrets/ca.pem", "CDR_CA_FILE is not implemented yet"],
+    ["CDR_ITS_REST_VERSION", "1.1.0", "CDR_ITS_REST_VERSION is not implemented yet"],
+    ["CDR_ADL2_TEMPLATES", "yes", "must be true or false"],
+    ["CDR_STORED_QUERIES", "1", "must be true or false"],
+    [
+      "CDR_PUBLIC_BASE_URL",
+      "https://sandbox.example.org/x",
+      "CDR_PUBLIC_BASE_URL must be the ITS-REST root",
+    ],
+  ])("refuses %s=%s", async (name, value, message) => {
+    expect((await refusal({ ...basic, [name]: value })).message).toContain(message);
+  });
+
+  it("lists every form of the Basic credential a CDR could echo", async () => {
+    const config = await loadCdrConfig(basic, passwordFile);
+    const header = config.credential?.header() ?? "";
+    expect(config.credential?.echoForms()).toEqual([
+      header,
+      header.slice("Basic ".length),
+      `launcher:${PASSWORD}`,
+      `launcher%3A${PASSWORD}`,
+      PASSWORD,
+    ]);
+  });
+
+  it("lists the password JSON-escaped and URL-encoded when those differ", () => {
+    const password = 'p@ss"w/rd\\';
+    const header = `Basic ${Buffer.from(`launcher:${password}`).toString("base64")}`;
+    const forms = new CdrCredential(header, "CDR_PASSWORD_FILE").echoForms();
+    expect(forms).toContain(password);
+    expect(forms).toContain('p@ss\\"w/rd\\\\');
+    expect(forms).toContain("p%40ss%22w%2Frd%5C");
+  });
+});
+
+describe("cdrEndpointFlags", () => {
+  it("is true unless set to false", () => {
+    expect(cdrEndpointFlags({})).toEqual({ adl2Templates: true, storedQueries: true });
+    expect(cdrEndpointFlags({ CDR_ADL2_TEMPLATES: "false", CDR_STORED_QUERIES: "false" })).toEqual({
+      adl2Templates: false,
+      storedQueries: false,
+    });
   });
 });
 

@@ -37,6 +37,27 @@ export class CdrCredential {
     return this.#header;
   }
 
+  /**
+   * Returns every form of the secret a CDR could echo: the header value, its credential part and,
+   * for Basic, the decoded `user:password` and the password alone, each also JSON-escaped and
+   * URL-encoded; the proxy removes each from what it relays.
+   */
+  echoForms(): readonly string[] {
+    const space = this.#header.indexOf(" ");
+    const token = space < 0 ? this.#header : this.#header.slice(space + 1);
+    const forms = [this.#header, token];
+    if (this.#header.toLowerCase().startsWith("basic ")) {
+      const pair = Buffer.from(token, "base64").toString("utf8");
+      const password = pair.slice(pair.indexOf(":") + 1);
+      // NOTE: no specification governs this: our own design; no minimum password length, since the
+      // sandbox's demo login is published, so redacting a short one exposes nothing secret.
+      for (const plain of [pair, password]) {
+        forms.push(plain, JSON.stringify(plain).slice(1, -1), encodeURIComponent(plain));
+      }
+    }
+    return [...new Set(forms.filter((form) => form.length > 0))];
+  }
+
   toString(): string {
     return REDACTED;
   }
@@ -58,6 +79,18 @@ export interface CdrConfig {
   readonly credential: CdrCredential | null;
   /** The longest the launcher waits for one CDR answer, in milliseconds. */
   readonly requestTimeoutMs: number;
+  /** The longest the launcher waits for a connection to the CDR, in milliseconds. */
+  readonly connectTimeoutMs: number;
+  /** A further prefix the CDR writes in `Location` and `meta._href`, or `null`. */
+  readonly publicBaseUrl: string | null;
+  /** The most octets the proxy buffers of one CDR answer. */
+  readonly maxResponseBytes: number;
+  /** The most octets the proxy reads of one request body. */
+  readonly maxRequestBytes: number;
+  /** Whether the CDR serves the ADL 2 template endpoints. */
+  readonly adl2Templates: boolean;
+  /** Whether the CDR serves stored queries. */
+  readonly storedQueries: boolean;
 }
 
 const optional = (schema: z.ZodType<string>) =>
@@ -76,7 +109,23 @@ export const cdrEnvironmentSchema = z.object({
   CDR_REQUEST_TIMEOUT_MS: optional(
     z.string().regex(/^[1-9][0-9]{0,5}$/, "must be a whole number of milliseconds"),
   ),
+  CDR_CONNECT_TIMEOUT_MS: optional(
+    z.string().regex(/^[1-9][0-9]{0,5}$/, "must be a whole number of milliseconds"),
+  ),
+  CDR_PUBLIC_BASE_URL: optional(z.string().trim().min(1)),
+  CDR_MAX_RESPONSE_BYTES: optional(
+    z.string().regex(/^[1-9][0-9]{0,9}$/, "must be a whole number of octets"),
+  ),
+  CDR_MAX_REQUEST_BYTES: optional(
+    z.string().regex(/^[1-9][0-9]{0,9}$/, "must be a whole number of octets"),
+  ),
+  CDR_ADL2_TEMPLATES: optional(z.enum(["true", "false"], { error: "must be true or false" })),
+  CDR_STORED_QUERIES: optional(z.enum(["true", "false"], { error: "must be true or false" })),
 });
+
+// NOTE: no specification governs this: our own design; section 4 plans both variables, which the
+// server does not read yet, so a set one stops the start instead of being ignored (fail loud).
+const NOT_IMPLEMENTED = ["CDR_CA_FILE", "CDR_ITS_REST_VERSION"] as const;
 
 function refuse(problems: readonly string[], cause?: unknown): never {
   throw new ConfigError("invalid-cdr", `CDR configuration refused: ${problems.join("; ")}`, {
@@ -85,28 +134,41 @@ function refuse(problems: readonly string[], cause?: unknown): never {
   });
 }
 
-function parseBaseUrl(value: string): Result<string, string> {
+function parseBaseUrl(value: string, name = "CDR_BASE_URL"): Result<string, string> {
   if (!URL.canParse(value)) {
-    return err("CDR_BASE_URL is not an absolute URL");
+    return err(`${name} is not an absolute URL`);
   }
   const url = new URL(value);
   if (url.protocol !== "https:" && url.protocol !== "http:") {
-    return err(`CDR_BASE_URL uses ${url.protocol.slice(0, -1)}; it must use https or http`);
+    return err(`${name} uses ${url.protocol.slice(0, -1)}; it must use https or http`);
   }
   if (url.username !== "" || url.password !== "") {
-    return err(
-      "CDR_BASE_URL must not carry a user name or password: use CDR_USERNAME and CDR_PASSWORD",
-    );
+    return err(`${name} must not carry a user name or password: use CDR_USERNAME and CDR_PASSWORD`);
   }
   if (url.search !== "" || url.hash !== "") {
-    return err("CDR_BASE_URL must not carry a query or a fragment");
+    return err(`${name} must not carry a query or a fragment`);
   }
   const href = url.href.replace(/\/$/, "");
   // NOTE: ITS-REST 1.1.0 `system.openapi.yaml`, servers: the API root is `{baseUrl}/v1`.
   if (!href.endsWith("/v1")) {
-    return err("CDR_BASE_URL must be the ITS-REST root, ending in /v1");
+    return err(`${name} must be the ITS-REST root, ending in /v1`);
   }
   return ok(href);
+}
+
+/**
+ * Reads `CDR_ADL2_TEMPLATES` and `CDR_STORED_QUERIES`: each `true` unless set to `false`.
+ *
+ * {@link loadCdrConfig} refuses any other value at startup, so the server never runs with one.
+ */
+export function cdrEndpointFlags(env: Readonly<Record<string, string | undefined>>): {
+  readonly adl2Templates: boolean;
+  readonly storedQueries: boolean;
+} {
+  return {
+    adl2Templates: env["CDR_ADL2_TEMPLATES"] !== "false",
+    storedQueries: env["CDR_STORED_QUERIES"] !== "false",
+  };
 }
 
 /** Checks which credential variables `CDR_AUTH` needs, and returns each problem. */
@@ -160,13 +222,33 @@ export async function loadCdrConfig(
   const vars = parsed.data;
   const baseUrl = parseBaseUrl(vars.CDR_BASE_URL);
   if (!baseUrl.ok) problems.unshift(baseUrl.error);
+  const publicBaseUrl =
+    vars.CDR_PUBLIC_BASE_URL === undefined
+      ? ok(null)
+      : parseBaseUrl(vars.CDR_PUBLIC_BASE_URL, "CDR_PUBLIC_BASE_URL");
+  if (!publicBaseUrl.ok) problems.push(publicBaseUrl.error);
+  for (const name of NOT_IMPLEMENTED) {
+    const value = env[name];
+    if (value !== undefined && value !== "") {
+      problems.push(`${name} is not implemented yet, so the server cannot honour it: unset it`);
+    }
+  }
   const source: SecretSource = password.ok ? password.value : { kind: "unset" };
   if (password.ok) problems.push(...credentialProblems(vars.CDR_AUTH, vars.CDR_USERNAME, source));
-  if (!baseUrl.ok || problems.length > 0) refuse(problems);
+  if (!baseUrl.ok || !publicBaseUrl.ok || problems.length > 0) refuse(problems);
 
-  const requestTimeoutMs = Number(vars.CDR_REQUEST_TIMEOUT_MS ?? "30000");
+  const settings = {
+    baseUrl: baseUrl.value,
+    requestTimeoutMs: Number(vars.CDR_REQUEST_TIMEOUT_MS ?? "30000"),
+    connectTimeoutMs: Number(vars.CDR_CONNECT_TIMEOUT_MS ?? "2000"),
+    publicBaseUrl: publicBaseUrl.value,
+    maxResponseBytes: Number(vars.CDR_MAX_RESPONSE_BYTES ?? "16777216"),
+    maxRequestBytes: Number(vars.CDR_MAX_REQUEST_BYTES ?? "4194304"),
+    adl2Templates: (vars.CDR_ADL2_TEMPLATES ?? "true") === "true",
+    storedQueries: (vars.CDR_STORED_QUERIES ?? "true") === "true",
+  };
   if (source.kind === "unset" || vars.CDR_USERNAME === undefined) {
-    return { baseUrl: baseUrl.value, credential: null, requestTimeoutMs };
+    return { ...settings, credential: null };
   }
   const where =
     source.kind === "file" ? `${source.variable} names ${source.path}, which` : source.variable;
@@ -181,11 +263,10 @@ export async function loadCdrConfig(
   }
   const token = Buffer.from(`${vars.CDR_USERNAME}:${secret}`, "utf8").toString("base64");
   return {
-    baseUrl: baseUrl.value,
+    ...settings,
     credential: new CdrCredential(
       `Basic ${token}`,
       source.kind === "file" ? "CDR_PASSWORD_FILE" : "CDR_PASSWORD",
     ),
-    requestTimeoutMs,
   };
 }

@@ -24,6 +24,8 @@ export interface PeopleDirectory {
   subject(userType: UserType, account: string): string;
   /** Returns the profile claims of the user `sub` names, or `undefined` for one it does not list. */
   profile(sub: string): ProfileClaims | undefined;
+  /** Tells whether `sub` names a patient who signed in: a listed patient or an unlisted one. */
+  isPatient(sub: string): boolean;
 }
 
 // NOTE: OpenID Connect Core 1.0 §5.1: given_name may hold several given names "separated by space
@@ -32,6 +34,8 @@ function profileOf(name: LaunchFixture["patients"][number]["name"]): ProfileClai
   const given = name.given.join(" ");
   return { name: `${given} ${name.family}`, given_name: given, family_name: name.family };
 }
+
+const UNLISTED_PATIENT_PREFIX = "patient:";
 
 /**
  * Returns the `sub` of a patient whose EHR the fixture lists no patient for: `patient:` and the
@@ -43,7 +47,7 @@ function profileOf(name: LaunchFixture["patients"][number]["name"]): ProfileClai
  */
 export function unlistedPatientSub(ehrId: string): string {
   const digest = createHash("sha256").update(`patient-sub:${ehrId}`, "utf8").digest("base64url");
-  return `patient:${digest}`;
+  return `${UNLISTED_PATIENT_PREFIX}${digest}`;
 }
 
 /**
@@ -63,6 +67,7 @@ export function peopleFromFixture(fixture: LaunchFixture): PeopleDirectory {
     fixture.patients.map((patient) => [patient.ehrId, patient.id]),
   );
   const practitionerIds = new Set<string>(fixture.practitioners.map((p) => p.id));
+  const patientSubs = new Set<string>(patientIds.values());
   const profiles = new Map<string, ProfileClaims>([
     ...fixture.patients.map((p): [string, ProfileClaims] => [p.id, profileOf(p.name)]),
     ...fixture.practitioners.map((p): [string, ProfileClaims] => [p.id, profileOf(p.name)]),
@@ -75,5 +80,6 @@ export function peopleFromFixture(fixture: LaunchFixture): PeopleDirectory {
       return practitionerIds.has(account) ? account : unlistedPractitionerSub(account);
     },
     profile: (sub) => profiles.get(sub),
+    isPatient: (sub) => patientSubs.has(sub) || sub.startsWith(UNLISTED_PATIENT_PREFIX),
   };
 }
