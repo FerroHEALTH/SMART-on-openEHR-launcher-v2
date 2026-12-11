@@ -6,6 +6,8 @@
  * in the staleTime table of the TanStack rules.
  */
 export const STALE_TIME = {
+  /** The version and commit are fixed for the life of the server process. */
+  buildInfo: Number.POSITIVE_INFINITY,
   /** The CDR's EHRs and their status change only with the nightly reseed or a developer's write. */
   pickerEhrs: 60_000,
   /** The episodes come from the EHR directory, which an app may write. */

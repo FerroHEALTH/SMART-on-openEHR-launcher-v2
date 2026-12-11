@@ -3,6 +3,7 @@
 
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
+import { STALE_TIME } from "../../lib/stale-time";
 import { getBuildInfo } from "./runtime";
 
 /** Returns the running build's version and commit; it takes no input. */
@@ -23,6 +24,6 @@ export function buildInfoQueryOptions() {
   return queryOptions({
     queryKey: buildInfoKeys.all,
     queryFn: () => fetchBuildInfo(),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: STALE_TIME.buildInfo,
   });
 }
