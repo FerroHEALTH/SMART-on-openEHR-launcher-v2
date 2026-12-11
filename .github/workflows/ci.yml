@@ -16,8 +16,8 @@
 #      changelog fragment. Each reads the pull request from the API when it
 #      runs, so it skips in the merge queue, and pr-guards.yml re-runs it when
 #      the title, description or an escape label changes.
-#   5. The self-tests of every helper under scripts/gh/, scripts/checks/ and
-#      scripts/release/ and of the block_dangerous hook, and the
+#   5. The self-tests of every helper under scripts/gh/, scripts/checks/,
+#      scripts/ci/ and scripts/release/ and of the block_dangerous hook, and the
 #      vendored-specification check.
 #   6. The container image: docker/Dockerfile built without a push, run
 #      read-only through docker/compose.yml, probed, checked for secrets and
@@ -98,13 +98,15 @@ jobs:
       - name: Lint .github/workflows
         # The official image, pinned by digest; it bundles shellcheck. SC2016
         # is excluded because every single-quoted `$` here is a jq filter or
-        # a printf format.
+        # a printf format. It has no GHCR copy, so the pull retries Docker Hub.
+        env:
+          ACTIONLINT: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         run: |
+          bash scripts/ci/pull-image.sh "$ACTIONLINT"
           docker run --rm \
             -v "$PWD:/repo" --workdir /repo \
             -e SHELLCHECK_OPTS='-e SC2016' \
-            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
-            -color
+            "$ACTIONLINT" -color
 
   # shellcheck over every tracked shell script at the lowest floor. A finding
   # is fixed, or carries a per-line directive with its reason.
@@ -339,11 +341,12 @@ jobs:
         with:
           persist-credentials: false
       - name: reuse lint
+        # No GHCR copy either, so the pull retries Docker Hub.
+        env:
+          REUSE: fsfe/reuse:6.3.0@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6
         run: |
-          docker run --rm \
-            -v "$PWD:/data" --workdir /data \
-            fsfe/reuse:6.3.0@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 \
-            lint
+          bash scripts/ci/pull-image.sh "$REUSE"
+          docker run --rm -v "$PWD:/data" --workdir /data "$REUSE" lint
 
   # ── 4. Pull-request guards ──────────────────────────────────────────────────
 
@@ -491,6 +494,7 @@ jobs:
           bash scripts/checks/image-secrets.sh --self-test
           bash scripts/checks/node-version.sh --self-test
           bash scripts/checks/node-version.sh
+          bash scripts/ci/pull-image.sh --self-test
           bash scripts/release/changelog.sh --self-test
           bash scripts/release/milestone.sh --self-test
           bash scripts/release/version.sh --self-test
@@ -546,16 +550,22 @@ jobs:
         with:
           persist-credentials: false
       - name: Lint the Dockerfile
-        # The official hadolint image, pinned by digest.
+        # The official hadolint image, pinned by digest, from the project's
+        # GHCR copy of the same digest as on Docker Hub.
+        env:
+          HADOLINT: ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
         run: |
-          docker run --rm -i \
-            hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d \
-            < docker/Dockerfile
+          bash scripts/ci/pull-image.sh "$HADOLINT"
+          docker run --rm -i "$HADOLINT" < docker/Dockerfile
+      - name: Pull the base images
+        # Every FROM is pinned by digest, so the build takes the local copies
+        # and needs no --pull.
+        run: bash scripts/ci/pull-image.sh --dockerfile docker/Dockerfile
       - name: Build without pushing
         env:
           REVISION: ${{ github.sha }}
         run: |
-          docker build --pull --no-cache -f docker/Dockerfile -t "$IMAGE" \
+          docker build --no-cache -f docker/Dockerfile -t "$IMAGE" \
             --build-arg VERSION=ci --build-arg "REVISION=${REVISION}" .
       - name: The image carries no key, credential or environment file
         run: bash scripts/checks/image-secrets.sh "$IMAGE"
@@ -641,7 +651,7 @@ jobs:
             *) echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
           changed="$(git diff --name-only "$base" HEAD)"
-          if grep -qE '^(src/server/|src/lib/|src/routes/|docker/|fixtures/|scripts/integration/|tests/integration/|tests/integration-support/|playwright\.integration\.config\.ts$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<<"$changed"; then
+          if grep -qE '^(src/server/|src/lib/|src/routes/|docker/|fixtures/|scripts/integration/|scripts/ci/pull-image\.sh$|tests/integration/|tests/integration-support/|playwright\.integration\.config\.ts$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<<"$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "no change to the server, the stack or the lane: the integration lane does not run"
@@ -663,11 +673,14 @@ jobs:
       - if: steps.scope.outputs.run == 'true' && steps.browsers.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
       - if: steps.scope.outputs.run == 'true'
+        name: Pull the base images
+        run: bash scripts/ci/pull-image.sh --dockerfile docker/Dockerfile
+      - if: steps.scope.outputs.run == 'true'
         name: Build the launcher image
         env:
           REVISION: ${{ github.sha }}
         run: |
-          docker build --pull -f docker/Dockerfile -t "$IMAGE" \
+          docker build -f docker/Dockerfile -t "$IMAGE" \
             --build-arg VERSION=ci --build-arg "REVISION=${REVISION}" .
       - if: steps.scope.outputs.run == 'true'
         name: Run the lane against the seeded CDR

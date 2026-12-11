@@ -80,6 +80,18 @@ repository yet. This file is the enforceable discipline.
 - **Base images and Compose service images are pinned by digest**
   (the Node base image, the CDR of the test stack: `image:tag@sha256:…`), and
   Dependabot (`docker`) bumps them.
+- **A registry outage does not turn `main` red.** Every image a CI step or
+  the integration lane pulls from Docker Hub goes through
+  `scripts/ci/pull-image.sh` before the step runs it: 4 attempts with
+  exponential backoff (about 2 minutes), then a failure that names the image
+  and says it is a registry outage. The helper refuses an image without a
+  digest and fails at once on a missing manifest. `docker run`, `docker
+  build` (without `--pull`, since every `FROM` is pinned by digest) and
+  Compose then find the image locally. Where the publisher keeps a GHCR copy
+  at the same digest, the lane uses it (hadolint); check the digest on GHCR
+  before you switch. The release build resolves its base images inside
+  BuildKit and has no retry: a failed release run is rerun. The guard
+  self-tests drive the helper against a fake `docker`.
 - **Releases are immutable:** a bad cut is fixed by a new patch version, never
   a retag.
 - **Exact versions everywhere:** `package.json` carries exact versions

@@ -4,7 +4,8 @@
 // Starts and stops the integration stack (docker/compose.integration.yml on top of
 // docker/compose.yml): a seeded FerroEHR CDR beside the launcher image.
 //
-//   node scripts/integration/stack.ts up     writes fresh credentials and keys, builds or takes
+//   node scripts/integration/stack.ts up     writes fresh credentials and keys, pulls the Docker
+//                                            Hub images with retries, builds or takes
 //                                            LAUNCHER_IMAGE, starts the stack and waits for it
 //   node scripts/integration/stack.ts logs   prints every service's log
 //   node scripts/integration/stack.ts down   removes the stack, its volumes and .integration/
@@ -82,10 +83,14 @@ function composeEnv(): NodeJS.ProcessEnv {
   };
 }
 
-function compose(args: readonly string[]): number {
-  const command = (process.env["INTEGRATION_COMPOSE"] ?? "docker compose").split(" ");
-  const [program, ...base] = command;
+function composeCommand(): [string, string[]] {
+  const [program, ...base] = (process.env["INTEGRATION_COMPOSE"] ?? "docker compose").split(" ");
   if (program === undefined || program === "") throw new Error("INTEGRATION_COMPOSE is empty");
+  return [program, base];
+}
+
+function compose(args: readonly string[]): number {
+  const [program, base] = composeCommand();
   const result = spawnSync(program, [...base, ...COMPOSE_FILES, ...args], {
     cwd: ROOT,
     env: composeEnv(),
@@ -95,10 +100,46 @@ function compose(args: readonly string[]): number {
   return result.status ?? 1;
 }
 
+/** Matches a Docker Hub image pinned by digest: no registry host before the first `/`. */
+const DOCKER_HUB_PINNED =
+  /^(?:docker\.io\/|(?![^/]*[.:][^/]*\/)(?!localhost\/))[^@\s]+@sha256:[0-9a-f]{64}$/;
+
+/**
+ * Pulls the stack's Docker Hub images through scripts/ci/pull-image.sh, which retries a registry
+ * outage, so `up` finds them locally; with `--build` it pulls the Dockerfile's base images too.
+ */
+function pullDockerHubImages(build: boolean): void {
+  // NOTE: no specification governs this: our own design; another compose command pulls on its own.
+  if (process.env["INTEGRATION_COMPOSE"] !== undefined) return;
+  const [program, base] = composeCommand();
+  const listed = spawnSync(program, [...base, ...COMPOSE_FILES, "config", "--images"], {
+    cwd: ROOT,
+    env: composeEnv(),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  if (listed.error !== undefined) throw listed.error;
+  if (listed.status !== 0) throw new Error("compose could not list the stack's images");
+  const images = [
+    ...new Set(listed.stdout.split("\n").filter((ref) => DOCKER_HUB_PINNED.test(ref))),
+  ];
+  const args = [
+    "scripts/ci/pull-image.sh",
+    ...(build ? ["--dockerfile", "docker/Dockerfile"] : []),
+    ...images,
+  ];
+  if (args.length === 1) return;
+  const pulled = spawnSync("bash", args, { cwd: ROOT, stdio: "inherit" });
+  if (pulled.error !== undefined) throw pulled.error;
+  if (pulled.status !== 0) throw new Error("the stack's images could not be pulled; see above");
+}
+
 /** Starts the stack and waits until every service is healthy or done. */
 export function stackUp(): void {
   writeCredentials();
-  const build = process.env["LAUNCHER_IMAGE"] === undefined ? ["--build"] : ["--no-build"];
+  const building = process.env["LAUNCHER_IMAGE"] === undefined;
+  pullDockerHubImages(building);
+  const build = building ? ["--build"] : ["--no-build"];
   if (compose(["up", "-d", "--wait", "--wait-timeout", "600", ...build]) !== 0) {
     compose(["logs", "--no-color"]);
     throw new Error("the integration stack did not start; its logs are above");
