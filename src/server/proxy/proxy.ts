@@ -301,7 +301,7 @@ export type ProxyRoute =
  * A path outside ITS-REST 1.1.0 is 404 and a method the resource lacks is 405 or 501; a CORS
  * preflight and `OPTIONS` on a resource are answered here, never forwarded.
  */
-export function routeHttpRequest(
+export function routeProxyRequest(
   request: Request,
   issuerPath: IssuerPath,
   flags: EndpointFlags,
@@ -354,7 +354,7 @@ export function routeHttpRequest(
 /**
  * Answers one request to `{iss}/openehr/rest/v1/…`: the openEHR ITS-REST and AQL proxy.
  *
- * It routes the request with {@link routeHttpRequest}, then checks the access token (401), the
+ * It routes the request with {@link routeProxyRequest}, then checks the access token (401), the
  * scopes (403) and forwards to the CDR of the launch, below its base only (docs/architecture.md
  * section 3.10).
  */
@@ -363,7 +363,7 @@ export async function serveProxy(
   issuerPath: IssuerPath,
   context: ProxyContext,
 ): Promise<Response> {
-  const route = routeHttpRequest(request, issuerPath, await routeFlags(issuerPath, context));
+  const route = routeProxyRequest(request, issuerPath, await routeFlags(issuerPath, context));
   if (route.kind === "answer") return route.response;
   const outcome = await handle(
     request,
