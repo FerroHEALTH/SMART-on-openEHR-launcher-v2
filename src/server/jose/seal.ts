@@ -65,6 +65,8 @@ export async function unseal(
 ): Promise<JWTPayload> {
   const what = `the ${typ} artefact`;
   const keys = openingKeys(sealing);
+  // NOTE: RFC 7516 §5.2: the tag covers the protected header (as AAD) and the claims, so what opens
+  // was written by the launcher's `JSON.stringify`, which cannot repeat a member (RFC 8259 §4).
   try {
     const { payload } = await jwtDecrypt(
       token,

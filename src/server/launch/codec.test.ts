@@ -382,6 +382,52 @@ describe("the launch value", () => {
     });
   });
 
+  describe("with a repeated member (RFC 8259 §4, RFC 7515 §4)", () => {
+    /** Writes the JSON text by hand, since `JSON.stringify` cannot repeat a member. */
+    const withText = (text: string) => base64url.encode(text);
+
+    it("is refused when a top-level member repeats, even with the sealed value", async () => {
+      const members = visible(await launch());
+      const sealed = JSON.stringify(members["__launch"]);
+      const text = `{"ehrId":${JSON.stringify(EHR_2)},"ehrId":${JSON.stringify(EHR_1)},"episodeId":${JSON.stringify(members["episodeId"])},"__launch":${sealed}}`;
+      expect(failure(await decodeLaunchValue(sealing, withText(text), at(0)))).toEqual({
+        kind: "duplicate-member",
+        artefact: "launch",
+        member: "ehrId",
+        path: "",
+        description: "launch repeats the member `ehrId` in its top-level object (RFC 8259 §4)",
+      });
+    });
+
+    it("is refused when __launch repeats", async () => {
+      const sealed = JSON.stringify(visible(await launch())["__launch"]);
+      const text = `{"__launch":"x","__launch":${sealed}}`;
+      expect(failure(await decodeLaunchValue(sealing, withText(text), at(0)))).toMatchObject({
+        kind: "duplicate-member",
+        member: "__launch",
+      });
+    });
+
+    it("is refused when the repeat is spelled with an escape", async () => {
+      const text = `{"ehrId":"a","ehr\\u0049d":"b"}`;
+      expect(failure(await decodeLaunchValue(sealing, withText(text), at(0)))).toMatchObject({
+        kind: "duplicate-member",
+        member: "ehrId",
+      });
+    });
+
+    it("is refused when a nested member repeats, naming where", async () => {
+      const text = `{"ehrId":{"a":1,"a":2}}`;
+      expect(failure(await decodeLaunchValue(sealing, withText(text), at(0)))).toEqual({
+        kind: "duplicate-member",
+        artefact: "launch",
+        member: "a",
+        path: "/ehrId",
+        description: "launch repeats the member `a` in the object at `/ehrId` (RFC 8259 §4)",
+      });
+    });
+  });
+
   it(`is refused over ${LAUNCH_VALUE_MAX_OCTETS} octets before it is decoded`, async () => {
     const decoded = await decodeLaunchValue(
       sealing,
