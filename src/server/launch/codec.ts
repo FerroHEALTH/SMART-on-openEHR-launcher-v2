@@ -4,6 +4,7 @@
 import "@tanstack/react-start/server-only";
 import { base64url } from "jose";
 import { z } from "zod";
+import { parseStrictJson } from "../../lib/json/strict-parse";
 import { type EhrId, type EpisodeId, ehrIdSchema, episodeIdSchema } from "../../lib/launch/ids";
 import {
   type EhrLaunchOptions,
@@ -72,6 +73,15 @@ export type LaunchDecodeError =
       readonly cause?: unknown;
     }
   | { readonly kind: "unknown-member"; readonly member: string; readonly description: string }
+  | {
+      readonly kind: "duplicate-member";
+      readonly artefact: LaunchArtefact;
+      /** The repeated member name. */
+      readonly member: string;
+      /** Where the repeating object sits, as `parseStrictJson` writes it; `""` is the top level. */
+      readonly path: string;
+      readonly description: string;
+    }
   | {
       readonly kind: "context-mismatch";
       readonly member: "ehrId" | "episodeId";
@@ -281,12 +291,37 @@ function visibleMembers(value: string): Result<Record<string, unknown>, LaunchDe
   if (base64url.encode(bytes) !== value) {
     return malformed("launch is not canonical base64url (RFC 7515 §2)");
   }
-  let json: unknown;
+  let text: string;
   try {
-    json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch (cause) {
-    return malformed("launch does not decode to UTF-8 JSON", cause);
+    return malformed("launch does not decode to UTF-8 (RFC 8259 §8.1)", cause);
   }
+  // NOTE: RFC 8259 §4 leaves a repeated member name unpredictable and RFC 7515 §4 has a JOSE
+  // parser reject one; the launcher is strict, so a repeated name is refused at any depth.
+  const parsed = parseStrictJson(text);
+  if (!parsed.ok) {
+    const { error } = parsed;
+    switch (error.kind) {
+      case "syntax":
+        return malformed("launch does not decode to JSON (RFC 8259 §2)", error.cause);
+      case "duplicate-member":
+        return err({
+          kind: "duplicate-member",
+          artefact: "launch",
+          member: error.member,
+          path: error.path,
+          description: `launch repeats the member \`${error.member}\` in ${
+            error.path === "" ? "its top-level object" : `the object at \`${error.path}\``
+          } (RFC 8259 §4)`,
+        });
+      default: {
+        const unhandled: never = error;
+        return unhandled;
+      }
+    }
+  }
+  const json = parsed.value;
   if (typeof json !== "object" || json === null || Array.isArray(json)) {
     return malformed("launch does not decode to a JSON object");
   }
