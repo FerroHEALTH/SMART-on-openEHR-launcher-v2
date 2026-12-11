@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { expect, test } from "@playwright/test";
 import { REQUEST_SIMULATED_ERRORS, type SimulatedError } from "../../src/lib/launch/options";
+import { expect, test } from "../e2e-support/hydration";
 import { DEMO, EHR_ACTIVE } from "../integration-support/demo";
 import { accessToken, type ClientKind, launch } from "../integration-support/flow";
 import { expectChallenge, jsonOf, proxyCall, rowsOf } from "../integration-support/proxy";
