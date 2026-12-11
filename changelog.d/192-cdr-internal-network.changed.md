@@ -1,0 +1,1 @@
+- The public instance reaches its CDR at `http://ferroehr-cdr:8080` on the internal network `ferroehr-launcher-cdr`, which only the launcher and the CDR join, so no other container on the shared network can read the CDR Basic credential (RFC 7617 section 4). A deploy of `deploy/hosted/compose.yml` needs that network on the box first (FerroHEALTH/FerroEHR#7522).

@@ -495,6 +495,7 @@ jobs:
           bash scripts/checks/node-version.sh --self-test
           bash scripts/checks/node-version.sh
           bash scripts/ci/pull-image.sh --self-test
+          bash deploy/hosted/deploy.sh --self-test
           bash scripts/release/changelog.sh --self-test
           bash scripts/release/milestone.sh --self-test
           bash scripts/release/version.sh --self-test
@@ -597,10 +598,20 @@ jobs:
           test "$(jq '.keys | length' jwks.json)" = 1
           test "$(jq -r '.keys[0] | [.kty, .alg, .use] | join(" ")' jwks.json)" = "RSA RS256 sig"
           test "$(jq '.keys[0] | has("d")' jwks.json)" = false
-      - name: The public instance's compose file is valid
+      # The same check deploy.sh runs on the box before it installs the file:
+      # the configuration compose resolves, read by node in the built image.
+      - name: The public instance's compose file is valid and passes the box's check
         env:
           LAUNCHER_IMAGE: ${{ env.IMAGE }}
-        run: docker compose -f deploy/hosted/compose.yml config --quiet
+        run: |
+          set -euo pipefail
+          docker compose -f deploy/hosted/compose.yml config --quiet
+          docker compose -f deploy/hosted/compose.yml config --format json > "$RUNNER_TEMP/hosted.json"
+          bash deploy/hosted/deploy.sh --check-config "$LAUNCHER_IMAGE" "$PWD/deploy/hosted" < "$RUNNER_TEMP/hosted.json"
+          docker run --rm -i --network none --read-only --cap-drop ALL --user 65532:65532 \
+            --entrypoint /usr/local/bin/node "$LAUNCHER_IMAGE" \
+            -e "$(bash deploy/hosted/deploy.sh --print-check)" \
+            "$LAUNCHER_IMAGE" "$PWD/deploy/hosted" < "$RUNNER_TEMP/hosted.json"
       - name: Install Trivy from its GitHub release, checked by sha256
         run: bash scripts/ci/install-trivy.sh "$TRIVY_VERSION" "$RUNNER_TEMP/trivy-bin"
       - name: Scan for fixable HIGH and CRITICAL findings and for secrets

@@ -1,0 +1,1 @@
+- `GET /version` answers the running build as `{"version":"X.Y.Z","revision":"<commit>"}`, and a stable release now deploys itself to `https://launch.ferrohealth.eu` and waits until that origin names the release. To run it, the box needs the bootstrap of `deploy/hosted/README.md` and the `hosted` environment with `LAUNCHER_SSH_KEY` and `LAUNCHER_KNOWN_HOSTS`.

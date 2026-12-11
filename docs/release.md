@@ -50,7 +50,14 @@ Pushing the tag `vX.Y.Z` starts `.github/workflows/release.yml`:
    that `X.Y.Z` names the pushed digest, adds the pull and verify commands to
    the notes, and publishes the release. Publishing is the last step,
    because immutability freezes the release from that moment.
-7. **close the milestone** closes `vX.Y.Z` once every leg succeeded
+7. **deploy launch.ferrohealth.eu** runs after a stable release is
+   published, in the `hosted` environment: it sends the digest and
+   `deploy/hosted/compose.yml` to the box's restricted deploy script and
+   waits until `https://launch.ferrohealth.eu/version` names the version and
+   the tagged commit (`deploy/hosted/README.md`). A prerelease deploys
+   nothing. The milestone does not wait on it; a failed deploy is re-run
+   with `gh run rerun <run-id> --failed`.
+8. **close the milestone** closes `vX.Y.Z` once every leg succeeded
    (`scripts/release/milestone.sh close`). A failed leg leaves it open and
    names the leg.
 
@@ -92,7 +99,9 @@ Pushing the tag `vX.Y.Z` starts `.github/workflows/release.yml`:
 
 The first release creates the GHCR package as private. Make it public once
 (the package's settings, "Change visibility") and link it to this
-repository, so the deploy lane and developers can pull without a token.
+repository, so the deploy lane and developers can pull without a token. The
+`deploy` job checks the tag as an anonymous reader and fails while the
+package is private.
 
 ## Re-runs and immutability
 
