@@ -15,6 +15,13 @@ beforeAll(async () => {
   signingPem = await testRsaPem();
 });
 
+// NOTE: no specification governs this: our own design. The first import pays the Vite
+// transform, so it runs here under the hook timeout and each test only re-evaluates it.
+beforeAll(async () => {
+  await import("./runtime");
+  vi.resetModules();
+});
+
 beforeEach(async () => {
   const dir = await mkdtemp(join(tmpdir(), "launcher-discovery-"));
   const sealPath = join(dir, "seal-key");
