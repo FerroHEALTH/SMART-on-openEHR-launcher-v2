@@ -1578,30 +1578,42 @@ when the picked EHR changes. Until then they stand on the page
 `/launch-context`, which keeps the launch type and the picks in the search
 params `launch`, `ehr`, `practitioner`, `episode` and `askEpisode`.
 
-**The launch form (#25).** The home page is the launch form, in four
-sections (launch type, client, context and sign-in, screens, errors and
-tokens) beside its output. No specification governs these choices: our own
+**The launch form (#25).** The home page is the launch form, laid out to
+the design on #25: two tabs, "Launch" and "Client registration", and a
+launch bar under them. No specification governs these choices: our own
 design.
 
-- **The URL is the state.** Every form value is a search param, written
-  300 ms after the last change with defaults left out, so a reload or a
-  shared link restores the launch (WCAG 2.2 SC 3.3.7). A param that does not
-  parse opens the form at its default; the form's checks then run on the
-  values. A client secret travels in that URL, so the form says it is a
-  sandbox secret.
+- **The URL is the state.** Every form value but the client secret is a
+  search param, written 300 ms after the last change with defaults left out,
+  so a reload or a shared link restores the launch (WCAG 2.2 SC 3.3.7). The
+  open tab is the `tab` param. A param that does not parse opens the form at
+  its default; the form's checks then run on the values. The client secret
+  never enters the URL, so a shared link cannot leak it; it is entered again
+  after a reload.
+- **Both tabs are one form.** Both panels stay mounted, so a field on the
+  hidden tab keeps its value and its error, and a tab with a problem shows an
+  icon and the text "has problems" to a screen reader.
+- **One launch type select** names the launch type and who signs in in one
+  choice (practitioner or patient, EHR or standalone, or a backend service),
+  and the form shows only the fields that launch type uses.
 - **One schema.** The form, the server function that encodes it and the
   route loader share one Zod schema built on the launch options schema
   (section 3.3), so the form refuses exactly what the launch code refuses,
-  with each message on the field it concerns. Problems show after the first
-  "Check the launch options"; the encoder's size refusal shows at once on
-  the JWKS field.
+  with each message on the field it concerns. Problems show next to their
+  fields after the first press of the submit button; the encoder's size
+  refusal shows at once on the JWKS field.
+- **The launch bar** holds the submit button, which is never disabled, and a
+  status line (`role="status"`) that says "Ready." or lists each problem as a
+  button that opens its tab and focuses its field. An EHR launch takes the
+  app's launch URL and "Launch" opens it in a new tab; the other types show
+  the `/sim/{code}` issuer and "Copy" copies it. "Details" opens a sheet with
+  the launch URL, `iss`, the decoded launch context, the client id, the
+  discovery URL and the `launch` value, each with a copy button. The bar is
+  sticky from the `md` breakpoint.
 - **The output.** An EHR launch takes exactly one EHR id, which becomes the
   `ehrId` of the `launch` value; `iss` is the plain issuer, since the sealed
-  `launch` value carries the options (section 3.4). The form shows the app's
-  launch URL with `iss` and `launch`, the decoded context, the client id and
-  the discovery URL, and opens the app in a new tab. A standalone launch and
-  a backend service get the `/sim/{code}` issuer to copy. The app's launch
-  URL must be `https`, or `http` on a loopback host.
+  `launch` value carries the options (section 3.4). The app's launch URL must
+  be `https`, or `http` on a loopback host.
 - **Scopes.** The launch options carry no requested scope, so the scope field
   is the registered client's allowed scopes, checked against the scope
   grammar (section 3.1). An open client has none.
