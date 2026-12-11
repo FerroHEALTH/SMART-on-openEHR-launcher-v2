@@ -5,7 +5,8 @@
 // checkout, with no launcher variable exported: `pnpm install`, `pnpm configure` (here with
 // --yes against the stub CDR) and `pnpm dev`, then `pnpm build` and `pnpm start`. It also
 // proves that a refused configuration ends `pnpm dev` and `pnpm start` with the problem, and
-// that a real environment variable wins over `.env`. It never reads the developer's own `.env`: the
+// that a real environment variable wins over `.env`, and that a stale exported
+// LAUNCHER_SEAL_KEY_FILE is named by `pnpm configure` and by the refusal. It never reads the developer's own `.env`: the
 // copy takes the files git tracks or would track, and git ignores `.env`.
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
@@ -142,6 +143,48 @@ async function stopsOnRefusals(dir: string, port: number): Promise<void> {
   await stopsOnRefusal(dir, "start", port, { CDR_BASE_URL: "" }, "CDR_BASE_URL is required");
 }
 
+/**
+ * Proves that a `LAUNCHER_SEAL_KEY_FILE` an earlier setup left exported is named by
+ * `pnpm configure` with its fix, and stops `pnpm dev` and `pnpm start` with where each value of
+ * the clash came from.
+ */
+async function namesStaleExport(
+  dir: string,
+  port: number,
+  configureArgs: readonly string[],
+): Promise<void> {
+  const stale = { LAUNCHER_SEAL_KEY_FILE: "stale/seal-key" };
+  const args = [...configureArgs, "--force"];
+  console.warn(`$ pnpm ${args.join(" ")} with ${JSON.stringify(stale)}`);
+  const configured = execFileSync("pnpm", args, {
+    cwd: dir,
+    env: { ...cleanEnv(), ...stale },
+    encoding: "utf8",
+  });
+  console.warn(configured);
+  const warning =
+    "LAUNCHER_SEAL_KEY_FILE clashes with LAUNCHER_SEAL_KEY in .env, so the launcher refuses to start: run `unset LAUNCHER_SEAL_KEY_FILE`";
+  if (!configured.includes(warning) || configured.includes(stale.LAUNCHER_SEAL_KEY_FILE)) {
+    throw new Error(
+      "pnpm configure did not name the exported LAUNCHER_SEAL_KEY_FILE by name alone",
+    );
+  }
+  console.warn("ok: pnpm configure names an exported LAUNCHER_SEAL_KEY_FILE and its fix");
+  const clash = "LAUNCHER_SEAL_KEY and LAUNCHER_SEAL_KEY_FILE are both set";
+  for (const script of ["dev", "start"] as const) {
+    const output = await stopsOnRefusal(dir, script, port, stale, clash);
+    for (const origin of [
+      "LAUNCHER_SEAL_KEY is in the dotenv file .env",
+      "LAUNCHER_SEAL_KEY_FILE is exported in the environment (run `unset LAUNCHER_SEAL_KEY_FILE` or open a new terminal)",
+    ]) {
+      if (!output.includes(origin)) {
+        throw new Error(`pnpm ${script} did not say "${origin}":\n${output}`);
+      }
+    }
+    console.warn(`ok: pnpm ${script} names where each value of the clash came from`);
+  }
+}
+
 const dir = await mkdtemp(join(tmpdir(), "launcher-fresh-"));
 const files = execFileSync(
   "git",
@@ -203,6 +246,7 @@ try {
   run(dir, ["build"]);
   await serves(dir, ["start"], port);
   await stopsOnRefusals(dir, port);
+  await namesStaleExport(dir, port, configureArgs);
   console.warn("ok: a fresh checkout runs with pnpm install, pnpm configure and pnpm dev");
 } finally {
   if (stub !== undefined) stub.kill();

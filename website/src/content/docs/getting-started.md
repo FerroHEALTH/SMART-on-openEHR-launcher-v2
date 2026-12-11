@@ -37,7 +37,8 @@ FerroEHR sandbox's public demo login is on its sign-in page,
 that login and says whether the CDR answered. `pnpm dev` reads `.env` itself, and a
 variable set in your environment wins over it. The launcher then answers at
 `http://localhost:3000`. When a value is missing or wrong, the server lists
-every problem at once and stops. `pnpm configure --help` shows the flags,
+every problem at once and stops. If `pnpm dev` says a variable is set in the
+environment, run `unset <NAME>` or open a new terminal. `pnpm configure --help` shows the flags,
 and [Run your own instance](../run/self-hosting/) lists every variable.
 
 [^pnpm]: If `pnpm` is missing: Node.js 25 and later no longer bundle

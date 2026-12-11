@@ -187,8 +187,9 @@ variable the launcher reads and a sandbox signing key in `.keys/`. The
 FerroEHR sandbox's public demo login is on its sign-in page,
 <https://sandbox.ferroehr.eu/>. It then sends one query to the CDR with
 that login and says whether the CDR answered. `pnpm dev` and `pnpm start`
-read `.env` themselves, and a variable set in your environment wins over it. The
-launcher then answers at <http://localhost:3000>, with its discovery
+read `.env` themselves, and a variable set in your environment wins over it.
+If `pnpm dev` says a variable is set in the environment, run `unset <NAME>` or
+open a new terminal. The launcher then answers at <http://localhost:3000>, with its discovery
 document at `/.well-known/smart-configuration`.
 
 The EHR, practitioner and episode pickers are in the launch form at `/`.

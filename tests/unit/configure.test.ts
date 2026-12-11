@@ -46,10 +46,12 @@ interface IoOptions {
   ask?: Ask;
   stdin?: string;
   stdinIsTerminal?: boolean;
+  env?: Record<string, string>;
 }
 
 const io = (options: IoOptions = {}) => ({
   root,
+  env: options.env ?? {},
   ask: options.ask,
   readStdin: () => Promise.resolve(options.stdin ?? ""),
   stdinIsTerminal: options.stdinIsTerminal ?? false,
@@ -347,6 +349,89 @@ describe("runConfigure", () => {
     const { ask } = answers("n", STUB, "none");
     await configure([], { ask });
     expect((await written())["LAUNCHER_SEAL_KEY"]).not.toBe("B".repeat(43));
+  });
+
+  /** The value-and-file pairs of the template, such as LAUNCHER_SEAL_KEY and its _FILE. */
+  const pairs = ENV_SECTIONS.flatMap((s) => s.variables.map((v) => v.name)).filter((name) =>
+    ENV_SECTIONS.some((s) => s.variables.some((v) => v.name === `${name}_FILE`)),
+  );
+  const setsBoth = (env: Record<string, string | undefined>) =>
+    pairs.filter((name) => env[name] !== undefined && env[`${name}_FILE`] !== undefined);
+
+  it.each([
+    ["a .keys.env", ".keys.env", ["--yes"]],
+    ["an earlier .env, with --force", ".env", ["--yes", "--force"]],
+  ])("never writes a secret's value and its _FILE when it takes over %s", async (_, file, argv) => {
+    await writeFile(join(root, "seal-key"), `${"D".repeat(43)}\n`);
+    await writeFile(join(root, "seal-key-previous"), `${"E".repeat(43)}\n`);
+    await writeFile(join(root, "cdr-password"), "old-pw\n");
+    await writeFile(join(root, "remote-key"), `${"F".repeat(43)}\n`);
+    await writeFile(
+      join(root, file),
+      [
+        "LAUNCHER_SEAL_KEY_FILE=seal-key",
+        "LAUNCHER_SEAL_KEY_PREVIOUS_FILE=seal-key-previous",
+        "REMOTE_CDR_SEAL_KEY_FILE=remote-key",
+        `CDR_BASE_URL=${STUB}`,
+        "CDR_AUTH=basic",
+        "CDR_USERNAME=old",
+        "CDR_PASSWORD_FILE=cdr-password",
+        "",
+      ].join("\n"),
+    );
+    await configure([...argv]);
+    const env = await written();
+    expect(setsBoth(env)).toEqual([]);
+    expect(env).toMatchObject({ LAUNCHER_SEAL_KEY: "D".repeat(43), CDR_PASSWORD: "old-pw" });
+    expect(env["LAUNCHER_SEAL_KEY_FILE"]).toBeUndefined();
+    expect(env["CDR_PASSWORD_FILE"]).toBeUndefined();
+  });
+
+  it("writes only the value when an earlier file sets a secret both ways", async () => {
+    await writeFile(join(root, "seal-key"), `${"G".repeat(43)}\n`);
+    await writeFile(
+      join(root, ".keys.env"),
+      `LAUNCHER_SEAL_KEY=${"H".repeat(43)}\nLAUNCHER_SEAL_KEY_FILE=seal-key\n`,
+    );
+    await configure(none);
+    const env = await written();
+    expect(setsBoth(env)).toEqual([]);
+    expect(env["LAUNCHER_SEAL_KEY"]).toBe("H".repeat(43));
+  });
+
+  it("names an exported LAUNCHER_SEAL_KEY_FILE that clashes with .env, never its value", async () => {
+    await configure(none, { env: { LAUNCHER_SEAL_KEY_FILE: "made-up/stale-seal-key" } });
+    const text = logged.join("\n");
+    expect(text).toContain(
+      "LAUNCHER_SEAL_KEY_FILE clashes with LAUNCHER_SEAL_KEY in .env, so the launcher refuses to start: run `unset LAUNCHER_SEAL_KEY_FILE`",
+    );
+    expect(text).toContain("Or open a new terminal.");
+    expect(text).not.toContain("made-up/stale-seal-key");
+  });
+
+  it("names each exported launcher variable that wins over .env, and nothing else", async () => {
+    await configure(none, {
+      env: {
+        CDR_BASE_URL: "https://cdr.example.org/made-up",
+        CDR_PASSWORD_FILE: "made-up/cdr-password",
+        LAUNCHER_SEAL_KEY_PREVIOUS: "made-up-previous",
+        HOME: "/home/made-up",
+        npm_lifecycle_event: "configure",
+      },
+    });
+    const text = logged.join("\n");
+    expect(text).toContain("CDR_BASE_URL wins over .env: run `unset CDR_BASE_URL`");
+    // CDR_AUTH=none writes no CDR_PASSWORD, so its _FILE overrides nothing it clashes with.
+    expect(text).toContain("CDR_PASSWORD_FILE wins over .env: run `unset CDR_PASSWORD_FILE`");
+    expect(text).toContain("LAUNCHER_SEAL_KEY_PREVIOUS wins over .env");
+    expect(text).not.toContain("HOME");
+    expect(text).not.toContain("npm_lifecycle_event");
+    expect(text).not.toContain("made-up");
+  });
+
+  it("warns of nothing when the environment exports no launcher variable", async () => {
+    await configure(none, { env: { HOME: "/home/made-up" } });
+    expect(logged.join("\n")).not.toContain("Warning");
   });
 
   it("refuses a .keys.env whose key file is missing", async () => {

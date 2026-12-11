@@ -118,6 +118,42 @@ describe("collectConfigProblems", () => {
     const text = `${problems.join("\n")}\n${describeConfigProblems(problems)}`;
     for (const value of [MALFORMED, seal, PASSWORD]) expect(text).not.toContain(value);
   });
+
+  it("names where each value of a value-plus-file clash came from, never the value", async () => {
+    const env = { ...valid(), LAUNCHER_SEAL_KEY_FILE: "stale/seal-key" };
+    const problems = await collectConfigProblems({
+      ...inputs(env),
+      dotenvFiles: [{ name: ".env", values: { LAUNCHER_SEAL_KEY: seal } }],
+    });
+    expect(problems).toEqual([
+      "LAUNCHER_SEAL_KEY and LAUNCHER_SEAL_KEY_FILE are both set: keep one, the value or the file that holds it" +
+        " (LAUNCHER_SEAL_KEY is in the dotenv file .env;" +
+        " LAUNCHER_SEAL_KEY_FILE is exported in the environment (run `unset LAUNCHER_SEAL_KEY_FILE` or open a new terminal))",
+    ]);
+    expect(problems.join("\n")).not.toContain(seal);
+    expect(problems.join("\n")).not.toContain("stale/seal-key");
+  });
+
+  it("names an exported variable that hides the dotenv file's value", async () => {
+    const problems = await collectConfigProblems({
+      ...inputs({ ...valid(), LAUNCHER_ORIGIN: "ftp://launch.example.org" }),
+      dotenvFiles: [{ name: ".env", values: { LAUNCHER_ORIGIN: "http://localhost:3000" } }],
+    });
+    expect(problems).toEqual([
+      expect.stringMatching(
+        /^LAUNCHER_ORIGIN uses ftp.* \(LAUNCHER_ORIGIN is exported in the environment \(run `unset LAUNCHER_ORIGIN` or open a new terminal\)\)$/,
+      ),
+    ]);
+  });
+
+  it("adds no origin to a problem about a variable nothing sets", async () => {
+    const env = valid();
+    delete env["CDR_BASE_URL"];
+    const problems = await collectConfigProblems({ ...inputs(env), dotenvFiles: [] });
+    expect(problems).toEqual([
+      "CDR_BASE_URL is required: it names the ITS-REST root of the CDR, ending in /v1",
+    ]);
+  });
 });
 
 describe("problemsOf", () => {

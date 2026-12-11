@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -75,15 +76,25 @@ function checkConfigBeforeDev(): Plugin {
   return {
     name: "launcher:check-config",
     apply: "serve",
-    async configResolved() {
+    async configResolved(config) {
       // The check is server code under src/, so Vite's module runner loads it as it loads the
       // server (`runnerImport`, exported by the pinned Vite 8.4 and marked experimental there).
       const { module: check } = await runnerImport<typeof import("./src/server/config/problems")>(
         "./src/server/config/problems.ts",
       );
+      const { module: origin } = await runnerImport<
+        typeof import("./src/server/config/env-origin")
+      >("./src/server/config/env-origin.ts");
+      const readTextFile = (path: string) => readFile(path, "utf8");
       const problems = await check.collectConfigProblems({
         env: process.env,
-        readTextFile: (path) => readFile(path, "utf8"),
+        readTextFile,
+        // The files Nitro's Vite plugin loads into process.env, never over an exported variable
+        // (nitro/dist/vite.mjs, `dotenvFileNames`), so a problem names where each value came from.
+        dotenvFiles: await origin.readDotenvFiles(
+          [".env", ".env.local", `.env.${config.mode}`, `.env.${config.mode}.local`],
+          (name) => readTextFile(resolve(config.root, name)),
+        ),
         bundledFixture: JSON.parse(await readFile("fixtures/ferroehr-sandbox.json", "utf8")),
         buildDefaults: { version: packageVersion(), revision: gitRevision() },
       });

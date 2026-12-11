@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import bundledFixture from "../../../fixtures/ferroehr-sandbox.json";
 import { memoryFiles, testSealText } from "../../../tests/fixtures/test-keys";
@@ -112,8 +115,40 @@ describe("checkConfigAtStartup", () => {
     vi.stubEnv("LAUNCHER_ORIGIN", "");
     vi.stubEnv("CDR_BASE_URL", "");
     const { runtimeConfigInputs } = await import("./check-config");
-    const runtime = runtimeConfigInputs();
+    const runtime = await runtimeConfigInputs();
     expect(runtime.env["LAUNCHER_ORIGIN"]).toBe("");
     await expect(runtime.readTextFile("/definitely/missing")).rejects.toThrow();
+  });
+
+  it("reads the dotenv file of pnpm start from the working directory", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "launcher-start-"));
+    await writeFile(join(dir, ".env"), "LAUNCHER_ORIGIN=http://localhost:3000\n");
+    try {
+      const { runtimeConfigInputs } = await import("./check-config");
+      expect((await runtimeConfigInputs(dir)).dotenvFiles).toEqual([
+        { name: ".env", values: { LAUNCHER_ORIGIN: "http://localhost:3000" } },
+      ]);
+      expect((await runtimeConfigInputs(join(dir, "none"))).dotenvFiles).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("names an exported variable in the startup output", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { checkConfigAtStartup } = await import("./check-config");
+    await expect(
+      checkConfigAtStartup(exitSpy(), {
+        ...inputs({ ...validEnv, LAUNCHER_SEAL_KEY: "made-up-value" }),
+        dotenvFiles: [{ name: ".env", values: { LAUNCHER_SEAL_KEY_FILE: "/seal" } }],
+      }),
+    ).rejects.toThrow("exit 1");
+    const output = log.mock.calls.flat().join("\n");
+    expect(output).toContain("LAUNCHER_SEAL_KEY and LAUNCHER_SEAL_KEY_FILE are both set");
+    expect(output).toContain(
+      "LAUNCHER_SEAL_KEY is exported in the environment (run `unset LAUNCHER_SEAL_KEY` or open a new terminal)",
+    );
+    expect(output).toContain("LAUNCHER_SEAL_KEY_FILE is in the dotenv file .env");
+    expect(output).not.toContain("made-up-value");
   });
 });
