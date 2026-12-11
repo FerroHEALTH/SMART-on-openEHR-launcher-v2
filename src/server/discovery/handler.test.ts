@@ -68,6 +68,32 @@ describe("serveDiscovery under the plain issuer", () => {
     });
   });
 
+  it("names the configured CDR's ITS-REST release as the version of org.openehr.rest (SMART on openEHR, Service Discovery)", async () => {
+    const response = await serveDiscovery(
+      "smart-configuration",
+      { kind: "plain" },
+      { ...context(ALL_FEATURES), configuredCdrVersion: () => Promise.resolve("1.0.3") },
+    );
+    expect(await response.json()).toMatchObject({
+      services: {
+        "org.openehr.rest": {
+          version: "1.0.3",
+          documentation: "https://specifications.openehr.org/releases/ITS-REST/Release-1.0.3",
+        },
+      },
+    });
+  });
+
+  it("leaves version out of org.openehr.rest while the configured CDR's release is unknown", async () => {
+    const response = await serveDiscovery(
+      "smart-configuration",
+      { kind: "plain" },
+      { ...context(ALL_FEATURES), configuredCdrVersion: () => Promise.resolve(undefined) },
+    );
+    const body: { services: Record<string, object> } = await response.json();
+    expect(body.services["org.openehr.rest"]).not.toHaveProperty("version");
+  });
+
   it("answers openid-configuration once the launcher issues id_tokens", async () => {
     const response = await serveDiscovery(
       "openid-configuration",

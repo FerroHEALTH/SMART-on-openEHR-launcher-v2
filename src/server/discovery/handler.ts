@@ -4,16 +4,18 @@
 import { DEFAULT_STANDALONE_OPTIONS } from "../../lib/launch/defaults";
 import type { LaunchOptions } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
+import type { ItsRestVersionSource } from "../cdr/version";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
 import { jwksResponse } from "../keys/jwks-response";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
 import { decodeOptionsCode, type LaunchDecodeError } from "../launch/codec";
 import { cdrTargetOf, type RemoteContext } from "../remote-cdr/context";
+import type { CdrTarget } from "../remote-cdr/descriptor";
 import type { Feature } from "./features";
 import { type Issuer, plainIssuer, simCodeSchema, simIssuer } from "./issuer";
 import { buildOpenIdConfiguration } from "./openid-configuration";
-import { buildSmartConfiguration } from "./smart-configuration";
+import { buildSmartConfiguration, type OpenehrService } from "./smart-configuration";
 
 /** Which discovery document a request asks for. */
 export type DiscoveryDocument = "smart-configuration" | "openid-configuration";
@@ -31,6 +33,8 @@ export interface DiscoveryContext {
   readonly features: ReadonlySet<Feature>;
   /** A CDR the developer named; absent means `REMOTE_CDR_MODE=off` (SSRF R1). */
   readonly remote?: RemoteContext | undefined;
+  /** The ITS-REST release of the configured CDR; absent leaves `version` out of its services. */
+  readonly configuredCdrVersion?: ItsRestVersionSource | undefined;
 }
 
 /**
@@ -93,6 +97,14 @@ export async function resolveIssuer(
   return resolved.ok ? ok(resolved.value.issuer) : resolved;
 }
 
+/** Returns what the `org.openehr.rest` entry says of the CDR an issuer serves. */
+async function serviceOf(target: CdrTarget, context: DiscoveryContext): Promise<OpenehrService> {
+  if (target.kind === "remote") {
+    return { remoteBaseUrl: target.descriptor.url, version: target.descriptor.version };
+  }
+  return { version: await context.configuredCdrVersion?.() };
+}
+
 /**
  * Answers a GET of a discovery document under an issuer.
  *
@@ -115,13 +127,9 @@ export async function serveDiscovery(
     // check expired is no issuer, as an expired code is not.
     return notFound(`no issuer at this URL: ${target.error.description}`);
   }
-  const remote =
-    target.value.kind === "remote"
-      ? { baseUrl: target.value.descriptor.url, version: target.value.descriptor.version }
-      : undefined;
   const body =
     document === "smart-configuration"
-      ? buildSmartConfiguration(issuer, context.features, remote)
+      ? buildSmartConfiguration(issuer, context.features, await serviceOf(target.value, context))
       : buildOpenIdConfiguration(issuer, context.features);
   if (body === undefined) {
     return notFound(

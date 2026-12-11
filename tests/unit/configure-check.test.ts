@@ -52,7 +52,7 @@ const configure = (argv: string[], options: { stdin?: string; fetch?: Fetch; ask
     log: (line) => {
       logged.push(line);
     },
-    fetch: options.fetch ?? stubFetch,
+    cdrFetch: () => options.fetch ?? stubFetch,
   });
 
 const basic = (username: string) => [

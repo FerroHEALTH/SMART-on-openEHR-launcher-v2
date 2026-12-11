@@ -148,6 +148,7 @@ export function remoteCdrConfig(
     storedQueries: true,
     label: `the CDR at ${hostOf(descriptor.url)}`,
     agent: remote.agent,
+    itsRestVersion: descriptor.version,
     admit: () => remote.budget.admit(remote.client, new URL(descriptor.url).hostname),
   };
 }

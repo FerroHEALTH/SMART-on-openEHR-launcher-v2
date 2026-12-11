@@ -92,7 +92,15 @@ const COMPLETE: SmartConfiguration = {
 
 describe("buildSmartConfiguration with every feature", () => {
   it("builds the document of the design of record, field for field", () => {
-    expect(buildSmartConfiguration(ISSUER, ALL_FEATURES)).toStrictEqual(COMPLETE);
+    expect(buildSmartConfiguration(ISSUER, ALL_FEATURES, { version: "1.1.0" })).toStrictEqual(
+      COMPLETE,
+    );
+  });
+
+  it("leaves version out of org.openehr.rest while the CDR's release is unknown", () => {
+    const service = buildSmartConfiguration(ISSUER, ALL_FEATURES).services?.["org.openehr.rest"];
+    expect(service).toBeDefined();
+    expect(service).not.toHaveProperty("version");
   });
 
   it("conforms to SMART App Launch 2.2 Conformance and SMART on openEHR Service Discovery", () => {

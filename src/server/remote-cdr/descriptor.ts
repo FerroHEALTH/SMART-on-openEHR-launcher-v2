@@ -5,6 +5,7 @@ import "@tanstack/react-start/server-only";
 import { z } from "zod";
 import type { CdrChoice } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
+import { type ItsRestVersion, SUPPORTED_ITS_REST_VERSIONS } from "../cdr/its-rest-version";
 import type { Clock } from "../clock";
 import { ArtefactError } from "../jose/artefact-error";
 import { seal, unseal } from "../jose/seal";
@@ -12,12 +13,6 @@ import type { SealingKeys } from "../keys/key-ring";
 import type { RemoteCdrMode } from "./config";
 import type { RemoteAuthKind } from "./credential";
 import type { RemoteCdrUrl } from "./url";
-
-/** The ITS-REST releases a remote CDR may report (R5; the set is our own design). */
-export const SUPPORTED_ITS_REST_VERSIONS = ["1.0.2", "1.0.3", "1.1.0"] as const;
-
-/** One supported ITS-REST release. */
-export type ItsRestVersion = (typeof SUPPORTED_ITS_REST_VERSIONS)[number];
 
 /** How long a compatibility check holds before the CDR is checked again: 24 hours (R5). */
 export const DESCRIPTOR_LIFETIME_SECONDS = 24 * 3600;
