@@ -10,6 +10,7 @@ import { err, ok, type Result } from "../../lib/result";
 import type { Clock } from "../clock";
 import type { SealingKeys } from "../keys/key-ring";
 import { type DecodedLaunch, decodeLaunchValue } from "../launch/codec";
+import { simulatedDescription, simulates } from "../launch/simulated";
 import { type AuthorizeOutcome, page } from "./outcome";
 import type { CollectedParameters } from "./parameters";
 
@@ -77,22 +78,64 @@ export async function trustClient(
     );
   }
 
-  // TODO(#20): simulate authorize-invalid-redirect-uri and authorize-invalid-client here.
+  const matched = matchClient(clientId.data, values.redirect_uri, options, launch);
+  if (!matched.ok) return matched;
+  const simulated = simulatedClientRefusal(options);
+  return simulated === undefined ? matched : err(simulated);
+}
+
+/**
+ * Returns the refusal a launch that simulates an untrusted client or redirect URI asks for.
+ *
+ * It is checked after the real checks pass, so it is the only error the request meets.
+ */
+function simulatedClientRefusal(options: InteractiveOptions): AuthorizeOutcome | undefined {
+  // NOTE: RFC 6749 §4.1.2.1: an invalid client identifier or a mismatching redirection URI is
+  // shown to the resource owner and MUST NOT be redirected, so each is a launcher page.
+  if (simulates(options, "authorize-invalid-client")) {
+    return page(
+      400,
+      "client_id",
+      simulatedDescription(
+        "authorize-invalid-client",
+        "client_id is not a client this authorization server knows (RFC 6749 §4.1.2.1)",
+      ),
+    );
+  }
+  if (simulates(options, "authorize-invalid-redirect-uri")) {
+    return page(
+      400,
+      "redirect_uri",
+      simulatedDescription(
+        "authorize-invalid-redirect-uri",
+        "redirect_uri does not match a redirect URI registered for this client (RFC 6749 §4.1.2.1)",
+      ),
+    );
+  }
+  return undefined;
+}
+
+function matchClient(
+  clientId: ClientId,
+  redirectUri: string | undefined,
+  options: InteractiveOptions,
+  launch: DecodedLaunch | undefined,
+): Result<TrustedClient, AuthorizeOutcome> {
   const client = options.client;
   switch (client.mode) {
     case "registered": {
-      if (client.clientId !== clientId.data) {
+      if (client.clientId !== clientId) {
         return err(
           page(400, "client_id", "client_id is not the client registered in the launch options"),
         );
       }
-      if (values.redirect_uri === undefined) {
+      if (redirectUri === undefined) {
         // NOTE: SMART App Launch 2.2, "Obtain authorization code": redirect_uri is required.
         return err(page(400, "redirect_uri", "redirect_uri is required"));
       }
       // NOTE: RFC 9700 §2.1 and §4.1.3: exact string matching; the localhost port exception for
       // native apps is not applied, so the sandbox stays strict.
-      if (!client.redirectUris.includes(values.redirect_uri)) {
+      if (!client.redirectUris.includes(redirectUri)) {
         return err(
           page(
             400,
@@ -101,13 +144,13 @@ export async function trustClient(
           ),
         );
       }
-      return ok(trusted(clientId.data, values.redirect_uri, options, launch));
+      return ok(trusted(clientId, redirectUri, options, launch));
     }
     case "open": {
-      if (values.redirect_uri === undefined) {
+      if (redirectUri === undefined) {
         return err(page(400, "redirect_uri", "redirect_uri is required"));
       }
-      const uri = redirectUriSchema.safeParse(values.redirect_uri);
+      const uri = redirectUriSchema.safeParse(redirectUri);
       if (!uri.success) {
         return err(page(400, "redirect_uri", `redirect_uri ${firstIssue(uri.error.issues)}`));
       }
@@ -124,7 +167,7 @@ export async function trustClient(
           ),
         );
       }
-      return ok(trusted(clientId.data, uri.data, options, launch));
+      return ok(trusted(clientId, uri.data, options, launch));
     }
     default: {
       const unreachable: never = client;

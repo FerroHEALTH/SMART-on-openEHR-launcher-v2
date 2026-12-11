@@ -8,8 +8,9 @@ import { CODE_LIFETIME_SECONDS, decodeAuthorizationCode } from "../authorize/cod
 import { toNumericDate } from "../clock";
 import type { Issuer } from "../discovery/issuer";
 import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
+import { simulates } from "../launch/simulated";
 import { authenticateClient, type PresentedClient } from "./client-auth";
-import { oauthError, type TokenFailure } from "./errors";
+import { oauthError, simulatedInvalidClient, type TokenFailure } from "./errors";
 import { issueTokens, type TokenResponseBody } from "./issue";
 import { verifyPkce } from "./pkce";
 import { OFFLINE_REFRESH_LIFETIME_SECONDS } from "./refresh-token";
@@ -95,7 +96,11 @@ export async function exchangeCode(
   }
   const pkce = await verifyPkce(grant.code_challenge, parameters.code_verifier);
   if (!pkce.ok) return pkce;
-  // TODO(#20): simulate token-invalid-client here.
+  // NOTE: RFC 6749 §5.2, invalid_client; simulated once every real check has passed, and the
+  // code stays unspent, as it does when real client authentication fails.
+  if (simulates(options, "token-invalid-client")) {
+    return err(simulatedInvalidClient(presented.method === "client_secret_basic"));
+  }
   if (!context.spent.spend("code", grant.jti, toNumericDate(now + CODE_LIFETIME_SECONDS), now)) {
     return err(refuseReusedCode(grant.jti, context));
   }
