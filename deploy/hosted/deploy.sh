@@ -408,7 +408,7 @@ self_test() {
     # shellcheck disable=SC2016 # the probe is compose text, not shell
     printf 'name: probe\nservices:\n  p:\n    image: x\n    environment:\n      V: ${LC_X:-safe}\n' >"${tmp}/compose.yml"
     probe="$(cd "$tmp" && LC_X=evil compose config --format json)" || failed "compose cannot resolve the probe"
-    [[ "$probe" == *'"V":"safe"'* ]] || failed "LC_X reached compose's interpolation through the wrapper"
+    [[ "$probe" =~ \"V\":[[:space:]]*\"safe\" ]] || failed "LC_X reached compose's interpolation through the wrapper: ${probe}"
     rm -f "${tmp}/.env"
   else
     echo "deploy.sh --self-test: no docker compose here, so the environment check runs in CI" >&2
