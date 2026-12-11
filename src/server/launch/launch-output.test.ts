@@ -77,7 +77,10 @@ describe("buildLaunchOutput", () => {
   });
 
   it("refuses options over the size budget on the JWKS field, with the JWKS URL advice", async () => {
-    const keys = Array.from({ length: 4 }, () => testPublicJwks(4096).keys).flat();
+    // Eight copies of one 2048-bit key outgrow the budget; generating four 4096-bit keys here
+    // took up to 2.7 s of the 5-second test limit under load (#148).
+    const [key] = testPublicJwks().keys;
+    const keys = Array.from({ length: 8 }, (_, index) => ({ ...key, kid: `test-key-${index}` }));
     const output = await buildLaunchOutput(
       request({
         launchType: "backend-service",

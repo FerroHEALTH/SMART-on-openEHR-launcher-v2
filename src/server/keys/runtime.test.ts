@@ -12,7 +12,7 @@ import { testSealText } from "../../../tests/fixtures/test-keys";
 beforeAll(async () => {
   await import("./runtime");
   vi.resetModules();
-});
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllEnvs();

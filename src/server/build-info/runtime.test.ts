@@ -11,7 +11,7 @@ const BUILD_SHA = "0123456789abcdef0123456789abcdef01234567";
 beforeAll(async () => {
   await import("./runtime");
   vi.resetModules();
-});
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllEnvs();

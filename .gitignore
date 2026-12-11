@@ -159,6 +159,8 @@ vite.config.ts.timestamp-*
 # The launcher
 .tanstack/
 test-results/
+# One JUnit report per unit-test run (vitest.config.ts)
+.vitest-reports/
 playwright-report/
 blob-report/
 .vendor-cache/

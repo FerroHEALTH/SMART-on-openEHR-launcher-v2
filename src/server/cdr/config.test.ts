@@ -42,7 +42,7 @@ async function refusal(env: Record<string, string | undefined>): Promise<ConfigE
 beforeAll(async () => {
   await import("./runtime");
   vi.resetModules();
-});
+}, 60_000);
 
 afterEach(() => {
   vi.resetModules();
