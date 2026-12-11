@@ -289,10 +289,11 @@ test.describe("the launch form", () => {
       assertionAudience: "rfc10070",
     });
     await page.goto(`/?${search.toString()}`);
-    const group = page.getByRole("group", { name: "Client assertion audience" });
-    await expect(
-      group.getByText("The aud your signed JWT must carry, as one value."),
-    ).toBeVisible();
+    const group = page.getByRole("radiogroup", { name: "Client assertion audience" });
+    await expect(page.getByText("The aud your signed JWT must carry, as one value.")).toBeVisible();
+    await expect(group).toHaveAccessibleDescription(
+      "The aud your signed JWT must carry, as one value.",
+    );
     const issuerOnly = group.getByRole("radio", { name: "Issuer only" });
     await expect(issuerOnly).toBeChecked();
     await expect(issuerOnly).toHaveAccessibleDescription(/RFC 10070/);
