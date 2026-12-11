@@ -6,6 +6,7 @@ import { CircleCheckIcon } from "lucide-react";
 import { withForm } from "@/components/form/app-form";
 import { FieldGroup } from "@/components/ui/field";
 import {
+  ASSERTION_AUDIENCE_CHOICES,
   CLIENT_MODE_CHOICES,
   CLIENT_TYPE_CHOICES,
   OPEN_CLIENT_RULES,
@@ -129,6 +130,17 @@ export const ClientTab = withForm({
                         description='Your public keys as JSON, such as {"keys":[…]}. Never a private key.'
                         rows={4}
                         spellCheck={false}
+                      />
+                    )}
+                  </form.AppField>
+                </div>
+                <div className="md:col-span-2">
+                  <form.AppField name="assertionAudience">
+                    {(field) => (
+                      <field.RadioGroupField
+                        label="Client assertion audience"
+                        description="The aud your signed JWT must carry, as one value."
+                        choices={ASSERTION_AUDIENCE_CHOICES}
                       />
                     )}
                   </form.AppField>

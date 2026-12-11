@@ -193,6 +193,55 @@ describe("toLaunchRequest for the client", () => {
     ).toEqual(expected);
   });
 
+  it.each(["rfc10070", "smart-2.2"] as const)(
+    "carries the client assertion audience %s of an asymmetric client (decision T10)",
+    (assertionAudience) => {
+      const request = value(
+        toLaunchRequest(
+          registered({
+            clientType: "confidential-asymmetric",
+            jwksUrl: "https://app.example.test/jwks",
+            assertionAudience,
+          }),
+        ),
+      );
+      expect(request.options.client).toMatchObject({ auth: { assertionAudience } });
+    },
+  );
+
+  it("leaves the default client assertion audience, either, out of the options", () => {
+    const request = value(
+      toLaunchRequest(
+        registered({
+          clientType: "confidential-asymmetric",
+          jwksUrl: "https://app.example.test/jwks",
+        }),
+      ),
+    );
+    expect(request.options.client).toEqual(
+      expect.objectContaining({
+        auth: { type: "confidential-asymmetric", jwksUrl: "https://app.example.test/jwks" },
+      }),
+    );
+  });
+
+  it("gives a symmetric client no client assertion audience", () => {
+    const request = value(
+      toLaunchRequest(
+        registered({
+          clientType: "confidential-symmetric",
+          secret: TEST_CLIENT_SECRET,
+          assertionAudience: "rfc10070",
+        }),
+      ),
+    );
+    expect(request.options.client).toEqual(
+      expect.objectContaining({
+        auth: { type: "confidential-symmetric", secret: TEST_CLIENT_SECRET },
+      }),
+    );
+  });
+
   it("refuses a JWKS that is not JSON", () => {
     const values = registered({ clientType: "confidential-asymmetric", jwks: "{keys:" });
     expect(messagesOf(values, "jwks")).toEqual([
@@ -332,6 +381,14 @@ describe("toLaunchRequest for a backend service", () => {
     });
   });
 
+  it("carries the client assertion audience of a backend service (decision T10)", () => {
+    expect(
+      value(toLaunchRequest(backend({ assertionAudience: "rfc10070" }))).options,
+    ).toMatchObject({
+      client: { auth: { type: "confidential-asymmetric", assertionAudience: "rfc10070" } },
+    });
+  });
+
   it("refuses an error of the authorize step, which a backend service never reaches", () => {
     expect(
       messagesOf(backend({ simulatedError: "authorize-invalid-client" }), "simulatedError"),
@@ -369,6 +426,15 @@ describe("launchSearchSchema", () => {
     expect(launchSearchSchema.parse({ secret: "s3cret" })).not.toHaveProperty("secret");
     expect(searchOf({ ...DEFAULT_LAUNCH_FORM_VALUES, secret: "s3cret" })).not.toHaveProperty(
       "secret",
+    );
+  });
+
+  it("reads the client assertion audience, and replaces an unknown one with either", () => {
+    expect(launchSearchSchema.parse({ assertionAudience: "smart-2.2" }).assertionAudience).toBe(
+      "smart-2.2",
+    );
+    expect(launchSearchSchema.parse({ assertionAudience: "issuer" }).assertionAudience).toBe(
+      "either",
     );
   });
 

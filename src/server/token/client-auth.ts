@@ -72,8 +72,10 @@ function readBasic(
  * Reads the client credential of a token request: the `Authorization` header, `client_secret`,
  * a `client_assertion`, or none.
  *
- * A request that uses more than one method is `invalid_request` (RFC 6749 §2.3: the client
- * "MUST NOT use more than one authentication method in each request").
+ * A request that uses more than one method is refused (RFC 6749 §2.3: the client "MUST NOT use
+ * more than one authentication method in each request"): `invalid_client` when one of them is a
+ * client assertion (RFC 7521 §4.2.1), with the 401 Basic answer when another is the
+ * `Authorization` header, and `invalid_request` otherwise (RFC 6749 §5.2).
  */
 export function readPresentedClient(
   headers: Headers,
@@ -88,11 +90,18 @@ export function readPresentedClient(
       : "client_assertion",
   ].filter((method) => method !== undefined);
   if (methods.length > 1) {
+    const description = `the request authenticates the client with ${methods.join(" and ")}; use one method`;
+    if (!methods.includes("client_assertion")) {
+      // NOTE: RFC 6749 §5.2, invalid_request: a request that "utilizes more than one mechanism
+      // for authenticating the client".
+      return err(oauthError("invalid_request", `${description} (RFC 6749 §2.3)`));
+    }
+    // NOTE: RFC 7521 §4.2.1, which extends RFC 6749 §2.3 for assertions: "if more than one client
+    // authentication mechanism is used", the error "MUST be the invalid_client error code"; after
+    // an Authorization header, RFC 6749 §5.2 makes it a 401 with a challenge (decision on #127).
+    const reason = `${description} (RFC 6749 §2.3, RFC 7521 §4.2.1)`;
     return err(
-      oauthError(
-        "invalid_request",
-        `the request authenticates the client with ${methods.join(" and ")}; use one method (RFC 6749 §2.3)`,
-      ),
+      authorization === null ? oauthError("invalid_client", reason) : basicClientError(reason),
     );
   }
   if (authorization !== null) return readBasic(authorization, parameters.client_id);
@@ -115,8 +124,13 @@ export function readPresentedClient(
     });
   }
   if (parameters.client_assertion_type !== undefined) {
+    // NOTE: RFC 7521 §4.2: client_assertion is REQUIRED with its type; §4.2.1 answers a failed
+    // assertion authentication with invalid_client (decision on #127).
     return err(
-      oauthError("invalid_request", "client_assertion_type is sent without client_assertion"),
+      oauthError(
+        "invalid_client",
+        "client_assertion_type is sent without client_assertion; send the signed JWT as client_assertion (RFC 7521 §4.2)",
+      ),
     );
   }
   return ok({ method: "none", clientId: parameters.client_id });

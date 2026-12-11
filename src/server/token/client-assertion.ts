@@ -5,9 +5,15 @@ import "@tanstack/react-start/server-only";
 import { base64url, importJWK, type JWK, jwtVerify } from "jose";
 import { z } from "zod";
 import { parseStrictJson } from "../../lib/json/strict-parse";
-import type { ClientAuth } from "../../lib/launch/client";
+import {
+  type AssertionAudience,
+  type ClientAuth,
+  DEFAULT_ASSERTION_AUDIENCE,
+} from "../../lib/launch/client";
 import { err, ok, type Result } from "../../lib/result";
 import { type Clock, toNumericDate } from "../clock";
+import type { Issuer } from "../discovery/issuer";
+import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
 import type { SpentIdStore } from "../spent-ids";
 import { oauthError, type TokenFailure } from "./errors";
 import type { JwksSource } from "./jwks-source";
@@ -27,13 +33,32 @@ function isAssertionAlg(alg: string): alg is AssertionAlg {
   return Object.hasOwn(ASSERTION_ALGORITHMS, alg);
 }
 
+/** The explicit type of a client authentication JWT (RFC 10070 §4, on RFC 7523 §3.2). */
+export const CLIENT_AUTHENTICATION_JWT_TYPE = "client-authentication+jwt";
+
 /** What verifying a client assertion needs from the token endpoint. */
 export interface AssertionContext {
-  /** The token endpoint URL the assertion is posted to, its required `aud`. */
+  /** The issuer identifier the request came in on, an `aud` of RFC 10070 §4. */
+  readonly issuer: string;
+  /** The token endpoint URL of that issuer, the `aud` of SMART App Launch 2.2. */
   readonly tokenEndpoint: string;
   readonly clock: Clock;
   readonly spent: SpentIdStore;
   readonly jwks: JwksSource;
+}
+
+/** Returns the assertion context of an issuer: its identifier and its token endpoint URL. */
+export function assertionContextOf(
+  issuer: Issuer,
+  base: Omit<AssertionContext, "issuer" | "tokenEndpoint">,
+): AssertionContext {
+  return {
+    clock: base.clock,
+    spent: base.spent,
+    jwks: base.jwks,
+    issuer,
+    tokenEndpoint: `${issuer}${ENDPOINT_PATHS.token_endpoint}`,
+  };
 }
 
 /** The registration an assertion is checked against. */
@@ -155,12 +180,70 @@ function toPublicJwk(jwk: Record<string, unknown>, alg: AssertionAlg): Result<JW
 }
 
 /**
- * Authenticates a `private_key_jwt` client (RFC 7521 §4.2, §5.2; RFC 7523 §2.2, §3; SMART App
- * Launch 2.2, client-confidential-asymmetric): the assertion's header, claims, key and signature,
- * then its `jti`, which is spent so the assertion is used once.
+ * Checks a client assertion's `aud` against the audience rule of the launch (decision T10), and
+ * returns the refusal, if any.
+ */
+function audienceProblem(
+  aud: string | readonly string[],
+  typ: string,
+  rule: AssertionAudience,
+  context: AssertionContext,
+): string | undefined {
+  const audiences = typeof aud === "string" ? [aud] : aud;
+  const [value] = audiences;
+  // NOTE: RFC 10070 §4, case B: the issuer is the "sole value"; SMART App Launch 2.2,
+  // client-confidential-asymmetric, names one token URL. RFC 7519 §4.1.3 allows a one-element
+  // array, which is accepted.
+  if (value === undefined || audiences.length !== 1) {
+    return `client_assertion aud holds ${audiences.length} values; it must hold exactly one (RFC 10070 §4; SMART App Launch 2.2)`;
+  }
+  // NOTE: RFC 3986 §6.2.1 Simple String Comparison, as RFC 10070 §4 and RFC 7523 §3 require.
+  const { issuer, tokenEndpoint } = context;
+  switch (rule) {
+    case "either":
+      // NOTE: no specification governs accepting both values: our own design (decision T10),
+      // since RFC 10070 §4 and SMART App Launch 2.2 each require one of them.
+      if (value !== issuer && value !== tokenEndpoint) {
+        return `client_assertion aud is ${value}; it must be the issuer ${issuer} (RFC 10070 §4) or the token endpoint ${tokenEndpoint} (SMART App Launch 2.2, client-confidential-asymmetric)`;
+      }
+      break;
+    case "rfc10070":
+      if (value === tokenEndpoint) {
+        return `client_assertion aud is the token endpoint ${tokenEndpoint}; this launch follows RFC 10070 §4, which requires the issuer ${issuer} as the sole audience and forbids the token endpoint URL`;
+      }
+      if (value !== issuer) {
+        return `client_assertion aud is ${value}; this launch follows RFC 10070 §4, which requires the issuer ${issuer} as the sole audience`;
+      }
+      break;
+    case "smart-2.2":
+      if (value === issuer) {
+        return `client_assertion aud is the issuer ${issuer}; this launch follows SMART App Launch 2.2 (client-confidential-asymmetric), which requires the token endpoint ${tokenEndpoint}`;
+      }
+      if (value !== tokenEndpoint) {
+        return `client_assertion aud is ${value}; this launch follows SMART App Launch 2.2 (client-confidential-asymmetric), which requires the token endpoint ${tokenEndpoint}`;
+      }
+      break;
+    default: {
+      const unreachable: never = rule;
+      return unreachable;
+    }
+  }
+  // NOTE: RFC 10070 §4, on RFC 7523 §3.2: the explicit type signals compliance with the
+  // issuer-only audience, so the type with the token URL contradicts itself. Refusing it is our
+  // own design on that sentence (decision T10).
+  if (normalizeTyp(typ) === CLIENT_AUTHENTICATION_JWT_TYPE && value === tokenEndpoint) {
+    return `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${issuer}, not the token endpoint ${tokenEndpoint} (RFC 10070 §4)`;
+  }
+  return undefined;
+}
+
+/**
+ * Authenticates a `private_key_jwt` client (RFC 7521 §4.2, §5.2; RFC 7523 §2.2, §3, as RFC 10070
+ * §4 updates it; SMART App Launch 2.2, client-confidential-asymmetric): the assertion's header,
+ * claims, key and signature, then its `jti`, which is spent so the assertion is used once.
  *
- * Every failure is `invalid_client` (RFC 7521 §4.2.1, RFC 7523 §3.2), except a missing
- * `client_assertion_type`, which is `invalid_request` (RFC 6749 §5.2).
+ * Every failure is `invalid_client` (RFC 7521 §4.2.1: an assertion "invalid for any reason";
+ * RFC 7523 §3.2).
  */
 export async function verifyClientAssertion(
   presented: PresentedAssertion,
@@ -168,11 +251,11 @@ export async function verifyClientAssertion(
   context: AssertionContext,
 ): Promise<Result<void, TokenFailure>> {
   if (presented.assertionType === undefined) {
-    return err(
-      oauthError(
-        "invalid_request",
-        `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7523 §2.2)`,
-      ),
+    // NOTE: RFC 7521 §4.2 makes client_assertion_type REQUIRED, and §4.2.1 answers an assertion
+    // "invalid for any reason" with invalid_client, as SMART App Launch 2.2,
+    // client-confidential-asymmetric, does for any authentication error (decision on #127).
+    return refuse(
+      `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 §4.2, RFC 7523 §2.2)`,
     );
   }
   if (presented.assertionType !== JWT_BEARER_ASSERTION) {
@@ -211,10 +294,13 @@ export async function verifyClientAssertion(
       "the client_assertion header has no kid, which SMART App Launch 2.2 requires (client-confidential-asymmetric)",
     );
   }
-  if (typ === undefined || normalizeTyp(typ) !== "jwt") {
-    // NOTE: SMART App Launch 2.2, client-confidential-asymmetric: typ is required, fixed `JWT`.
+  const type = typ === undefined ? undefined : normalizeTyp(typ);
+  if (typ === undefined || (type !== "jwt" && type !== CLIENT_AUTHENTICATION_JWT_TYPE)) {
+    // NOTE: SMART App Launch 2.2, client-confidential-asymmetric: typ is required, fixed `JWT`;
+    // RFC 10070 §4 (on RFC 7523 §3.2) adds client-authentication+jwt. Any other type is refused
+    // (RFC 8725 §3.11), each compared as RFC 7515 §4.1.9 allows.
     return refuse(
-      `the client_assertion header has typ ${typ ?? "(none)"}; it must be JWT (SMART App Launch 2.2, client-confidential-asymmetric)`,
+      `the client_assertion header has typ ${typ ?? "(none)"}; it must be JWT (SMART App Launch 2.2, client-confidential-asymmetric) or client-authentication+jwt (RFC 10070 §4)`,
     );
   }
 
@@ -236,12 +322,13 @@ export async function verifyClientAssertion(
   if (presented.clientId !== undefined && presented.clientId !== iss) {
     return refuse(`client_id ${presented.clientId} does not match the client_assertion iss ${iss}`);
   }
-  const audiences = typeof aud === "string" ? [aud] : aud;
-  if (!audiences.includes(context.tokenEndpoint)) {
-    // NOTE: SMART App Launch 2.2, client-confidential-asymmetric: aud is the token URL, the URL
-    // the assertion is posted to (RFC 7521 §5.2; RFC 7523 §3 item 3).
-    return refuse(`client_assertion aud must be the token endpoint ${context.tokenEndpoint}`);
-  }
+  const audience = audienceProblem(
+    aud,
+    typ,
+    client.auth.assertionAudience ?? DEFAULT_ASSERTION_AUDIENCE,
+    context,
+  );
+  if (audience !== undefined) return refuse(audience);
   const now = context.clock.now();
   // NOTE: RFC 7521 §5.2 and RFC 7523 §3 item 4 allow clock skew; the sandbox allows none, so an
   // app sees the bound.

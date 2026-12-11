@@ -268,6 +268,34 @@ test.describe("the launch form", () => {
     await expectNoAxeViolations(page);
   });
 
+  test("offers the client assertion audience, naming the source of each choice (decision T10)", async ({
+    page,
+  }) => {
+    const search = new URLSearchParams({
+      tab: "client",
+      launchType: "backend-service",
+      clientId: "my-service",
+      scope: "system/composition-*.rs",
+      jwksUrl: "https://service.example.test/jwks",
+      assertionAudience: "rfc10070",
+    });
+    await page.goto(`/?${search.toString()}`);
+    const group = page.getByRole("group", { name: "Client assertion audience" });
+    await expect(
+      group.getByText("The aud your signed JWT must carry, as one value."),
+    ).toBeVisible();
+    const issuerOnly = group.getByRole("radio", { name: "Issuer only" });
+    await expect(issuerOnly).toBeChecked();
+    await expect(issuerOnly).toHaveAccessibleDescription(/RFC 10070/);
+    const tokenOnly = group.getByRole("radio", { name: "Token endpoint only" });
+    await expect(tokenOnly).toHaveAccessibleDescription(/SMART App Launch 2\.2/);
+    await tokenOnly.click();
+    await expect(page).toHaveURL(/assertionAudience=smart-2\.2/);
+    await group.getByRole("radio", { name: "Issuer or token endpoint" }).click();
+    await expect(page).not.toHaveURL(/assertionAudience=/);
+    await expectNoAxeViolations(page);
+  });
+
   test("shows the size budget refusal on the JWKS field, with the JWKS URL advice", async ({
     page,
   }) => {

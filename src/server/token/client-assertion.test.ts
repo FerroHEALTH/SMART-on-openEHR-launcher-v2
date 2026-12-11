@@ -11,7 +11,7 @@ import {
   SignJWT,
 } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
-import { publicJwkSetSchema } from "../../lib/launch/client";
+import { type AssertionAudience, publicJwkSetSchema } from "../../lib/launch/client";
 import { fixedClock } from "../clock";
 import { SpentIdStore } from "../spent-ids";
 import {
@@ -23,7 +23,8 @@ import {
 import type { JwksSource } from "./jwks-source";
 
 const T0 = 1_797_000_000;
-const TOKEN_URL = "https://launch.ferrohealth.eu/auth/token";
+const ISSUER = "https://launch.ferrohealth.eu";
+const TOKEN_URL = `${ISSUER}/auth/token`;
 const JWKS_URL = "https://app.example.test/jwks.json";
 const CLIENT_ID = "my-app";
 
@@ -80,7 +81,7 @@ function stubJwks(sets: Record<string, Jwk[]>): JwksSource {
 }
 
 function context(jwks: JwksSource = stubJwks({}), spent = new SpentIdStore()): AssertionContext {
-  return { tokenEndpoint: TOKEN_URL, clock: fixedClock(T0), spent, jwks };
+  return { issuer: ISSUER, tokenEndpoint: TOKEN_URL, clock: fixedClock(T0), spent, jwks };
 }
 
 const inline = (...keys: Jwk[]): AssertionClient => ({
@@ -145,11 +146,8 @@ describe("verifyClientAssertion accepts (SMART App Launch 2.2, client-confidenti
     expect((await verifyClientAssertion(presented(assertion), byUrl, ctx)).ok).toBe(true);
   });
 
-  it("an aud array that holds the token URL and a client_id equal to iss", async () => {
-    const assertion = await sign(
-      rsa.privateKey,
-      claims({ aud: ["https://other.example.test", TOKEN_URL] }),
-    );
+  it("a one-element aud array of the token URL and a client_id equal to iss (RFC 7519 §4.1.3)", async () => {
+    const assertion = await sign(rsa.privateKey, claims({ aud: [TOKEN_URL] }));
     const outcome = await verifyClientAssertion(
       presented(assertion, { clientId: CLIENT_ID }),
       inline(rsa.jwk),
@@ -167,12 +165,16 @@ describe("verifyClientAssertion accepts (SMART App Launch 2.2, client-confidenti
 });
 
 describe("verifyClientAssertion refuses the request parameters", () => {
-  it("a missing client_assertion_type with invalid_request (RFC 7523 §2.2)", async () => {
+  it("a missing client_assertion_type with invalid_client (RFC 7521 §4.2.1)", async () => {
     const failure = await refusal(await sign(rsa.privateKey), inline(rsa.jwk), context(), {
       type: undefined,
     });
-    expect(failure).toMatchObject({ error: "invalid_request" });
-    expect(failure.description).toContain("client_assertion_type is required");
+    expect(failure).toEqual({
+      kind: "oauth",
+      error: "invalid_client",
+      basicChallenge: false,
+      description: `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 §4.2, RFC 7523 §2.2)`,
+    });
   });
 
   it("another client_assertion_type with invalid_client", async () => {
@@ -225,6 +227,7 @@ describe("verifyClientAssertion refuses the header (SMART App Launch 2.2, client
     ["no kid", { kid: undefined }, "no kid"],
     ["no typ", { typ: undefined }, "typ (none)"],
     ["typ at+jwt", { typ: "at+jwt" }, "typ at+jwt"],
+    ["typ client-authentication", { typ: "client-authentication" }, "or client-authentication+jwt"],
   ])("alg or header %s", async (_, header, why) => {
     const [, payload] = (await sign(rsa.privateKey)).split(".");
     const forged = `${base64url.encode(
@@ -256,7 +259,7 @@ describe("verifyClientAssertion refuses the claims (RFC 7523 §3)", () => {
     ["a fractional exp (RFC 7519 §2)", { exp: T0 + 10.5 }, "exp"],
     ["an iss that is not the client", { iss: "other-app", sub: "other-app" }, "client_id my-app"],
     ["a sub that differs from iss", { sub: "someone" }, "sub is someone"],
-    ["an aud of the issuer, not the token URL", { aud: "https://launch.ferrohealth.eu" }, "aud"],
+    ["an aud of the introspection endpoint", { aud: `${ISSUER}/auth/introspect` }, "aud"],
     ["an exp equal to now", { exp: T0 }, "expired"],
     ["an exp past now", { exp: T0 - 1 }, "expired"],
     ["an exp more than five minutes ahead", { exp: T0 + 301 }, "more than five minutes"],
@@ -265,6 +268,124 @@ describe("verifyClientAssertion refuses the claims (RFC 7523 §3)", () => {
     const failure = await refusal(await sign(rsa.privateKey, claims(overrides)));
     expect(failure).toMatchObject({ error: "invalid_client" });
     expect(failure.description).toContain(why);
+  });
+});
+
+const withAudience = (rule: AssertionAudience): AssertionClient => ({
+  clientId: CLIENT_ID,
+  auth: {
+    type: "confidential-asymmetric",
+    jwks: publicJwkSetSchema.parse({ keys: [rsa.jwk] }),
+    assertionAudience: rule,
+  },
+});
+
+async function verdict(rule: AssertionAudience | undefined, aud: string | string[], typ = "JWT") {
+  const client = rule === undefined ? inline(rsa.jwk) : withAudience(rule);
+  const assertion = await sign(rsa.privateKey, claims({ aud }), { typ });
+  const outcome = await verifyClientAssertion(presented(assertion), client, context());
+  return outcome.ok ? "accepted" : outcome.error;
+}
+
+const refused = (description: string) => ({
+  kind: "oauth",
+  error: "invalid_client",
+  basicChallenge: false,
+  description,
+});
+
+describe("verifyClientAssertion checks aud by the launch's audience rule (decision T10)", () => {
+  it.each<[AssertionAudience | undefined, string, string | string[], string]>([
+    [undefined, "the issuer, by default", ISSUER, "JWT"],
+    [undefined, "the token URL, by default", TOKEN_URL, "JWT"],
+    ["either", "the issuer", ISSUER, "JWT"],
+    ["either", "the token URL", TOKEN_URL, "JWT"],
+    [
+      "either",
+      "the issuer with typ client-authentication+jwt",
+      ISSUER,
+      "client-authentication+jwt",
+    ],
+    ["rfc10070", "the issuer (RFC 10070 §4)", ISSUER, "JWT"],
+    ["rfc10070", "the issuer in a one-element array", [ISSUER], "client-authentication+jwt"],
+    ["smart-2.2", "the token URL (SMART App Launch 2.2)", TOKEN_URL, "JWT"],
+  ])("%s accepts %s", async (rule, _, aud, typ) => {
+    expect(await verdict(rule, aud, typ)).toBe("accepted");
+  });
+
+  it.each<[AssertionAudience | undefined, string[], number]>([
+    ["either", [ISSUER, TOKEN_URL], 2],
+    ["rfc10070", [ISSUER, ISSUER], 2],
+    ["smart-2.2", ["https://other.example.test", TOKEN_URL], 2],
+    [undefined, [], 0],
+  ])("%s refuses an aud array of %j", async (rule, aud, n) => {
+    expect(await verdict(rule, aud)).toEqual(
+      refused(
+        `client_assertion aud holds ${n} values; it must hold exactly one (RFC 10070 §4; SMART App Launch 2.2)`,
+      ),
+    );
+  });
+
+  it("either refuses another value, naming both", async () => {
+    expect(await verdict("either", `${ISSUER}/`)).toEqual(
+      refused(
+        `client_assertion aud is ${ISSUER}/; it must be the issuer ${ISSUER} (RFC 10070 §4) or the token endpoint ${TOKEN_URL} (SMART App Launch 2.2, client-confidential-asymmetric)`,
+      ),
+    );
+  });
+
+  it("either compares byte for byte (RFC 3986 §6.2.1)", async () => {
+    expect(await verdict(undefined, ISSUER.toUpperCase())).not.toBe("accepted");
+  });
+
+  it("rfc10070 refuses the token URL (RFC 10070 §4: MUST NOT)", async () => {
+    expect(await verdict("rfc10070", TOKEN_URL)).toEqual(
+      refused(
+        `client_assertion aud is the token endpoint ${TOKEN_URL}; this launch follows RFC 10070 §4, which requires the issuer ${ISSUER} as the sole audience and forbids the token endpoint URL`,
+      ),
+    );
+  });
+
+  it("rfc10070 refuses another value", async () => {
+    expect(await verdict("rfc10070", "https://other.example.test")).toEqual(
+      refused(
+        `client_assertion aud is https://other.example.test; this launch follows RFC 10070 §4, which requires the issuer ${ISSUER} as the sole audience`,
+      ),
+    );
+  });
+
+  it("smart-2.2 refuses the issuer", async () => {
+    expect(await verdict("smart-2.2", ISSUER)).toEqual(
+      refused(
+        `client_assertion aud is the issuer ${ISSUER}; this launch follows SMART App Launch 2.2 (client-confidential-asymmetric), which requires the token endpoint ${TOKEN_URL}`,
+      ),
+    );
+  });
+
+  it("smart-2.2 refuses another value", async () => {
+    expect(await verdict("smart-2.2", "https://other.example.test")).toEqual(
+      refused(
+        `client_assertion aud is https://other.example.test; this launch follows SMART App Launch 2.2 (client-confidential-asymmetric), which requires the token endpoint ${TOKEN_URL}`,
+      ),
+    );
+  });
+
+  it.each<[AssertionAudience | undefined, string]>([
+    [undefined, "client-authentication+jwt"],
+    ["either", "application/Client-Authentication+JWT"],
+    ["smart-2.2", "client-authentication+jwt"],
+  ])("%s refuses typ %s with the token URL as aud", async (rule, typ) => {
+    expect(await verdict(rule, TOKEN_URL, typ)).toEqual(
+      refused(
+        `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${ISSUER}, not the token endpoint ${TOKEN_URL} (RFC 10070 §4)`,
+      ),
+    );
+  });
+
+  it("accepts typ application/client-authentication+jwt, compared as RFC 7515 §4.1.9 allows", async () => {
+    expect(await verdict("rfc10070", ISSUER, "application/client-authentication+jwt")).toBe(
+      "accepted",
+    );
   });
 });
 

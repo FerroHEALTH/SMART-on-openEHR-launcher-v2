@@ -183,6 +183,20 @@ describe("parseLaunchOptions: refusals of one option", () => {
       { auth: { type: "confidential-asymmetric", jwks: { keys: [{ kty: "RSA", e: "AQAB" }] } } },
     ],
     ["an empty JWKS", { auth: { type: "confidential-asymmetric", jwks: { keys: [] } } }],
+    [
+      "a client assertion audience that is not either, rfc10070 or smart-2.2 (decision T10)",
+      {
+        auth: {
+          type: "confidential-asymmetric",
+          jwksUrl: "https://app.example.test/jwks.json",
+          assertionAudience: "issuer",
+        },
+      },
+    ],
+    [
+      "a client assertion audience on a symmetric client",
+      { auth: { type: "confidential-symmetric", secret: "s", assertionAudience: "rfc10070" } },
+    ],
   ])("refuses %s", (_, client) => {
     expect(refusal(withClient(ehrLaunchInput(), client))).toContain("client");
   });

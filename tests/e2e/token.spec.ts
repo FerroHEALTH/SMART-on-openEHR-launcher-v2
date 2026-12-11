@@ -131,4 +131,46 @@ test.describe("the token endpoint", () => {
     });
     expect(body).not.toHaveProperty("refresh_token");
   });
+
+  test("follows RFC 10070 §4 when the launch asks for it: the issuer as aud, never the token URL", async ({
+    request,
+    baseURL,
+  }) => {
+    const { privateKey, publicKey } = await generateKeyPair("ES384");
+    const jwk = { ...(await exportJWK(publicKey)), kid: "e2e-rfc10070" };
+    const input = backendLaunchInput();
+    const client = input["client"] as Record<string, unknown>;
+    const auth = { type: "confidential-asymmetric", jwks: { keys: [jwk] } };
+    const issuer = `${baseURL}/sim/${await simCode({
+      ...input,
+      client: { ...client, auth: { ...auth, assertionAudience: "rfc10070" } },
+    })}`;
+    const tokenEndpoint = `${issuer}/auth/token`;
+    const post = async (aud: string) => {
+      const now = Math.floor(Date.now() / 1000);
+      const assertion = await new SignJWT({
+        iss: "bulk-exporter",
+        sub: "bulk-exporter",
+        aud,
+        exp: now + 60,
+        jti: crypto.randomUUID(),
+      })
+        .setProtectedHeader({ alg: "ES384", kid: "e2e-rfc10070", typ: "client-authentication+jwt" })
+        .sign(privateKey);
+      return request.post(tokenEndpoint, {
+        form: {
+          grant_type: "client_credentials",
+          scope: "system/composition-*.rs",
+          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+          client_assertion: assertion,
+        },
+      });
+    };
+    expect((await post(issuer)).status()).toBe(200);
+    const refused = await post(tokenEndpoint);
+    expect(refused.status()).toBe(400);
+    const body = await refused.json();
+    expect(body.error).toBe("invalid_client");
+    expect(body.error_description).toContain("forbids the token endpoint URL");
+  });
 });

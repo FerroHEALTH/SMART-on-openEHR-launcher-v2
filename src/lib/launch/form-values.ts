@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { z } from "zod";
+import { ASSERTION_AUDIENCES, DEFAULT_ASSERTION_AUDIENCE } from "./client";
 import { EPISODE_MODES, PKCE_MODES, SIMULATED_ERRORS } from "./options";
 
 /** The launch types the launch form offers, in the order it lists them. */
@@ -37,6 +38,7 @@ export const launchFormValuesSchema = z.object({
   secret: text(),
   jwksUrl: text(),
   jwks: text(),
+  assertionAudience: z.enum(ASSERTION_AUDIENCES),
   pkce: z.enum(PKCE_MODES),
   userType: z.enum(USER_TYPES),
   ehrIds: text(),
@@ -68,6 +70,7 @@ export const DEFAULT_LAUNCH_FORM_VALUES: LaunchFormValues = {
   secret: "",
   jwksUrl: "",
   jwks: "",
+  assertionAudience: DEFAULT_ASSERTION_AUDIENCE,
   pkce: "s256-required",
   userType: "practitioner",
   ehrIds: "",
@@ -113,6 +116,9 @@ export const launchSearchSchema = z.object({
   scope: searchText(),
   jwksUrl: searchText(),
   jwks: searchText(),
+  assertionAudience: shape.assertionAudience
+    .catch(D.assertionAudience)
+    .default(D.assertionAudience),
   pkce: shape.pkce.catch(D.pkce).default(D.pkce),
   userType: shape.userType.catch(D.userType).default(D.userType),
   ehrIds: searchText(),

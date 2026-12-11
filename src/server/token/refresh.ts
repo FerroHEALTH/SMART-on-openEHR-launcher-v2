@@ -6,9 +6,9 @@ import { err, ok, type Result } from "../../lib/result";
 import { narrowForRefresh, parseScope, scopeErrorCode } from "../../lib/scopes";
 import { toNumericDate } from "../clock";
 import type { Issuer } from "../discovery/issuer";
-import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
 import { simulatedDescription, simulates } from "../launch/simulated";
 import { sealedScope } from "./authorization-code";
+import { assertionContextOf } from "./client-assertion";
 import { authenticateClient, type PresentedClient } from "./client-auth";
 import { oauthError, type TokenFailure } from "./errors";
 import { issueTokens, refreshLifetime, type TokenResponseBody } from "./issue";
@@ -78,7 +78,7 @@ export async function refresh(
     presented,
     { clientId: grant.client_id, registration: options.client },
     "optional",
-    { ...context, tokenEndpoint: `${issuer}${ENDPOINT_PATHS.token_endpoint}` },
+    assertionContextOf(issuer, context),
   );
   if (!client.ok) return client;
 

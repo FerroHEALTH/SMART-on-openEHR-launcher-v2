@@ -191,7 +191,7 @@ carries the grounds.
 | HL7 SMART App Launch | 2.2.0 (STU 2.2, on FHIR R4 4.0.1) | The newest published edition on 2026-12-10. SMART on openEHR defers to it for the authorization code flow, PKCE, client authentication, backend services, introspection and the conformance document (`soe master08`, opening: it "aligns with FHIR's SMART App Launch Framework"). |
 | openEHR ITS-REST API | Release 1.1.0 (2026-07-19) | The first ITS-REST release that ships SMART on openEHR; its EHR, Query and Definition APIs are STABLE. SMART on openEHR pins no release, and its `master08` link to the REST APIs points at the moving `development` text, so Release 1.1.0 is the nearest fixed text (#8, owner decision 2026-12-10). A CDR that reports 1.0.2 or 1.0.3 is accepted for the proxied endpoints (section 3.12). |
 | openEHR AQL | QUERY Release 1.1.0 (2021-05-14, AQL STABLE) | The release the ITS-REST 1.1.0 Query API links through `QUERY/latest`. The proxy parses patient AQL with its grammar (section 3.10). |
-| IETF RFCs | 6749, 6750, 7009, 7515, 7516, 7517, 7518, 7519, 7523, 7636, 7638, 7662, 8414, 8725, 9068, 9110, 9700 | None is obsoleted. RFC 9700 updates 6749 and 6750, and RFC 8725 updates 7519, so each is read with its update. |
+| IETF RFCs | 6749, 6750, 7009, 7515, 7516, 7517, 7518, 7519, 7521, 7523, 7636, 7638, 7662, 8414, 8725, 9068, 9110, 9700, 10070 | None is obsoleted. RFC 9700 updates 6749 and 6750, RFC 8725 updates 7519, and RFC 10070 updates 7521 and 7523, so each is read with its update. |
 | OpenID Connect Core 1.0 | errata set 2 (2023-12-15) | The `openid` and `profile` scopes, the `id_token`, `prompt` and the UserInfo endpoint. |
 | OpenID Connect Discovery 1.0 | errata set 2 (2023-12-15) | The `openid-configuration` document and the rule that `issuer` equals the discovery prefix (`oidc discovery §4.3`). |
 | WCAG | 2.2 | Every page; the axe scan in the end-to-end tests. |
@@ -508,7 +508,8 @@ the bug smart-launcher-v2 fixed in its issue #22.
 
 **The launch options code.** The options the developer chooses (client
 registration, launch type, preselected EHR, user and episode, the episode
-mode, skipped screens, simulated errors, token lifetime, the remote CDR descriptor) travel
+mode, skipped screens, simulated errors, token lifetime, the client
+assertion audience (T10), the remote CDR descriptor) travel
 in a sealed code, so any launch is a shareable URL and a visitor cannot forge
 context the launcher never offered (#10). It sits in the `/sim/{code}`
 segment of a standalone issuer and inside the `launch` value of an embedded
@@ -742,18 +743,48 @@ method it used for the code (`rfc6749 §6`).
   `client_id` form parameter, when sent, must name the same client. Each
   refusal is 401 with `WWW-Authenticate: Basic` (T6). `client_secret_post`
   is `invalid_client`: SMART App Launch names HTTP Basic only.
-- **`private_key_jwt` (T10).** `client_assertion_type` must be
-  `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` (a missing one
-  is `invalid_request`, another one `invalid_client`), and
-  `client_assertion` a single compact JWS (`rfc7523 §2.2`). Its header and
-  claims are parsed with repeated members refused (`rfc7515 §4`, `rfc7519
-  §4`). The header needs `alg` `RS384` or `ES384`, a `kid`, and `typ`
-  `JWT` (`sal client-confidential-asymmetric`, "Authentication JWT Header
-  Values"). `iss` and `sub` are the registered `client_id`, a `client_id`
-  parameter must equal `iss`, `aud` (a string, or an array that holds it)
-  is the token endpoint URL under the issuer the request arrived at, `exp`
-  is after now and at most 300 seconds ahead, and an `nbf` must have
-  passed (`rfc7523 §3`). No clock skew is allowed: our own design, so an app
+- **`private_key_jwt` (T10, amended on #125).** `client_assertion_type`
+  must be `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`, and
+  `client_assertion` a single compact JWS (`rfc7523 §2.2`). A missing
+  type, a type without an assertion, or another type is `invalid_client`
+  (`rfc7521 §4.2`, `§4.2.1`: an assertion "invalid for any reason"; `sal
+  client-confidential-asymmetric`: any authentication error is
+  `invalid_client`). Its header and claims are parsed with repeated members
+  refused (`rfc7515 §4`, `rfc7519 §4`). The header needs `alg` `RS384` or
+  `ES384`, a `kid`, and `typ` `JWT` (`sal client-confidential-asymmetric`,
+  "Authentication JWT Header Values") or `client-authentication+jwt`
+  (`rfc10070 §4`, on `rfc7523 §3.2`), each compared as `rfc7515 §4.1.9`
+  allows (case-insensitive, `application/` optional); a missing or other
+  `typ` is refused (`rfc8725 §3.11`). `iss` and `sub` are the registered
+  `client_id`, a `client_id` parameter must equal `iss`, `exp` is after
+  now and at most 300 seconds ahead, and an `nbf` must have passed
+  (`rfc7523 §3`).
+- **The client assertion audience (T10).** `rfc10070 §4` (case B)
+  requires the issuer identifier as the sole `aud` and forbids the token
+  endpoint URL, while `sal client-confidential-asymmetric` requires the
+  token URL, so no single rule meets both (upstream report #135). The
+  "client assertion audience" launch option of an asymmetric client or a
+  backend service picks the rule: `either` (the default) accepts the
+  issuer the request arrived at or its token endpoint URL, `rfc10070` only
+  the issuer, and `smart-2.2` only the token endpoint URL. No
+  specification governs accepting both: our own design, because each value
+  is required by a source the launcher implements. In every mode `aud`
+  holds exactly one value (a string or a one-element array, `rfc7519
+  §4.1.3`), compared byte for byte (RFC 3986 §6.2.1), and `typ`
+  `client-authentication+jwt` with the token URL as `aud` is refused: the
+  type declares compliance with `rfc10070 §4` and the audience breaks it,
+  our own design on that sentence. Each refusal names both values and its
+  source, so a developer learns which form a modern server expects.
+  Discovery does not change: the issuer is the URL the discovery document
+  is fetched under (`rfc8414 §3`).
+- **Two methods in one request (#127).** A request that uses more than one
+  client authentication method is `invalid_client` when one of them is a
+  client assertion (`rfc7521 §4.2.1`: "if more than one client
+  authentication mechanism is used", the error "MUST be the
+  `invalid_client` error code"), answered with 401 and `WWW-Authenticate:
+  Basic` when another is the `Authorization` header (`rfc6749 §5.2`).
+  Without an assertion (Basic and `client_secret`) only `rfc6749` governs,
+  and the answer stays `invalid_request` (`rfc6749 §5.2`). No clock skew is allowed: our own design, so an app
   sees the exact bound. The key follows the four steps of "Signature
   Verification": a `jku` must equal the registered JWKS URL, otherwise the
   registered set or URL is used; exactly one key matches `kid` and the
@@ -915,7 +946,9 @@ own design for the lifetimes.
   that names another client is `invalid_grant` (`rfc6749 §5.2`: "issued to
   another client"). A public client that presents a secret or an assertion
   is `invalid_client`, and two authentication methods in one request are
-  `invalid_request` (`rfc6749 §2.3`). Confidential clients follow T9 to T11.
+  `invalid_request` (`rfc6749 §2.3`), or `invalid_client` when one is a
+  client assertion (T10, `rfc7521 §4.2.1`). Confidential clients follow T9
+  to T11.
 - **The code (T2).** It is checked in this order: it opens (`code+jwe`, not
   expired), its issuer is the endpoint's issuer, it is not spent, the
   client, `redirect_uri` (exact string), then PKCE. A missing or malformed
@@ -1049,7 +1082,8 @@ returns a remote CDR credential.
   `Authorization: Bearer`, which `sal token-introspection` says "SHALL be
   permitted" once access control exists, or authenticates as the
   confidential client the issuer's launch options register, with the method
-  its type names (T9, T10; an assertion's `aud` is the token endpoint). SMART
+  its type names (T9, T10; an assertion's `aud` follows the launch's client
+  assertion audience, as at the token endpoint). SMART
   defines no introspection scope, so any active access token of the issuer
   counts: our own design. A public or open-mode client's `client_id` alone
   is no authentication; it uses its access token. The plain issuer
@@ -1721,6 +1755,10 @@ design.
 - **Scopes.** The launch options carry no requested scope, so the scope field
   is the registered client's allowed scopes, checked against the scope
   grammar (section 3.1). An open client has none.
+- **The client assertion audience.** An asymmetric client and a backend
+  service show a radio group with the three T10 rules, each with a hint
+  naming its source; `either` is the default and is left out of the URL
+  and the launch code.
 - **The pickers** of #26 are the EHR, practitioner and episode fields.
 
 ## 4. The configuration model
@@ -1878,11 +1916,14 @@ asserted negative test.
 | an edited visible `ehrId` or `episodeId`, an unknown member in `launch` | `invalid_request` | our own design | 3.3 |
 | a code used twice, an expired code, a replayed assertion `jti`, a spent refresh token | `invalid_grant`, `invalid_client` | `rfc6749 §4.1.2`; `sal client-confidential-asymmetric`; `rfc9700 §4.14.2` | 1.2 |
 | an artefact with the wrong `typ`, altered or expired | refused as invalid | `rfc8725 §3.11` | 1.1 |
-| a token request that is not a form `POST`, repeats a parameter, misses `grant_type`, `code`, `redirect_uri`, a needed `client_id` or `code_verifier`, or uses two client authentication methods | `invalid_request` (405 for another method) | `rfc6749 §2.3`, `§3.2`, `§4.1.3`; `rfc7636 §4.5` | 3.5 |
+| a token request that is not a form `POST`, repeats a parameter, misses `grant_type`, `code`, `redirect_uri`, a needed `client_id` or `code_verifier`, or uses two client authentication methods without a client assertion (Basic and `client_secret`) | `invalid_request` (405 for another method) | `rfc6749 §2.3`, `§3.2`, `§4.1.3`; `rfc7636 §4.5` | 3.5 |
+| two client authentication methods of which one is a client assertion | `invalid_client` (401 with `Basic` after an `Authorization` header) | `rfc7521 §4.2.1`; `rfc6749 §5.2` | 3.5 |
 | a code under another issuer, for another client or `redirect_uri`, a code or refresh token of a revoked family | `invalid_grant` | `rfc6749 §4.1.3`, `§5.2`; `rfc9700 §4.14.2` | 3.5 |
 | a public client that presents a credential | `invalid_client` (401 with `Basic` after an `Authorization` header) | `rfc6749 §5.2`; `sal app-launch` | 3.5 |
 | a confidential client with no credential, another method, `client_secret_post`, a wrong id or secret, or a `client_id` that names another client | `invalid_client` (401 with `Basic` after an `Authorization` header) | `rfc6749 §2.3.1`, `§5.2`; `sal client-confidential-symmetric`, `sal client-confidential-asymmetric` | 3.5 |
-| a client assertion that is not one compact JWS, repeats a member, uses an `alg` other than `RS384` or `ES384`, lacks `kid` or `typ` `JWT`, has a wrong `iss`, `sub` or `aud`, an `exp` past or more than 5 minutes ahead, a future `nbf`, a foreign `jku`, no single matching key, a bad signature, or a spent `jti` | `invalid_client`; a missing `client_assertion_type` is `invalid_request` | `rfc7523 §2.2`, `§3`; `sal client-confidential-asymmetric` | 3.5 |
+| a missing or other `client_assertion_type`, or one without `client_assertion` | `invalid_client` | `rfc7521 §4.2`, `§4.2.1`; `sal client-confidential-asymmetric` | 3.5 |
+| a client assertion that is not one compact JWS, repeats a member, uses an `alg` other than `RS384` or `ES384`, lacks `kid`, has a `typ` other than `JWT` or `client-authentication+jwt`, has a wrong `iss` or `sub`, an `exp` past or more than 5 minutes ahead, a future `nbf`, a foreign `jku`, no single matching key, a bad signature, or a spent `jti` | `invalid_client` | `rfc7523 §2.2`, `§3`; `rfc10070 §4`; `sal client-confidential-asymmetric` | 3.5 |
+| a client assertion `aud` with more than one value or none; a value the launch's client assertion audience does not admit (`either`: the issuer or its token URL; `rfc10070`: the issuer; `smart-2.2`: the token URL); `typ` `client-authentication+jwt` with the token URL | `invalid_client`, naming both values and the source | `rfc10070 §4`; `rfc7523 §3`; `rfc7519 §4.1.3`; `sal client-confidential-asymmetric`; `either` and the typ check are our own design | 3.5 |
 | a JWKS URL that is not `https` on 443, names an IP, a local name or the launcher, resolves to a non-public address, redirects, is slow, oversized, not JSON or not a JWK Set | `invalid_client` naming the rule | OWASP; `sal client-confidential-asymmetric`; our own design | 3.5, 3.12 |
 | a grant type other than `authorization_code` and `refresh_token` | `unsupported_grant_type` | `rfc6749 §5.2` | 3.5 |
 | the RFC 7523 §2.1 JWT bearer grant | `unsupported_grant_type` | `sal client-confidential-asymmetric` uses §2.2 only | 3.5 |
@@ -1931,6 +1972,7 @@ drafted from the research on #5, #6, #7, #8 and #38 and the second check on
 | #59 | `+` in the AQL query string | the Query API does not say whether `+` in `q` is a space or a plus. |
 | #60 | The moving REST API link | `soe master08` links the REST APIs to the `development` text, not a release. |
 | #61 | Patient display for a launcher | nothing says where a launcher finds who an EHR belongs to when demographics sit outside the EHR. |
+| #135 | Client assertion `aud` and `typ` against RFC 10070 | `sal client-confidential-asymmetric` requires the token URL as `aud` and `typ` `JWT`; `rfc10070 §4` requires the issuer as the sole `aud`, forbids the token URL and adds `client-authentication+jwt`. T10 offers both through a launch option. |
 
 ## 8. Decision register
 
@@ -1975,7 +2017,7 @@ corrected D6, S4 and S7 and changed P1.
 | T7: the access token's `aud` adds `{iss}/auth/userinfo` when `openid` is granted; its `scope` claim holds only the resource scopes and, with `openid`, `openid` and `profile`; the token response `scope` keeps the whole grant | `rfc9068 §2.2.3`, `§4`, `§5`; `oidc core §5.3.1` | decided on #43 (owner delegated), 2026-12-11 |
 | T8: UserInfo takes the bearer token in the `Authorization` header only; no token or another scheme is a bare 401, `access_token` anywhere is 400 `invalid_request`, no `openid` is 403 `insufficient_scope`; the profile claims come from the fixture and are left out for a `sub` it does not name | `rfc6750 §2`, `§3.1`; `oidc core §5.3.2`, `§5.3.3`; the demo names are our own design | decided on #43 (owner delegated), 2026-12-11 |
 | T9: a registered client uses the method its type names; `client_secret_basic` only for symmetric clients (`client_secret_post` refused), the secret compared in constant time; an open-mode credential is `invalid_client` naming registered mode | `rfc6749 §2.3.1`, `§5.2`; `sal client-confidential-symmetric`; D11 | decided on #16 (owner delegated), 2026-12-11 |
-| T10: a client assertion is checked strictly: `typ` `JWT` and `kid` required, `RS384` or `ES384`, `aud` the token URL of the request's issuer, `exp` at most 300 s ahead with no clock skew, the SMART key resolution, the (`iss`, `jti`) pair spent after the signature verifies | `rfc7523 §3`; `rfc7515 §4.1.9`; `rfc7518 §3.4`; `sal client-confidential-asymmetric`; no skew is our own design | decided on #16 (owner delegated), 2026-12-11 |
+| T10: a client assertion is checked strictly: `kid` required, `typ` `JWT` or `client-authentication+jwt`, `RS384` or `ES384`, `aud` one value that the launch's "client assertion audience" admits (`either` by default: the issuer or the token URL of the request's issuer; `rfc10070`: the issuer; `smart-2.2`: the token URL), `typ` `client-authentication+jwt` never with the token URL, `exp` at most 300 s ahead with no clock skew, the SMART key resolution, the (`iss`, `jti`) pair spent after the signature verifies; every assertion failure, a missing `client_assertion_type` and two methods with an assertion are `invalid_client` | `rfc10070 §4`; `rfc7523 §3`; `rfc7521 §4.2.1`; `rfc7515 §4.1.9`; `rfc7518 §3.4`; `sal client-confidential-asymmetric`; no specification governs `either`, the typ/aud check or no skew: our own design | decided on #16 (owner delegated), 2026-12-11; amended on #125 and #127, 2026-12-11 |
 | I1: introspection accepts an active access token of the same issuer as `Bearer`, or the credential of the confidential client the issuer's launch options register; `client_id` alone is refused | `rfc7662 §2.1`, `§4`; `sal token-introspection`; any-token authorization is our own design | decided on #19 (owner delegated), 2026-12-11 |
 | I2: a caller may introspect any access or refresh token of its issuer; `token_type_hint` is ignored | `sal token-introspection`; `rfc7662 §2.1` | decided on #19 (owner delegated), 2026-12-11 |
 | I3: access tokens carry `fam`, `grant_scope` and `need_patient_banner` as private claims; a revoked family makes them inactive; `scope` is the token response `scope` | `rfc6749 §4.1.2`; `rfc7662 §4`; `rfc9068 §2.2.2`; `sal token-introspection` | decided on #19 (owner delegated), 2026-12-11 |
