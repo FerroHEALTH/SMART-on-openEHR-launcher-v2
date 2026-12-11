@@ -124,6 +124,36 @@ describe("the proxy refuses a remote launch it cannot serve (SSRF R1)", () => {
     );
   });
 
+  it.each(["request-invalid-token", "request-expired-token"])(
+    "answers the real refusal of a bad sealed credential over a simulated %s (#24)",
+    async (choice) => {
+      const before = remoteHits();
+      const token = await h.token({ cdr: `${h.sealedCredential}x`, sim_error: choice });
+      const response = await h.call("GET", EHR, { token });
+      expect(response.status).toBe(401);
+      const body: { error_description?: string } = await response.json();
+      expect(body.error_description).toBe("the sealed CDR credential is refused");
+      expect(body.error_description).not.toContain("simulated");
+      expect(remoteHits()).toBe(before);
+    },
+  );
+
+  it("answers a simulated error for a good remote token without spending a rate limit (#24)", async () => {
+    const limited = await createRemoteProxyHarness({ requestsPerMinute: 1 });
+    try {
+      const simulated = await limited.token({ sim_error: "request-invalid-token" });
+      const refused = await limited.call("GET", EHR, { token: simulated });
+      expect(refused.status).toBe(401);
+      expect(await refused.text()).toContain("simulated");
+      expect(
+        (await limited.call("GET", EHR, { token: await limited.token({ jti: "z" }) })).status,
+      ).toBe(200);
+      expect(limited.remoteStub.received).toHaveLength(1);
+    } finally {
+      await limited.close();
+    }
+  });
+
   it("forwards an EHR launch's token under the plain issuer to the CDR its signed claim names", async () => {
     const before = remoteHits();
     const token = await h.base.token({
