@@ -62,7 +62,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
         {children}
         {/* In the shell, so the not-found and error pages carry the footer as well. */}
         <SiteFooter />
-        <Toaster />
+        <Toaster position="top-center" />
         <Scripts />
       </body>
     </html>

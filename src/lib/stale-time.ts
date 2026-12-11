@@ -14,4 +14,6 @@ export const STALE_TIME = {
   pickerEpisodes: 60_000,
   /** The practitioners come from the fixture, which is fixed for the life of the process. */
   pickerPractitioners: Number.POSITIVE_INFINITY,
+  /** A `launch` value lives one hour, so a reused tab never hands out one near its expiry. */
+  launchOutput: 10 * 60 * 1000,
 } as const;

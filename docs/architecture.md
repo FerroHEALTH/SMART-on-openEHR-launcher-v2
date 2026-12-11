@@ -1588,11 +1588,56 @@ The pickers are controlled components exported from
 
 Each takes `onChange` with the whole new value, reads its list through the
 Query cache (`pickerQueries` in `src/server/pickers/queries.ts`), and holds
-its own `Suspense` boundary. The launch form (#25) embeds them, binds them to
-`ehrIds`, `practitionerIds` and the episode choice, and resets the episode
-when the picked EHR changes. Until then they stand on the page
-`/launch-context`, which keeps the launch type and the picks in the search
-params `launch`, `ehr`, `practitioner`, `episode` and `askEpisode`.
+its own `Suspense` boundary. The launch form (#25) embeds `EhrField`, the
+`PractitionerCombobox` and the `EpisodePicker`, binds them to `ehrIds`,
+`practitionerIds` and `episodeId`, and resets the episode when the picked EHR
+changes. The launch options hold no "ask during the launch" episode: with no
+`episodeId`, the authorize step asks for one when the app requests
+`launch/episode`, so the form stores "Ask during the launch" as no episode.
+The page `/launch-context` still shows the pickers on their own, keeping the
+launch type and the picks in the search params `launch`, `ehr`,
+`practitioner`, `episode` and `askEpisode`.
+
+**The launch form (#25).** The home page is the launch form, laid out to
+the design on #25: two tabs, "Launch" and "Client registration", and a
+launch bar under them. No specification governs these choices: our own
+design.
+
+- **The URL is the state.** Every form value but the client secret is a
+  search param, written 300 ms after the last change with defaults left out,
+  so a reload or a shared link restores the launch (WCAG 2.2 SC 3.3.7). The
+  open tab is the `tab` param. A param that does not parse opens the form at
+  its default; the form's checks then run on the values. The client secret
+  never enters the URL, so a shared link cannot leak it; it is entered again
+  after a reload.
+- **Both tabs are one form.** Both panels stay mounted, so a field on the
+  hidden tab keeps its value and its error, and a tab with a problem shows an
+  icon and the text "has problems" to a screen reader.
+- **One launch type select** names the launch type and who signs in in one
+  choice (practitioner or patient, EHR or standalone, or a backend service),
+  and the form shows only the fields that launch type uses.
+- **One schema.** The form, the server function that encodes it and the
+  route loader share one Zod schema built on the launch options schema
+  (section 3.3), so the form refuses exactly what the launch code refuses,
+  with each message on the field it concerns. Problems show next to their
+  fields after the first press of the submit button; the encoder's size
+  refusal shows at once on the JWKS field.
+- **The launch bar** holds the submit button, which is never disabled, and a
+  status line (`role="status"`) that says "Ready." or lists each problem as a
+  button that opens its tab and focuses its field. An EHR launch takes the
+  app's launch URL and "Launch" opens it in a new tab; the other types show
+  the `/sim/{code}` issuer and "Copy" copies it. "Details" opens a sheet with
+  the launch URL, `iss`, the decoded launch context, the client id, the
+  discovery URL and the `launch` value, each with a copy button. The bar is
+  sticky from the `md` breakpoint.
+- **The output.** An EHR launch takes exactly one EHR id, which becomes the
+  `ehrId` of the `launch` value; `iss` is the plain issuer, since the sealed
+  `launch` value carries the options (section 3.4). The app's launch URL must
+  be `https`, or `http` on a loopback host.
+- **Scopes.** The launch options carry no requested scope, so the scope field
+  is the registered client's allowed scopes, checked against the scope
+  grammar (section 3.1). An open client has none.
+- **The pickers** of #26 are the EHR, practitioner and episode fields.
 
 ## 4. The configuration model
 

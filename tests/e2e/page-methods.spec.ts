@@ -77,3 +77,33 @@ test("leaves a server function call to Start, never to the page method check", a
   expect([405, 501]).not.toContain(response.status());
   expect(response.headers()["allow"]).toBeUndefined();
 });
+
+test("answers the launch encoder's POST server function, and the form never POSTs to its page", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const pagePosts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && new URL(request.url()).pathname === "/") {
+      pagePosts.push(`${request.method()} ${request.url()}`);
+    }
+  });
+  await page.goto("/");
+  const encoded = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname.startsWith("/_serverFn/"),
+  );
+  // A valid standalone launch makes the loader encode it through the server function.
+  await page.getByRole("combobox", { name: "Launch type" }).click();
+  await page.getByRole("option", { name: "Patient standalone launch" }).click();
+  const response = await encoded;
+  expect(response.status()).toBe(200);
+  expect(response.headers()["allow"]).toBeUndefined();
+  await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).toHaveValue(/\/sim\//);
+
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Issuer URL copied" })).toBeVisible();
+  expect(pagePosts).toEqual([]);
+});

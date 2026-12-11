@@ -21,10 +21,12 @@ test.describe("the home page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "SMART on openEHR launcher" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("note", { name: "A test sandbox with synthetic demo data only" }),
-    ).toContainText("Never use the launcher with real patient data");
-    await expect(page.getByRole("link", { name: "The launcher on GitHub" })).toHaveAttribute(
+    const notice = page.getByRole("banner").getByText(/This is a test sandbox/);
+    await expect(notice).toContainText("every record is synthetic demo data");
+    await expect(notice).toContainText("Tokens are signed with sandbox keys");
+    await expect(notice).toContainText("never use it with real patient data");
+    await expect(page.getByRole("banner").getByText("Sandbox: synthetic data")).toBeVisible();
+    await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute(
       "href",
       "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2",
     );
