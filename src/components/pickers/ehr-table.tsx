@@ -20,17 +20,9 @@ import type { EhrId } from "@/lib/launch/ids";
 import { type EhrSort, type EhrSortKey, shortEhrId } from "@/lib/pickers/ehr-browse";
 import { formatPersonName, type PickerEhr } from "@/lib/pickers/types";
 import { CopyButton } from "./copy-button";
+import { ehrLabel, SEX_LABEL } from "./ehr-labels";
 import { EhrStatusBadges } from "./ehr-status-badges";
 import type { UnresolvedEhr } from "./use-ehr-rows";
-
-const SEX_LABEL = { female: "Female", male: "Male", other: "Other", unknown: "Unknown" };
-
-/** Names an EHR for a control: the synthetic name and the short `ehr_id`. */
-export function ehrLabel(ehr: Pick<PickerEhr, "ehrId" | "display">): string {
-  return ehr.display === null
-    ? `EHR ${ehr.ehrId}`
-    : `${formatPersonName(ehr.display.name)}, EHR ${shortEhrId(ehr.ehrId)}`;
-}
 
 /** Whether the picker takes one EHR (an EHR launch) or any number (a standalone launch). */
 export type EhrSelectMode = "single" | "multiple";

@@ -8,9 +8,11 @@ import { parseLaunchOptions } from "../../src/lib/launch/options";
 import { fixedClock } from "../../src/server/clock";
 import type { SealingKeys } from "../../src/server/keys/key-ring";
 import { encodeLaunchValue, encodeOptionsCode } from "../../src/server/launch/codec";
+import { arriveAtApp } from "../e2e-support/app-redirect";
 import { e2eSealingKeys } from "../e2e-support/keys";
 import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
-import { EHR_1, EHR_2, EPISODE_1, ehrLaunchInput } from "../fixtures/launch-options";
+import { EHR_1, EPISODE_1, ehrLaunchInput } from "../fixtures/launch-options";
+import { STUB_EHR } from "../fixtures/stub-cdr";
 
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -48,32 +50,53 @@ async function authorizeUrl(issuer: string, extra: Record<string, string> = {}) 
   return `${issuer}/auth/authorize?${query.toString()}`;
 }
 
-/**
- * Runs `act` and returns the query the app receives at its redirect URI. The app's host does not
- * resolve, so the journey reads the request the browser makes instead of a page.
- */
-async function arriveAtApp(page: Page, act: () => Promise<unknown>): Promise<URLSearchParams> {
-  const toApp = (r: { url(): string }) => r.url().startsWith(`${REDIRECT_URI}?`);
-  const [request] = await Promise.all([
-    page.waitForEvent("requestfailed", toApp),
-    act().catch((error: unknown) => {
-      // NOTE: a navigation to the unresolvable app host fails after the request is made.
-      if (!(error instanceof Error && error.message.includes("ERR_NAME_NOT_RESOLVED"))) throw error;
-    }),
-  ]);
-  await page.waitForURL((url) => url.protocol === "chrome-error:");
-  return new URL(request.url()).searchParams;
-}
-
 async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   expect(results.violations).toEqual([]);
 }
 
+/** Checks what every page of the flow says about itself: a simulation, synthetic data, the footer. */
+async function expectSandboxFrame(page: Page, step: string) {
+  await expect(page.getByText(step, { exact: true })).toBeVisible();
+  await expect(page.getByText("Simulated", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("SMART on openEHR launcher sandbox. No real data, no real accounts."),
+  ).toBeVisible();
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toContainText("signed with sandbox keys");
+  await expect(footer.getByRole("link", { name: "openEHR community forum" })).toBeVisible();
+}
+
+async function expectNoPageScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+}
+
+async function failNext(page: Page, prefix: string) {
+  const response = await page.request.post(
+    `${STUB_CDR}/__control/fail-next?prefix=${encodeURIComponent(prefix)}`,
+  );
+  expect(response.status()).toBe(204);
+}
+
+/** Presses Tab until `target` has the focus, as a keyboard user would. */
+async function tabTo(page: Page, target: ReturnType<Page["getByRole"]>) {
+  for (let i = 0; i < 40; i += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error("Tab never reached the control");
+}
+
+// playwright.config.ts picks the stub CDR port and stores it here for every worker.
+const STUB_CDR = `http://127.0.0.1:${process.env["LAUNCHER_E2E_STUB_CDR_PORT"] ?? ""}`;
+
+/** A second EHR the stub CDR holds: Teun Velsink, not modifiable. */
+const EHR_TEUN = STUB_EHR.notModifiable;
+
 /** Every step shown, two practitioners and two EHRs, so the EHR picker is needed. */
 const everyStep = (extra: Record<string, unknown> = {}) => ({
   ...directStandaloneInput(),
-  ehrIds: [EHR_1, EHR_2],
+  ehrIds: [EHR_1, EHR_TEUN],
   practitionerIds: ["practitioner-01", "practitioner-02"],
   skipLogin: false,
   skipConsent: false,
@@ -81,7 +104,11 @@ const everyStep = (extra: Record<string, unknown> = {}) => ({
 });
 
 test.describe("the simulated steps of the authorize flow", () => {
-  test("standalone: sign-in, consent and the EHR picker end with a code at the redirect URI", async ({
+  // The stub CDR is shared, and one journey arms a one-time failure on it, so this file runs its
+  // journeys in order in one worker.
+  test.describe.configure({ mode: "default" });
+
+  test("standalone: sign-in, consent and the EHR choice end with a code at the redirect URI", async ({
     page,
     baseURL,
   }) => {
@@ -91,14 +118,22 @@ test.describe("the simulated steps of the authorize flow", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Sign in to the simulated EHR",
     );
-    await expect(page.getByText("A simulation in a test sandbox")).toBeVisible();
+    await expectSandboxFrame(page, "Step 1 of 3");
+    await expect(
+      page.getByText("This is a simulated sign-in; no password is asked."),
+    ).toBeVisible();
+    await expect(page.locator("input[type=password]")).toHaveCount(0);
     await expectNoAxeViolations(page);
-    await page.getByLabel("Practitioner").selectOption("practitioner-02");
-    await page.getByLabel("Password (optional)").fill("anything");
+    await page.getByRole("radio", { name: /Daan Leeuwerik/ }).check();
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await expect(page).toHaveTitle(/^Consent \(simulated\)/);
-    await expect(page.getByText("You are signed in as practitioner-02")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Allow client my-app to use your data?",
+    );
+    await expectSandboxFrame(page, "Step 2 of 3");
+    await expect(page.getByText("Daan Leeuwerik")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Read", exact: true })).toBeVisible();
     await expect(
       page.getByText(
         "Read and search compositions of any template in the EHR of the patient in context.",
@@ -108,10 +143,12 @@ test.describe("the simulated steps of the authorize flow", () => {
     await page.getByRole("button", { name: "Allow" }).click();
 
     await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
+    await expectSandboxFrame(page, "Step 3 of 3");
+    await expect(page.getByRole("table", { name: "The EHRs this launch names" })).toBeVisible();
     await expectNoAxeViolations(page);
-    await page.getByLabel("EHR").selectOption(EHR_2);
+    await page.getByRole("radio", { name: "Select Teun Velsink, EHR 7c3c2bae" }).check();
     const query = await arriveAtApp(page, () =>
-      page.getByRole("button", { name: "Use this EHR" }).click(),
+      page.getByRole("button", { name: "Continue" }).click(),
     );
     expect(query.get("state")).toBe("e2e-state");
     expect(query.get("code")).toMatch(/^[\w-]+\.\.[\w-]+\.[\w-]+\.[\w-]+$/);
@@ -138,11 +175,13 @@ test.describe("the simulated steps of the authorize flow", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Sign in to the simulated EHR",
     );
+    await page.getByText("The authorization request").click();
     await expect(page.getByText("EHR launch", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Allow the app to access the EHR?",
+      "Allow client my-app to use your data?",
     );
+    await expect(page.getByText("Lotte Brandsma")).toBeVisible();
     const query = await arriveAtApp(page, () =>
       page.getByRole("button", { name: "Allow" }).click(),
     );
@@ -165,7 +204,7 @@ test.describe("the simulated steps of the authorize flow", () => {
     expect(query.get("code")).toBeNull();
   });
 
-  test("skips sign-in and consent when the options skip them, leaving only the picker", async ({
+  test("skips sign-in and consent when the options skip them, leaving only the EHR choice", async ({
     page,
     baseURL,
   }) => {
@@ -175,9 +214,7 @@ test.describe("the simulated steps of the authorize flow", () => {
     );
     await page.goto(await authorizeUrl(issuer));
     await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
-    await expect(page.getByRole("navigation", { name: "Simulated steps" })).toHaveText(
-      /1\. Choose an EHR \(now\)/,
-    );
+    await expect(page.getByText("Step 1 of 1", { exact: true })).toBeVisible();
   });
 
   test("works by keyboard alone and reflows at 320 CSS px (WCAG 2.2 SC 2.1.1, 1.4.10)", async ({
@@ -185,30 +222,112 @@ test.describe("the simulated steps of the authorize flow", () => {
     baseURL,
   }) => {
     await page.setViewportSize({ width: 320, height: 800 });
-    await page.goto(await authorizeUrl(await simIssuer(baseURL ?? "", everyStep())));
-    const width = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(width).toBeLessThanOrEqual(320);
+    await page.goto(await authorizeUrl(await simIssuer(baseURL ?? "", everyStep({ ehrIds: [] }))));
+    await expectNoPageScroll(page);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await page.getByLabel("Practitioner").focus();
     await page.keyboard.press("Tab");
-    await expect(page.getByLabel("Password (optional)")).toBeFocused();
+    await expect(page.getByRole("radio", { name: /Maren Okafor/ })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("radio", { name: /Daan Leeuwerik/ })).toBeChecked();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Sign in" })).toBeFocused();
     await page.keyboard.press("Enter");
+
     await expect(page).toHaveTitle(/^Consent \(simulated\)/);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      320,
-    );
-    await page.getByRole("button", { name: "Allow" }).focus();
+    await expectNoPageScroll(page);
+    await tabTo(page, page.getByRole("button", { name: "Allow" }));
     await page.keyboard.press("Enter");
+
     await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
-    await page.getByLabel("EHR").focus();
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Use this EHR" })).toBeFocused();
+    await expectNoPageScroll(page);
+    await tabTo(page, page.getByRole("searchbox", { name: "Search EHRs" }));
+    await page.keyboard.type("teun");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("searchbox", { name: "Search EHRs" })).toHaveValue("teun");
+    await expect(page.getByText("Showing 1 of 1 matching EHRs")).toBeVisible();
+    await expectNoPageScroll(page);
+    await tabTo(page, page.getByRole("radio", { name: "Select Teun Velsink, EHR 7c3c2bae" }));
+    await page.keyboard.press("Space");
+    await tabTo(page, page.getByRole("button", { name: "Continue" }));
     const query = await arriveAtApp(page, () => page.keyboard.press("Enter"));
     expect(query.get("code")).not.toBeNull();
+  });
+
+  test("the EHR choice searches, filters, sorts and pages on the server, keeping the steps done", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto(await authorizeUrl(await simIssuer(baseURL ?? "", everyStep({ ehrIds: [] }))));
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Allow" }).click();
+    await expect(page).toHaveTitle(/^Choose an EHR \(simulated\)/);
+    await expect(page.getByRole("table", { name: "EHRs of the configured CDR" })).toBeVisible();
+    await expect(page.getByText("Found by AQL").first()).toBeVisible();
+
+    await page.getByLabel("Status").selectOption("not-queryable");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByRole("radio")).toHaveCount(1);
+    await expect(page.getByRole("radio", { name: /Sanne Dijkhuis/ })).toBeVisible();
+    await expect(page.getByText("Step 3 of 3", { exact: true })).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    await page.getByRole("link", { name: "Clear filters" }).click();
+    await page.getByRole("link", { name: "Sort by Age" }).click();
+    await expect(page.getByRole("columnheader", { name: /Age/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    await page.getByRole("searchbox", { name: "Search EHRs" }).fill("nobody");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByText("No EHR matches “nobody”")).toBeVisible();
+    await expectNoAxeViolations(page);
+    await page.getByRole("link", { name: "Clear filters" }).first().click();
+
+    await page.getByRole("radio", { name: /Lotte Brandsma/ }).check();
+    const query = await arriveAtApp(page, () =>
+      page.getByRole("button", { name: "Continue" }).click(),
+    );
+    expect(query.get("code")).not.toBeNull();
+  });
+
+  test("shows a refused ehr_id at its field, and passes the axe scan", async ({
+    page,
+    baseURL,
+  }) => {
+    const issuer = await simIssuer(
+      baseURL ?? "",
+      everyStep({
+        ehrIds: [],
+        skipLogin: true,
+        skipConsent: true,
+        practitionerIds: ["practitioner-01"],
+      }),
+    );
+    await page.goto(await authorizeUrl(issuer));
+    await page.getByText("Add an EHR by its ehr_id").click();
+    await page.getByLabel("ehr_id", { exact: true }).fill("not-a-uuid");
+    await page.getByRole("button", { name: "Use this ehr_id" }).click();
+    const field = page.getByLabel("ehr_id", { exact: true });
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveValue("not-a-uuid");
+    await expect(page.getByText("not-a-uuid is not an ehr_id")).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+
+  test("shows a failed EHR read as an error, and Try again recovers", async ({ page, baseURL }) => {
+    const issuer = await simIssuer(
+      baseURL ?? "",
+      everyStep({ skipLogin: true, skipConsent: true, practitionerIds: ["practitioner-01"] }),
+    );
+    await failNext(page, `/ehr/${EHR_1}`);
+    await page.goto(await authorizeUrl(issuer));
+    const alert = page.getByRole("alert").filter({ hasText: "The EHR list could not be read" });
+    await expect(alert).toContainText("answered 500");
+    await expectNoAxeViolations(page);
+    await page.getByRole("link", { name: "Try again" }).click();
+    await expect(page.getByRole("radio", { name: /Lotte Brandsma/ })).toBeVisible();
   });
 
   test("prompt=none answers with a code once the session holds the sign-in and the consent", async ({
@@ -233,21 +352,7 @@ test.describe("the simulated steps of the authorize flow", () => {
     expect(query.get("code")).not.toBeNull();
   });
 
-  test("shows a refused sign-in in text next to its field, and passes the axe scan", async ({
-    page,
-    baseURL,
-  }) => {
-    const issuer = await simIssuer(baseURL ?? "", everyStep({ practitionerIds: [] }));
-    await page.goto(await authorizeUrl(issuer));
-    await page.getByLabel("Practitioner").fill("Not An Id");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByLabel("Practitioner")).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByLabel("Practitioner")).toHaveValue("Not An Id");
-    await expect(page.getByText("Enter a practitioner id of a to z")).toBeVisible();
-    await expectNoAxeViolations(page);
-  });
-
-  test("the episode picker takes a typed episode for the EHR in context and passes the axe scan", async ({
+  test("the episode choice lists the EHR's episodes and passes the axe scan", async ({
     page,
     baseURL,
   }) => {
@@ -266,11 +371,20 @@ test.describe("the simulated steps of the authorize flow", () => {
       }),
     );
     await expect(page).toHaveTitle(/^Choose an episode \(simulated\)/);
-    await expect(page.getByText(`folder of the directory of EHR ${EHR_1}`)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Choose the episode for Lotte Brandsma",
+    );
+    await expectSandboxFrame(page, "Step 1 of 1");
+    await expect(page.getByRole("radio").first()).toHaveAccessibleName(/No episode/);
     await expectNoAxeViolations(page);
-    await page.getByLabel("Episode").fill(EPISODE_1);
+    await page.getByText("Type an episode path").click();
+    await page.getByLabel("episodeId", { exact: true }).fill("episodes/episode-9");
+    await page.getByRole("button", { name: "Use this episode" }).click();
+    await expect(page.getByText("has no folder at the path episodes/episode-9")).toBeVisible();
+    await expectNoAxeViolations(page);
+    await page.getByRole("radio", { name: /Cardiology outpatient episode/ }).check();
     const query = await arriveAtApp(page, () =>
-      page.getByRole("button", { name: "Use this episode" }).click(),
+      page.getByRole("button", { name: "Continue" }).click(),
     );
     expect(query.get("code")).not.toBeNull();
   });

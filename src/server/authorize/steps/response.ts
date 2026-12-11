@@ -2,14 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
-import { htmlResponse, toResponse } from "../response";
+import { FLOW_PAGE_CSP, htmlResponse, toResponse } from "../response";
 import { renderStepPage } from "./render";
 import type { StepsResult } from "./steps";
-
-// NOTE: RFC 9700 §4.16: the pages may be framed only by the launcher, whose simulated EHR frame
-// hosts an embedded launch; no script runs, and styles and fonts come from the launcher alone.
-const STEP_PAGE_CSP =
-  "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'self'";
 
 function withCookies(response: Response, cookies: readonly string[]): Response {
   for (const cookie of cookies) response.headers.append("Set-Cookie", cookie);
@@ -45,7 +40,7 @@ export function toStepsResponse(result: StepsResult, method: string): Response {
             "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff",
             "Content-Type": "text/html; charset=utf-8",
-            "Content-Security-Policy": STEP_PAGE_CSP,
+            "Content-Security-Policy": FLOW_PAGE_CSP,
           },
         }),
         result.cookies,

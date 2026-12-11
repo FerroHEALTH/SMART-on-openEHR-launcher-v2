@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
-import type {
-  FieldProblem,
-  RequestFacts,
-  StepView,
+import {
+  type FieldProblem,
+  type RequestFacts,
+  STEP_TOKEN_FIELD,
+  type StepView,
 } from "../../../components/authorize-steps/view";
-import { describeScope, describeWithheld } from "../../../lib/scopes/describe";
+import { DEFAULT_BROWSE, type EhrBrowse } from "../../../lib/pickers/ehr-browse-params";
+import { consentGroup, describeScope, describeWithheld } from "../../../lib/scopes/describe";
 import type { Clock } from "../../clock";
 import type { SealingKeys } from "../../keys/key-ring";
 import { type PreparedRequest, STEPS_PATH } from "../authorize";
 import type { FlowProgress, Resolution } from "../interaction";
 import type { InteractionStep } from "../outcome";
-import { ehrChoices, type StepDirectory, userChoices } from "./directory";
+import { labelFor, type StepChoice, type StepDirectory, userChoices } from "./directory";
 import { requestDigest, sealStepState } from "./token";
 
 /** What a step page is built from, besides the request. */
@@ -24,6 +26,10 @@ export interface ViewInput {
   readonly csrf: string;
   readonly notice?: string;
   readonly problem?: FieldProblem;
+  /** The search, filters, sort and page of the EHR picker. */
+  readonly browse?: EhrBrowse;
+  /** The browse parameters a `GET` sent that the picker does not offer. */
+  readonly browseProblem?: string;
 }
 
 /** What building a page needs from the server. */
@@ -46,6 +52,12 @@ function facts(prepared: PreparedRequest): RequestFacts {
     scope: prepared.search.get("scope") ?? "",
     launchType: prepared.client.launch === undefined ? "standalone" : "ehr",
   };
+}
+
+function choice(choices: readonly StepChoice[], value: string): StepChoice {
+  return (
+    choices.find((entry) => entry.value === value) ?? { value, label: labelFor(choices, value) }
+  );
 }
 
 /**
@@ -76,6 +88,10 @@ export async function buildStepView(
   const base = {
     action: stepsUrl(prepared),
     token,
+    self: {
+      path: `${prepared.issuer}${STEPS_PATH}`,
+      fields: [...prepared.search, [STEP_TOKEN_FIELD, token] as const],
+    },
     done: input.done,
     remaining: resolution.steps,
     request: facts(prepared),
@@ -94,12 +110,22 @@ export async function buildStepView(
       };
     case "consent": {
       const { grant } = prepared.checked;
+      const people =
+        options.userType === "patient"
+          ? await context.directory.patients()
+          : await context.directory.practitioners();
+      const { ehrId } = resolution.context;
+      const user = choice(people, resolution.user?.account ?? "");
       return {
         ...base,
         step,
-        user: resolution.user?.account ?? "",
+        user,
         userType: options.userType,
-        granted: grant.granted.map((scope) => describeScope(scope, options.userType)),
+        ...(ehrId === undefined ? {} : { ehr: choice(await context.directory.patients(), ehrId) }),
+        granted: grant.granted.map((scope) => ({
+          ...describeScope(scope, options.userType),
+          group: consentGroup(scope),
+        })),
         withheld: grant.withheld.map((item) => ({
           scope: item.scope,
           reason: describeWithheld(item.reason),
@@ -115,16 +141,20 @@ export async function buildStepView(
         ...base,
         ...problem,
         step,
-        choices: await ehrChoices(options, context.directory),
+        list: await context.directory.ehrs(options.ehrIds),
+        named: options.ehrIds.length > 0,
+        browse: input.browse ?? DEFAULT_BROWSE,
+        ...(input.browseProblem === undefined ? {} : { browseProblem: input.browseProblem }),
       };
     case "episode-picker": {
       const { ehrId } = resolution.context;
+      if (ehrId === undefined) return { ...base, ...problem, step };
       return {
         ...base,
         ...problem,
         step,
-        ...(ehrId === undefined ? {} : { ehrId }),
-        choices: ehrId === undefined ? [] : await context.directory.episodes(ehrId),
+        ehr: choice(await context.directory.patients(), ehrId),
+        list: await context.directory.episodes(ehrId),
       };
     }
     default: {
