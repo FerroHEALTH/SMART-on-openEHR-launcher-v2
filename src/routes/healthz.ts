@@ -4,6 +4,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getLauncherOrigin } from "@/server/config/runtime";
 import { healthResponse } from "@/server/health/health-response";
+import { methodPolicyHandlers, SAME_ORIGIN } from "@/server/http/method-policy";
 import { getKeyRing } from "@/server/keys/runtime";
 
 // NOTE: no specification governs this: our own design; healthy means the origin and the keys
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/healthz")({
         await getKeyRing();
         return healthResponse();
       },
+      ...methodPolicyHandlers({ declared: ["GET"], crossOrigin: SAME_ORIGIN }),
     },
   },
 });

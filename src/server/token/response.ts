@@ -4,6 +4,7 @@
 import "@tanstack/react-start/server-only";
 import type { Result } from "../../lib/result";
 import { toErrorDescription } from "../authorize/outcome";
+import type { CrossOrigin } from "../http/method-policy";
 import type { TokenFailure } from "./errors";
 import type { TokenResponseBody } from "./issue";
 
@@ -55,17 +56,13 @@ export function toTokenResponse(outcome: Result<TokenResponseBody, TokenFailure>
   }
 }
 
-/** Answers a CORS preflight of the token endpoint: a browser app may POST a form to it. */
-export function tokenPreflightResponse(): Response {
+/**
+ * Who may call the token endpoint cross-origin: any origin, with the `Authorization` header of
+ * `client_secret_basic` and a `Content-Type`.
+ */
+export const TOKEN_CROSS_ORIGIN: CrossOrigin = {
   // NOTE: no specification governs the preflight: our own design; the Fetch standard's CORS
   // protocol lets an app on its own origin send the Authorization header of client_secret_basic.
-  return new Response(null, {
-    status: 204,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type",
-      "Access-Control-Max-Age": "600",
-    },
-  });
-}
+  kind: "any-origin",
+  allowHeaders: ["Authorization", "Content-Type"],
+};
