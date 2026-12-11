@@ -18,7 +18,13 @@ function terminalAsk(): { ask: Ask; close: () => void } {
       done();
     },
   });
-  const rl = createInterface({ input: process.stdin, output, terminal: process.stdin.isTTY });
+  // No history: the answers include the CDR password.
+  const rl = createInterface({
+    input: process.stdin,
+    output,
+    terminal: process.stdin.isTTY,
+    historySize: 0,
+  });
   const ask: Ask = async (question, secret) => {
     if (!secret) return rl.question(question);
     // The prompt goes out before the output is muted, so only the typed password is hidden.
@@ -57,6 +63,7 @@ try {
     root: process.cwd(),
     ask: terminal?.ask,
     readStdin,
+    stdinIsTerminal: process.stdin.isTTY === true,
     log: (line) => process.stdout.write(`${line}\n`),
   });
 } catch (error) {

@@ -107,7 +107,7 @@ delivers it.
 | Authenticate public, confidential-symmetric and confidential-asymmetric clients | built |
 | Backend services (client credentials), introspection and UserInfo | built |
 | Simulated sign-in, consent and context pickers in the authorize flow | built |
-| Simulated errors in the authorize and token steps | planned, [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| Simulated errors in the authorize and token steps | built |
 | The launch form and the EHR, practitioner and episode pickers | built; finishing the form (episode mode, one picker page) is planned for [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 | Proxy ITS-REST and AQL calls to the CDR, enforcing the token's scopes and the EHR in context | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 | The simulated EHR frame and a sample app | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |

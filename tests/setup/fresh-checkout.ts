@@ -4,8 +4,8 @@
 // `pnpm test:setup`: proves the three commands of a new developer in a temporary copy of the
 // checkout, with no launcher variable exported: `pnpm install`, `pnpm configure` (here with
 // --yes against the stub CDR) and `pnpm dev`, then `pnpm build` and `pnpm start`. It also
-// proves that a refused configuration ends `pnpm dev` once, with every problem, and that a
-// real environment variable wins over `.env`. It never reads the developer's own `.env`: the
+// proves that a refused configuration ends `pnpm dev` and `pnpm start` with the problem, and
+// that a real environment variable wins over `.env`. It never reads the developer's own `.env`: the
 // copy takes the files git tracks or would track, and git ignores `.env`.
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
@@ -85,31 +85,61 @@ async function serves(dir: string, args: readonly string[], port: number): Promi
   }
 }
 
-async function stopsOnRefusal(dir: string): Promise<void> {
-  const env = { ...cleanEnv(), LAUNCHER_ORIGIN: "ftp://launch.example.org" };
-  const dev = start(dir, "pnpm", ["dev"], env);
-  const code = await new Promise<number | null>((resolve, reject) => {
+/**
+ * Runs `pnpm <script>` with a refused variable in the environment, which wins over `.env`, and
+ * proves it exits non-zero with the problem while `/healthz` never answers 200.
+ */
+async function stopsOnRefusal(
+  dir: string,
+  script: "dev" | "start",
+  port: number,
+  change: Readonly<Record<string, string>>,
+  problem: string,
+): Promise<string> {
+  const what = `pnpm ${script} with ${JSON.stringify(change)}`;
+  const server = start(dir, "pnpm", [script], { ...cleanEnv(), ...change });
+  let exited = false;
+  const code = new Promise<number | null>((resolve, reject) => {
     const timer = setTimeout(() => {
-      stop(dev.child);
-      reject(new Error(`pnpm dev kept running on a refused configuration:\n${dev.output()}`));
+      stop(server.child);
+      reject(new Error(`${what} kept running on a refused configuration:\n${server.output()}`));
     }, 60_000);
-    dev.child.on("exit", (exitCode) => {
+    server.child.on("exit", (exitCode) => {
+      exited = true;
       clearTimeout(timer);
       resolve(exitCode);
     });
   });
-  const output = dev.output();
-  if (
-    code === 0 ||
-    !output.includes("LAUNCHER_ORIGIN uses ftp") ||
-    !output.includes("run `pnpm configure`")
-  ) {
-    throw new Error(`pnpm dev did not stop with the refusal (exit ${code}):\n${output}`);
+  while (!exited) {
+    const status = await fetch(`http://localhost:${port}/healthz`).then(
+      (response) => response.status,
+      () => undefined,
+    );
+    if (status === 200) {
+      stop(server.child);
+      throw new Error(`${what} answered 200 on /healthz:\n${server.output()}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (output.includes("Restarting env runner")) {
-    throw new Error(`pnpm dev restarted its worker on a refused configuration:\n${output}`);
+  const exitCode = await code;
+  const output = server.output();
+  if (exitCode === 0 || !output.includes(problem) || !output.includes("run `pnpm configure`")) {
+    throw new Error(`${what} did not stop with the refusal (exit ${exitCode}):\n${output}`);
   }
-  console.warn("ok: pnpm dev stops once on a refused configuration, and the environment wins");
+  console.warn(`ok: ${what} stops with "${problem}" and never answers /healthz`);
+  return output;
+}
+
+async function stopsOnRefusals(dir: string, port: number): Promise<void> {
+  const origin = { LAUNCHER_ORIGIN: "ftp://launch.example.org" };
+  const dev = await stopsOnRefusal(dir, "dev", port, origin, "LAUNCHER_ORIGIN uses ftp");
+  if (dev.includes("Restarting env runner")) {
+    throw new Error(`pnpm dev restarted its worker on a refused configuration:\n${dev}`);
+  }
+  await stopsOnRefusal(dir, "start", port, origin, "LAUNCHER_ORIGIN uses ftp");
+  // NOTE: no specification governs this: our own design; an empty CDR_BASE_URL in the
+  // environment hides the value in `.env` (node --env-file) and counts as unset.
+  await stopsOnRefusal(dir, "start", port, { CDR_BASE_URL: "" }, "CDR_BASE_URL is required");
 }
 
 const dir = await mkdtemp(join(tmpdir(), "launcher-fresh-"));
@@ -160,7 +190,7 @@ try {
   await serves(dir, ["dev"], port);
   run(dir, ["build"]);
   await serves(dir, ["start"], port);
-  await stopsOnRefusal(dir);
+  await stopsOnRefusals(dir, port);
   console.warn("ok: a fresh checkout runs with pnpm install, pnpm configure and pnpm dev");
 } finally {
   if (stub !== undefined) stub.kill();

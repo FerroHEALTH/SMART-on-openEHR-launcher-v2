@@ -4,7 +4,8 @@
 #
 # Claude Code PreToolUse hook (matcher: Bash|Read|Edit|Write).
 # Keeps environment files out of the session and out of git:
-#   - Read, Edit or Write of `.env` or `.env.*` (except `.env.example`)
+#   - Read, Edit or Write of `.env` or `.env.*` (except `.env.example`), or
+#     `.keys.env`, the key file of an earlier local setup
 #   - a shell command that prints or sources one (cat, less, head, source, ...)
 #   - `git add` naming one, and a `git commit` while one is staged
 # `.env.example` lists the variable names with empty values and stays open.
@@ -20,12 +21,13 @@ command -v jq >/dev/null 2>&1 || exit 0
 
 tool="$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null || true)"
 
-# True when the basename is .env or .env.<something> other than .env.example.
+# True when the basename is .env, .keys.env, or .env.<something> other than
+# .env.example.
 is_env_file() {
   local base
   base="$(basename -- "$1")"
   base="${base//[\"\']/}"
-  [[ "$base" == ".env" || ( "$base" == .env.* && "$base" != ".env.example" ) ]]
+  [[ "$base" == ".env" || "$base" == ".keys.env" || ( "$base" == .env.* && "$base" != ".env.example" ) ]]
 }
 
 case "$tool" in

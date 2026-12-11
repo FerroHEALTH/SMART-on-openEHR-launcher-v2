@@ -84,6 +84,30 @@ describe("collectConfigProblems", () => {
     expect(problems.join("\n")).not.toContain(PASSWORD);
     expect(problems.join("\n")).not.toContain(seal);
   });
+
+  const MALFORMED = "malformed-seal-key-value-4c7e";
+
+  it.each<[string, () => Record<string, string | undefined>]>([
+    ["a malformed LAUNCHER_SEAL_KEY", () => ({ LAUNCHER_SEAL_KEY: MALFORMED })],
+    ["a malformed LAUNCHER_SEAL_KEY_PREVIOUS", () => ({ LAUNCHER_SEAL_KEY_PREVIOUS: MALFORMED })],
+    [
+      "a malformed LAUNCHER_SEAL_KEY_PREVIOUS equal to a malformed current key",
+      () => ({ LAUNCHER_SEAL_KEY: MALFORMED, LAUNCHER_SEAL_KEY_PREVIOUS: MALFORMED }),
+    ],
+    [
+      "a LAUNCHER_SEAL_KEY_PREVIOUS equal to the current key",
+      () => ({ LAUNCHER_SEAL_KEY_PREVIOUS: seal }),
+    ],
+    [
+      "CDR_AUTH=none with a CDR_PASSWORD value",
+      () => ({ CDR_AUTH: "none", CDR_USERNAME: undefined }),
+    ],
+  ])("never puts a secret's value in a problem or the startup output: %s", async (_, change) => {
+    const problems = await collectConfigProblems(inputs({ ...valid(), ...change() }));
+    expect(problems.length).toBeGreaterThan(0);
+    const text = `${problems.join("\n")}\n${describeConfigProblems(problems)}`;
+    for (const value of [MALFORMED, seal, PASSWORD]) expect(text).not.toContain(value);
+  });
 });
 
 describe("problemsOf", () => {

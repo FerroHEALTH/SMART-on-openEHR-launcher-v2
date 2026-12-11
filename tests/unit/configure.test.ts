@@ -1,7 +1,17 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
@@ -31,10 +41,17 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const io = (options: { ask?: Ask; stdin?: string } = {}) => ({
+interface IoOptions {
+  ask?: Ask;
+  stdin?: string;
+  stdinIsTerminal?: boolean;
+}
+
+const io = (options: IoOptions = {}) => ({
   root,
   ask: options.ask,
   readStdin: () => Promise.resolve(options.stdin ?? ""),
+  stdinIsTerminal: options.stdinIsTerminal ?? false,
   log: (line: string) => {
     logged.push(line);
   },
@@ -50,8 +67,7 @@ function answers(...replies: string[]): { ask: Ask; asked: [string, boolean][] }
   return { ask, asked };
 }
 
-const configure = (argv: string[], options: { ask?: Ask; stdin?: string } = {}) =>
-  runConfigure(argv, io(options));
+const configure = (argv: string[], options: IoOptions = {}) => runConfigure(argv, io(options));
 
 const written = async () => parseEnv(await readFile(join(root, ".env"), "utf8"));
 const none = ["--yes", "--cdr-auth", "none", "--cdr-url", STUB];
@@ -126,6 +142,7 @@ describe("runConfigure", () => {
     });
     expect((await stat(join(root, ".env"))).mode & 0o777).toBe(0o600);
     expect((await stat(join(root, SIGNING_KEY_FILE))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(root, ".keys"))).mode & 0o777).toBe(0o700);
     expect(await readFile(join(root, SIGNING_KEY_FILE), "utf8")).toMatch(
       /^-----BEGIN PRIVATE KEY-----/,
     );
@@ -191,6 +208,63 @@ describe("runConfigure", () => {
     expect(logged.join("\n")).not.toContain(password);
   });
 
+  it("refuses --cdr-password-stdin when standard input is a terminal, pointing to the prompt", async () => {
+    await expect(
+      configure(["--yes", "--cdr-username", "demo", "--cdr-password-stdin", "--cdr-url", STUB], {
+        stdin: "pw",
+        stdinIsTerminal: true,
+      }),
+    ).rejects.toThrow(/standard input is a terminal: run pnpm configure without .* to be asked/);
+    await expect(stat(join(root, ".env"))).rejects.toThrow();
+  });
+
+  it("carries the earlier CDR login to a new URL on the same origin", async () => {
+    await configure(
+      ["--yes", "--cdr-username", "demo", "--cdr-password-stdin", "--cdr-url", STUB],
+      {
+        stdin: "demo-pw",
+      },
+    );
+    await configure(["--force", "--yes", "--cdr-url", "http://127.0.0.1:3101/other/v1"]);
+    expect(await written()).toMatchObject({ CDR_USERNAME: "demo", CDR_PASSWORD: "demo-pw" });
+  });
+
+  it("never carries the earlier CDR login to a CDR on another origin", async () => {
+    await configure(
+      ["--yes", "--cdr-username", "demo", "--cdr-password-stdin", "--cdr-url", STUB],
+      {
+        stdin: "demo-pw",
+      },
+    );
+    const before = await readFile(join(root, ".env"), "utf8");
+    const other = "http://127.0.0.1:9999/rest/openehr/v1";
+
+    await expect(configure(["--force", "--yes", "--cdr-url", other])).rejects.toThrow(
+      "basic sign-in needs a CDR user name",
+    );
+    await expect(
+      configure(["--force", "--yes", "--cdr-url", other, "--cdr-username", "demo"]),
+    ).rejects.toThrow("basic sign-in needs a CDR password");
+    expect(await readFile(join(root, ".env"), "utf8")).toBe(before);
+  });
+
+  it("replaces an earlier .env of mode 0644 with one of mode 0600", async () => {
+    await configure(none);
+    await chmod(join(root, ".env"), 0o644);
+    await configure([...none, "--force"]);
+    expect((await stat(join(root, ".env"))).mode & 0o777).toBe(0o600);
+    expect((await readdir(root)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it.each([[[]], [["--force"]]])("refuses a .env that is a symbolic link (%j)", async (extra) => {
+    const target = join(root, "elsewhere");
+    await writeFile(target, "KEEP=1\n");
+    await symlink(target, join(root, ".env"));
+    await expect(configure([...none, ...extra])).rejects.toThrow(".env is a symbolic link");
+    expect(await readFile(target, "utf8")).toBe("KEEP=1\n");
+    expect((await lstat(join(root, ".env"))).isSymbolicLink()).toBe(true);
+  });
+
   it("refuses to overwrite an existing .env without --force", async () => {
     await writeFile(join(root, ".env"), "KEEP=1\n");
     await expect(configure(none)).rejects.toThrow(".env exists already: pass --force");
@@ -253,6 +327,16 @@ describe("runConfigure", () => {
       CDR_PASSWORD: "old-pw",
     });
     expect(logged.join("\n")).toContain("Took the keys and settings of .keys.env");
+  });
+
+  it("drops only one trailing line break of a migrated password file, as the server does", async () => {
+    await writeFile(join(root, "cdr-password"), "  old pw \n");
+    await writeFile(
+      join(root, ".keys.env"),
+      `LAUNCHER_SEAL_KEY=${"C".repeat(43)}\nCDR_BASE_URL=${STUB}\nCDR_AUTH=basic\nCDR_USERNAME=old\nCDR_PASSWORD_FILE=cdr-password\n`,
+    );
+    await configure(["--yes"]);
+    expect((await written())["CDR_PASSWORD"]).toBe("  old pw ");
   });
 
   it("leaves a .keys.env alone when the developer declines", async () => {

@@ -5,8 +5,8 @@
 // configure.ts is the entry; this module holds the logic, so tests drive it without a terminal.
 
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs, parseEnv } from "node:util";
 import { ENV_HEADER, type EnvValues, renderEnv } from "./env-template.ts";
 
@@ -134,6 +134,8 @@ export interface ConfigureIo {
   /** Asks a question, or `undefined` when `--yes` asks nothing. */
   readonly ask: Ask | undefined;
   readonly readStdin: () => Promise<string>;
+  /** Whether standard input is a terminal, where `--cdr-password-stdin` has no pipe to read. */
+  readonly stdinIsTerminal: boolean;
   readonly log: (line: string) => void;
 }
 
@@ -165,7 +167,9 @@ async function secretFrom(
   if (text === undefined) {
     throw new ConfigureError(`${name}_FILE names ${path}, which does not exist`);
   }
-  return text.trim();
+  // NOTE: no specification governs this: our own design; the server's readSecret drops the
+  // same one trailing line break, so a migrated secret is the one the server would read.
+  return text.replace(/\r?\n$/, "");
 }
 
 /** What an earlier `.env` or `.keys.env` gives the new `.env`. */
@@ -224,6 +228,9 @@ async function chooseCdr(
     earlier?.env["CDR_BASE_URL"] ?? SANDBOX_CDR_URL,
   );
   if (!URL.canParse(url)) throw new ConfigureError(`the CDR URL "${url}" is not an absolute URL`);
+  // NOTE: no specification governs this: our own design; a CDR login goes only to the origin
+  // it was given for, so a CDR on another origin needs its own.
+  const login = sameOrigin(url, earlier?.env["CDR_BASE_URL"]) ? earlier : undefined;
   const auth = await choose(
     io,
     "CDR sign-in, basic or none",
@@ -235,14 +242,14 @@ async function chooseCdr(
     throw new ConfigureError(`the CDR sign-in must be basic or none, not "${auth}"`);
   if (url === SANDBOX_CDR_URL) io.log(SANDBOX_LOGIN_HINT);
 
-  let username = options.cdrUsername ?? earlier?.env["CDR_USERNAME"];
+  let username = options.cdrUsername ?? login?.env["CDR_USERNAME"];
   if (options.cdrUsername === undefined && io.ask !== undefined) {
     const answer = (
       await io.ask(`CDR user name${username ? ` [${username}]` : ""}: `, false)
     ).trim();
     if (answer !== "") username = answer;
   }
-  let password = earlier?.password;
+  let password = login?.password;
   if (options.passwordFromStdin) {
     password = (await io.readStdin()).replace(/\r?\n$/, "");
   } else if (io.ask !== undefined) {
@@ -265,13 +272,67 @@ async function chooseCdr(
   return { url, auth, username, password };
 }
 
+/** Whether two URLs parse and share an origin; an absent earlier URL shares none. */
+function sameOrigin(url: string, earlier: string | undefined): boolean {
+  if (earlier === undefined || !URL.canParse(url) || !URL.canParse(earlier)) return false;
+  return new URL(url).origin === new URL(earlier).origin;
+}
+
+/** Refuses a target that is a symbolic link, so a write never lands where the link points. */
+async function refuseSymlink(path: string, name: string): Promise<void> {
+  let link: boolean;
+  try {
+    link = (await lstat(path)).isSymbolicLink();
+  } catch (error) {
+    // NOTE: no specification governs this: our own design; a missing target is no link.
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+    throw error;
+  }
+  if (link) {
+    throw new ConfigureError(`${name} is a symbolic link: replace it with a file, or remove it`);
+  }
+}
+
+/**
+ * Writes `text` to `path` with mode 0600. A new file is created exclusively; a replacement is
+ * written to a new file beside it and renamed over it, so the target is whole or untouched.
+ */
+async function writePrivateFile(
+  path: string,
+  name: string,
+  text: string,
+  replace: boolean,
+): Promise<void> {
+  await refuseSymlink(path, name);
+  if (!replace) {
+    try {
+      await writeFile(path, text, { flag: "wx", mode: 0o600 });
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+        throw new ConfigureError(`${name} exists already: pass --force to rewrite it`, {
+          cause: error,
+        });
+      }
+      throw error;
+    }
+    return;
+  }
+  const temporary = join(dirname(path), `.configure-${randomBytes(8).toString("hex")}.tmp`);
+  try {
+    await writeFile(temporary, text, { flag: "wx", mode: 0o600 });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
 /** Writes a new RSA signing key, PKCS #8 PEM, mode 0600, in a directory of mode 0700. */
 async function writeSigningKey(root: string): Promise<void> {
   await mkdir(join(root, ".keys"), { recursive: true, mode: 0o700 });
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const path = join(root, SIGNING_KEY_FILE);
-  await writeFile(path, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
-  await chmod(path, 0o600);
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  await writePrivateFile(join(root, SIGNING_KEY_FILE), SIGNING_KEY_FILE, pem, true);
 }
 
 /**
@@ -292,7 +353,13 @@ export async function runConfigure(argv: readonly string[], io: ConfigureIo): Pr
   if (options.yes || io.ask === undefined) {
     io = { ...io, ask: undefined };
   }
+  if (options.passwordFromStdin && io.stdinIsTerminal) {
+    throw new ConfigureError(
+      "--cdr-password-stdin reads a pipe, but standard input is a terminal: run pnpm configure without --yes and --cdr-password-stdin to be asked for the password",
+    );
+  }
   const envPath = join(io.root, ".env");
+  await refuseSymlink(envPath, ".env");
   const current = options.force ? await readEarlier(io.root, ".env") : undefined;
   if (!options.force && (await exists(envPath))) {
     throw new ConfigureError(
@@ -334,8 +401,7 @@ export async function runConfigure(argv: readonly string[], io: ConfigureIo): Pr
   } catch (cause) {
     throw new ConfigureError(cause instanceof Error ? cause.message : String(cause));
   }
-  await writeFile(envPath, text, { mode: 0o600 });
-  await chmod(envPath, 0o600);
+  await writePrivateFile(envPath, ".env", text, options.force);
 
   const sealState = keep && earlier?.sealKey !== undefined ? "kept" : "new";
   io.log(

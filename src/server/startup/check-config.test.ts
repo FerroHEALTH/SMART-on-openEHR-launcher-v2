@@ -77,6 +77,29 @@ describe("checkConfigAtStartup", () => {
     );
   });
 
+  it.each([
+    ["an error that is not a configuration problem", new TypeError("leaked-value-7f3a")],
+    ["a value that is not an error", "leaked-value-7f3a"],
+  ])(
+    "stops the process with code 1 when the check rejects with %s, printing no message or stack",
+    async (_, failure) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const exit = exitSpy();
+      const { checkConfigAtStartup } = await import("./check-config");
+
+      await expect(
+        checkConfigAtStartup(exit, inputs(validEnv), () => Promise.reject(failure)),
+      ).rejects.toThrow("exit 1");
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(log).toHaveBeenCalledTimes(1);
+      const printed = log.mock.calls.flat().map(String).join("\n");
+      expect(printed).toContain("the launcher cannot start: the configuration check failed");
+      expect(printed).toContain(failure instanceof Error ? "TypeError" : "an unknown error");
+      expect(printed).not.toContain("leaked-value-7f3a");
+      expect(printed).not.toMatch(/\n\s+at /);
+    },
+  );
+
   it("lets the server start when the configuration loads", async () => {
     const exit = exitSpy();
     const { checkConfigAtStartup } = await import("./check-config");
