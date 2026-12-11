@@ -1680,7 +1680,11 @@ E9):
   the ITS-REST example `episodes/a/b/c`; confirmed against the public
   sandbox CDR on 2026-12-11). A directory read that answers 404 or 204 after
   the EHR read succeeded means the EHR has no directory. A typed `ehr_id`
-  must parse as a UUID and the CDR must hold it. A typed `episodeId` must
+  must parse as a UUID and the CDR must hold it. Once the CDR holds it, or when it is
+  already picked, the picker picks it and shows it: it clears the search and the filters when they
+  hide it, turns to its page under the current sort, moves the focus to its
+  control and says so in a live region (#165; no specification governs this:
+  our own design). A typed `episodeId` must
   name any folder of the EHR's directory, and is taken as an opaque id when
   the EHR has none.
 

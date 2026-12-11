@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -40,6 +40,10 @@ interface EhrTableProps {
   readonly onToggleShown: (on: boolean) => void;
   readonly sort: EhrSort;
   readonly onSort: (key: EhrSortKey) => void;
+  /** The EHR whose control takes the focus once its row is shown. */
+  readonly focusEhrId?: EhrId | null;
+  /** Called once the control of {@link EhrTableProps.focusEhrId} has the focus. */
+  readonly onFocused?: () => void;
 }
 
 function isSelectable(ehr: PickerEhr, selected: ReadonlySet<string>): boolean {
@@ -92,13 +96,24 @@ function EhrRow({
   selected,
   onToggle,
   onPickOnly,
+  focus,
+  onFocused,
 }: Readonly<{
   ehr: PickerEhr;
   mode: EhrSelectMode;
   selected: ReadonlySet<string>;
   onToggle: (ehrId: EhrId, on: boolean) => void;
   onPickOnly: (ehrId: EhrId) => void;
+  focus: boolean;
+  onFocused: (() => void) | undefined;
 }>) {
+  const control = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focus && control.current !== null) {
+      control.current.focus();
+      onFocused?.();
+    }
+  }, [focus, onFocused]);
   const picked = selected.has(ehr.ehrId);
   const selectable = isSelectable(ehr, selected);
   const label = `Select ${ehrLabel(ehr)}`;
@@ -116,9 +131,15 @@ function EhrRow({
     >
       <TableCell>
         {mode === "single" ? (
-          <RadioGroupItem value={ehr.ehrId} disabled={!selectable} aria-label={label} />
+          <RadioGroupItem
+            ref={control}
+            value={ehr.ehrId}
+            disabled={!selectable}
+            aria-label={label}
+          />
         ) : (
           <Checkbox
+            ref={control}
             checked={picked}
             disabled={!selectable}
             onCheckedChange={(checked) => onToggle(ehr.ehrId, checked === true)}
@@ -269,6 +290,8 @@ export function EhrTable(props: EhrTableProps) {
             selected={selected}
             onToggle={onToggle}
             onPickOnly={onPickOnly}
+            focus={ehr.ehrId === props.focusEhrId}
+            onFocused={props.onFocused}
           />
         ))}
         {unresolved.map((entry) => (

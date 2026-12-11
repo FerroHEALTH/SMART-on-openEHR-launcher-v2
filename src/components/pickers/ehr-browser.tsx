@@ -27,11 +27,12 @@ import {
   pageOf,
   sortEhrs,
 } from "@/lib/pickers/ehr-browse";
-import type { EhrDiscovery } from "@/lib/pickers/types";
+import type { EhrDiscovery, PickerEhr } from "@/lib/pickers/types";
 import { err, ok } from "@/lib/result";
 import { pickerQueries } from "@/server/pickers/queries";
 import { CdrProblemAlert } from "./cdr-problem-alert";
 import { EhrFilters } from "./ehr-filters";
+import { ehrLabel } from "./ehr-labels";
 import { type EhrSelectMode, EhrTable } from "./ehr-table";
 import { IdEntry } from "./id-entry";
 import { useEhrRows } from "./use-ehr-rows";
@@ -48,6 +49,16 @@ export interface EhrBrowserProps {
   readonly pickedOnly?: boolean;
   /** Receives the search input, so a dialog can focus it when it opens. */
   readonly searchRef?: Ref<HTMLInputElement> | undefined;
+}
+
+/**
+ * The EHR last added by `ehr_id`: what the live region says of it, and whether its control still
+ * waits for the focus.
+ */
+interface AddedEhr {
+  readonly ehrId: EhrId;
+  readonly notice: string;
+  readonly focus: boolean;
 }
 
 function DiscoveryNote({ discovery }: Readonly<{ discovery: EhrDiscovery }>) {
@@ -106,7 +117,10 @@ export function EhrBrowser({
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState<EhrSort>(DEFAULT_SORT);
   const [page, setPage] = useState(1);
-  const [query] = useDebouncedValue(filters.query, { wait: 200 });
+  const [added, setAdded] = useState<AddedEhr | null>(null);
+  const [debouncedQuery] = useDebouncedValue(filters.query, { wait: 200 });
+  // A cleared search applies at once, so a row revealed by clearing it is on the page at once.
+  const query = filters.query === "" ? "" : debouncedQuery;
   const selected = new Set<string>(value);
 
   const matched = data.ok
@@ -136,9 +150,15 @@ export function EhrBrowser({
     );
   }
 
+  const rows = data.rows;
   function changeFilters(next: Filters) {
     setFilters(next);
     setPage(1);
+    setAdded(null);
+  }
+  function changePage(next: number) {
+    setPage(next);
+    setAdded(null);
   }
   function toggle(ehrId: EhrId, on: boolean) {
     const rest = value.filter((id) => id !== ehrId);
@@ -152,6 +172,7 @@ export function EhrBrowser({
     onChange(on ? [...rest, ...ids] : rest);
   }
   function changeSort(key: EhrSortKey) {
+    setAdded(null);
     setSort((current) =>
       current.key === key
         ? { key, direction: current.direction === "ascending" ? "descending" : "ascending" }
@@ -160,10 +181,48 @@ export function EhrBrowser({
   }
   async function checkTyped(ehrId: EhrId): Promise<string | null> {
     if (selected.has(ehrId)) {
-      return `The EHR ${ehrId} is already picked.`;
+      // accept shows a picked EHR that has a row; one the CDR has not confirmed has none to show.
+      return rows.some((row) => row.ehrId === ehrId) ? null : `The EHR ${ehrId} is already picked.`;
     }
     const result = await queryClient.fetchQuery(pickerQueries.ehrCheck(ehrId));
     return result.ok ? null : result.problem.message;
+  }
+  // NOTE: no specification governs this: our own design (#165). An EHR typed by ehr_id is shown,
+  // picked before or now: hiding filters are cleared, the page turns to it, its control takes focus.
+  function accept(ehrId: EhrId) {
+    const already = selected.has(ehrId);
+    const next = already ? [...value] : mode === "single" ? [ehrId] : [...value, ehrId];
+    if (!already) {
+      onChange(next);
+    }
+    const checked = queryClient.getQueryData(pickerQueries.ehrCheck(ehrId).queryKey);
+    const ehr: PickerEhr | undefined =
+      rows.find((row) => row.ehrId === ehrId) ?? (checked?.ok === true ? checked.ehr : undefined);
+    if (ehr === undefined) {
+      return;
+    }
+    const picked = new Set<string>(next);
+    const all = rows.some((row) => row.ehrId === ehrId) ? rows : [...rows, ehr];
+    const cleared = filterEhrs([ehr], filters).length === 0;
+    const shownFilters = cleared ? NO_FILTERS : filters;
+    const ordered = sortEhrs(
+      filterEhrs(pickedOnly ? all.filter((row) => picked.has(row.ehrId)) : all, shownFilters),
+      sort,
+    );
+    const index = ordered.findIndex((row) => row.ehrId === ehrId);
+    const onPage = Math.floor(Math.max(index, 0) / EHR_PAGE_SIZE) + 1;
+    const pages = Math.max(1, Math.ceil(ordered.length / EHR_PAGE_SIZE));
+    setFilters(shownFilters);
+    setPage(onPage);
+    setAdded({
+      ehrId,
+      focus: true,
+      notice:
+        (already
+          ? `${ehrLabel(ehr)} is already picked, on page ${onPage} of ${pages}.`
+          : `Added and picked ${ehrLabel(ehr)}, on page ${onPage} of ${pages}.`) +
+        (cleared ? " The search and the filters are cleared to show it." : ""),
+    });
   }
 
   const unresolved = pickedOnly || filters.query === "" ? data.unresolved : [];
@@ -216,13 +275,18 @@ export function EhrBrowser({
             onToggleShown={toggleShown}
             sort={sort}
             onSort={changeSort}
+            focusEhrId={added?.focus === true ? added.ehrId : null}
+            onFocused={() => setAdded((current) => current && { ...current, focus: false })}
           />
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className="text-sm text-muted-foreground">
-          {status}
-        </p>
+        <div className="text-sm">
+          <p role="status" className="text-muted-foreground">
+            {status}
+          </p>
+          <p role="status">{added?.notice}</p>
+        </div>
         {shown.pages > 1 ? (
           <Pagination className="mx-0 w-auto" aria-label="Pages of EHRs">
             <PaginationContent>
@@ -233,7 +297,7 @@ export function EhrBrowser({
                   size="icon"
                   aria-label="Previous page"
                   disabled={shown.page === 1}
-                  onClick={() => setPage(shown.page - 1)}
+                  onClick={() => changePage(shown.page - 1)}
                 >
                   <ChevronRightIcon aria-hidden="true" className="rotate-180" />
                 </Button>
@@ -250,7 +314,7 @@ export function EhrBrowser({
                   size="icon"
                   aria-label="Next page"
                   disabled={shown.page === shown.pages}
-                  onClick={() => setPage(shown.page + 1)}
+                  onClick={() => changePage(shown.page + 1)}
                 >
                   <ChevronRightIcon aria-hidden="true" />
                 </Button>
@@ -278,7 +342,7 @@ export function EhrBrowser({
                 : err("Type an ehr_id in the 8-4-4-4-12 hex form of a UUID.");
             }}
             check={checkTyped}
-            onAccept={(ehrId) => onChange(mode === "single" ? [ehrId] : [...value, ehrId])}
+            onAccept={accept}
           />
         </CollapsibleContent>
       </Collapsible>

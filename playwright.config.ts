@@ -24,6 +24,24 @@ process.env["LAUNCHER_SEAL_KEY_FILE"] = DIRS.sealKeyFile;
 const STUB_CDR_PORT = await e2ePort("LAUNCHER_E2E_STUB_CDR_PORT");
 const STUB_CDR_AUTHORIZATION = basicAuthorization(STUB_CDR_USERNAME, STUB_CDR_PASSWORD);
 const CDR_PASSWORD_FILE = `${DIRS.keysDir}/cdr-password`;
+// A second launcher on the same build reads the bundled fixture, whose 24 EHRs fill more than one
+// page of the EHR picker.
+const FULL_FIXTURE_PORT = await e2ePort("LAUNCHER_E2E_FULL_FIXTURE_PORT");
+const FULL_FIXTURE_URL = `http://localhost:${FULL_FIXTURE_PORT}`;
+const launcherEnv = (port: number, origin: string, fixtureFile: string) => ({
+  NODE_ENV: "production",
+  LAUNCHER_BUILD_DIR: DIRS.buildDir,
+  PORT: String(port),
+  LAUNCHER_ORIGIN: origin,
+  LAUNCHER_SIGNING_KEY_FILE: DIRS.signingKeyFile,
+  LAUNCHER_SEAL_KEY_FILE: DIRS.sealKeyFile,
+  LAUNCHER_FIXTURE_FILE: fixtureFile,
+  CDR_BASE_URL: `http://127.0.0.1:${STUB_CDR_PORT}/rest/openehr/v1`,
+  CDR_AUTH: "basic",
+  CDR_USERNAME: STUB_CDR_USERNAME,
+  CDR_PASSWORD_FILE,
+  CDR_REQUEST_TIMEOUT_MS: "5000",
+});
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -50,22 +68,17 @@ export default defineConfig({
         `printf '%s' '${STUB_CDR_PASSWORD}' > ${CDR_PASSWORD_FILE} && pnpm build && ` +
         `node ${DIRS.buildDir}/output/server/index.mjs`,
       url: baseURL,
-      env: {
-        NODE_ENV: "production",
-        LAUNCHER_BUILD_DIR: DIRS.buildDir,
-        PORT: String(PORT),
-        LAUNCHER_ORIGIN: baseURL,
-        LAUNCHER_SIGNING_KEY_FILE: DIRS.signingKeyFile,
-        LAUNCHER_SEAL_KEY_FILE: DIRS.sealKeyFile,
-        LAUNCHER_FIXTURE_FILE: "tests/fixtures/pickers-fixture.json",
-        CDR_BASE_URL: `http://127.0.0.1:${STUB_CDR_PORT}/rest/openehr/v1`,
-        CDR_AUTH: "basic",
-        CDR_USERNAME: STUB_CDR_USERNAME,
-        CDR_PASSWORD_FILE,
-        CDR_REQUEST_TIMEOUT_MS: "5000",
-      },
+      env: launcherEnv(PORT, baseURL, "tests/fixtures/pickers-fixture.json"),
       reuseExistingServer: false,
       timeout: 300_000,
+    },
+    {
+      // Playwright starts the servers in order, so the build above is ready.
+      command: `node ${DIRS.buildDir}/output/server/index.mjs`,
+      url: FULL_FIXTURE_URL,
+      env: launcherEnv(FULL_FIXTURE_PORT, FULL_FIXTURE_URL, "fixtures/ferroehr-sandbox.json"),
+      reuseExistingServer: false,
+      timeout: 60_000,
     },
   ],
 });
