@@ -14,6 +14,8 @@ export type RateDecision =
 export interface RateLimiter {
   /** Counts one request of `key` and tells whether it is within the limit. */
   take(key: string): RateDecision;
+  /** Uncounts one request of `key` that a wider limit refused after this one admitted it. */
+  giveBack(key: string): void;
 }
 
 /** The most keys a limiter holds at once; past it, a new key evicts the oldest window. */
@@ -69,6 +71,10 @@ export function createRateLimiter(
       window.count += 1;
       return { ok: true };
     },
+    giveBack(key) {
+      const window = windows.get(key);
+      if (window !== undefined && window.count > 0) window.count -= 1;
+    },
   };
 }
 
@@ -79,6 +85,8 @@ export const WIDE_TIER_FACTOR = 4;
 export interface AddressLimiter {
   /** Counts one request of the client at `address` within `scope` (default: none). */
   take(address: string, scope?: string): RateDecision;
+  /** Uncounts one admitted request of `address` within `scope` that a later limit refused. */
+  giveBack(address: string, scope?: string): void;
 }
 
 /**
@@ -95,12 +103,22 @@ export function createAddressLimiter(
   const wide = createRateLimiter(limit * WIDE_TIER_FACTOR, clock, options);
   return {
     take(address, scope = "") {
+      // NOTE: no specification governs this: our own design (#171); the narrowest key first, and
+      // a call is counted only where it is admitted, so one address over its own limit never
+      // fills its network's tier.
+      const key = `${scope} ${rateLimitKey(address)}`;
+      const decision = narrow.take(key);
+      if (!decision.ok) return decision;
       const prefix = wideRateLimitKey(address);
-      if (prefix !== undefined) {
-        const decision = wide.take(`${scope} ${prefix}`);
-        if (!decision.ok) return decision;
-      }
-      return narrow.take(`${scope} ${rateLimitKey(address)}`);
+      if (prefix === undefined) return decision;
+      const wider = wide.take(`${scope} ${prefix}`);
+      if (!wider.ok) narrow.giveBack(key);
+      return wider;
+    },
+    giveBack(address, scope = "") {
+      narrow.giveBack(`${scope} ${rateLimitKey(address)}`);
+      const prefix = wideRateLimitKey(address);
+      if (prefix !== undefined) wide.giveBack(`${scope} ${prefix}`);
     },
   };
 }

@@ -143,6 +143,62 @@ describe("createAddressLimiter (SSRF R15, #171)", () => {
     expect(proxyClientLimit(1)).toBe(1);
   });
 
+  it("never counts a refused call against the network: one IPv4 address at 4x its limit leaves its /24 open", () => {
+    const limiter = createAddressLimiter(2, movableClock(1000));
+    for (let index = 0; index < 4 * 2 * WIDE_TIER_FACTOR; index += 1) limiter.take("198.51.100.7");
+    expect(limiter.take("198.51.100.8")).toEqual({ ok: true });
+    expect(limiter.take("198.51.100.8")).toEqual({ ok: true });
+  });
+
+  it("never counts a refused call against the network: one /64 at 4x its limit leaves its /48 open", () => {
+    const limiter = createAddressLimiter(2, movableClock(1000));
+    for (let index = 0; index < 4 * 2 * WIDE_TIER_FACTOR; index += 1)
+      limiter.take("2001:db8:1:1::1");
+    expect(limiter.take("2001:db8:1:2::1")).toEqual({ ok: true });
+  });
+
+  it("gives the narrow count back when the network tier refuses", () => {
+    const clock = movableClock(1000);
+    const limiter = createAddressLimiter(2, clock);
+    for (let index = 1; index <= WIDE_TIER_FACTOR; index += 1) {
+      limiter.take(`198.51.100.${index}`);
+      limiter.take(`198.51.100.${index}`);
+    }
+    clock.set(1030);
+    for (let index = 0; index < 3; index += 1) {
+      expect(limiter.take("198.51.100.50").ok).toBe(false);
+    }
+    clock.set(1060);
+    // The /24 window ended; the window of .50 (opened at 1030) is live, and the refused calls
+    // left no count on it, so it still admits its full limit.
+    expect(limiter.take("198.51.100.50").ok).toBe(true);
+    expect(limiter.take("198.51.100.50").ok).toBe(true);
+    expect(limiter.take("198.51.100.50").ok).toBe(false);
+  });
+
+  it("lets five addresses in two /24s spend the full 300 an origin allows (P1)", () => {
+    const clock = movableClock(1000);
+    const origin = createRateLimiter(300, clock);
+    const share = createAddressLimiter(proxyClientLimit(300), clock);
+    const scope = "https://cdr.example.org";
+    let spent = 0;
+    for (const address of [
+      "198.51.100.1",
+      "198.51.100.2",
+      "198.51.100.3",
+      "198.51.100.4",
+      "203.0.113.9",
+    ]) {
+      for (let index = 0; index < 100; index += 1) {
+        if (!share.take(address, scope).ok) continue;
+        if (origin.take(scope).ok) spent += 1;
+        else share.giveBack(address, scope);
+      }
+    }
+    expect(spent).toBe(300);
+    expect(origin.take(scope).ok).toBe(false);
+  });
+
   it("keys IPv4 by address alone", () => {
     const limiter = createAddressLimiter(1, movableClock(1000));
     expect(limiter.take("198.51.100.7").ok).toBe(true);

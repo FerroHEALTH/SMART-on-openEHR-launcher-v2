@@ -60,6 +60,7 @@ export async function cdrOf(
   }
   const decision = remote.limiter.take(origin);
   if (!decision.ok) {
+    remote.clientLimiter.giveBack(remote.client, origin);
     return err({
       kind: "too-many-requests",
       description: `${hostOf(target.descriptor.url)} is over its calls per minute through this launcher (SSRF R15); retry later`,
