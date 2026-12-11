@@ -209,7 +209,7 @@ jobs:
       - run: pnpm build
 
   # The browser journeys: Playwright with the axe WCAG 2.2 AA scan, against
-  # the production build (`pnpm test:e2e` builds first).
+  # a production build of their own (`pnpm test:e2e` builds it per run).
   e2e:
     name: e2e
     needs: install

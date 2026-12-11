@@ -1,15 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { ehrIdSchema, episodeIdSchema } from "../../src/lib/launch/ids";
 import { parseLaunchOptions } from "../../src/lib/launch/options";
 import { fixedClock } from "../../src/server/clock";
 import type { SealingKeys } from "../../src/server/keys/key-ring";
-import { importSealingKey } from "../../src/server/keys/sealing-key";
 import { encodeLaunchValue, encodeOptionsCode } from "../../src/server/launch/codec";
+import { e2eSealingKeys } from "../e2e-support/keys";
 import { directStandaloneInput, REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
 import { EHR_1, EHR_2, EPISODE_1, ehrLaunchInput } from "../fixtures/launch-options";
 
@@ -19,7 +18,7 @@ const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const now = () => fixedClock(Math.floor(Date.now() / 1000));
 
 async function sealing(): Promise<SealingKeys> {
-  return { current: await importSealingKey(await readFile(".e2e-keys/seal-key", "utf8"), "e2e") };
+  return e2eSealingKeys();
 }
 
 function options(input: Record<string, unknown>) {
