@@ -22,12 +22,12 @@ confidential client use the code grant without PKCE, which SMART on openEHR
 allows ("Flow Recommendations") and SMART App Launch forbids, so you can test
 that path on purpose. `plain` is never accepted.
 
-The launch options already describe each client type and validate the
-registration. The token endpoint serves public clients today, and discovery
-lists `none` as their authentication method. Until `client_secret_basic`
-and `private_key_jwt` ship in
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2),
-a confidential client gets `invalid_client` at the token endpoint.
+The launch options describe each client type and validate the registration.
+The token endpoint accepts each type with the method it names: no credential
+for a public client, `client_secret_basic` for a confidential-symmetric
+client and `private_key_jwt` (RS384 or ES384) for a confidential-asymmetric
+client. Discovery lists `none`, `client_secret_basic` and `private_key_jwt`
+in `token_endpoint_auth_methods_supported`.
 
 ## Client modes
 

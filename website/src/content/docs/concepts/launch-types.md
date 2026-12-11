@@ -50,8 +50,8 @@ A backend service has no user and no browser. It authenticates with a signed
 client assertion (`private_key_jwt`) and the `client_credentials` grant at the
 token endpoint, and asks for `system/` scopes. The access token lives at most
 300 seconds and comes without a refresh token (SMART App Launch 2.2, Backend
-Services). Backend services are planned for
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2).
+Services). The grant is served under a `/sim/{code}` issuer whose launch
+options choose `backend-service` and register the client.
 
 ## Which scopes go with which launch
 

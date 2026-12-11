@@ -16,10 +16,10 @@ launcher's origin or a `/sim/{code}` issuer
 | Key set (JWKS) | `/.well-known/jwks.json` | built |
 | Authorize | `/auth/authorize`, `GET` and `POST` | built |
 | Simulated sign-in, consent and pickers | `/auth/steps` | built |
-| Token | `/auth/token` | built for public clients; confidential clients and backend services [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| Token | `/auth/token` | built |
 | OpenID Connect configuration | `/.well-known/openid-configuration` | built |
 | SMART App Styling | `/smart-style/v1.json`, under the origin | built |
-| Introspection | `/auth/introspect` | [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2) |
+| Introspection | `/auth/introspect` | built |
 | UserInfo | `/auth/userinfo`, `GET` and `POST` | built |
 | openEHR REST API (the proxy) | `/openehr/rest/v1` | [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
 
@@ -47,9 +47,13 @@ here". Today the document of a local run reads:
   "jwks_uri": "http://localhost:3000/.well-known/jwks.json",
   "authorization_endpoint": "http://localhost:3000/auth/authorize",
   "token_endpoint": "http://localhost:3000/auth/token",
+  "introspection_endpoint": "http://localhost:3000/auth/introspect",
+  "introspection_endpoint_auth_methods_supported": ["Bearer", "client_secret_basic", "private_key_jwt"],
+  "introspection_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
   "userinfo_endpoint": "http://localhost:3000/auth/userinfo",
-  "grant_types_supported": ["authorization_code"],
-  "token_endpoint_auth_methods_supported": ["none"],
+  "grant_types_supported": ["authorization_code", "client_credentials"],
+  "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "private_key_jwt"],
+  "token_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
   "response_types_supported": ["code"],
   "response_modes_supported": ["query"],
   "code_challenge_methods_supported": ["S256"],
@@ -57,10 +61,12 @@ here". Today the document of a local run reads:
     "openid", "profile", "launch", "launch/patient", "launch/episode",
     "offline_access", "online_access",
     "patient/composition-*.cruds", "patient/aql-*.rs",
-    "user/composition-*.cruds", "user/template-*.crud", "user/aql-*.cruds"
+    "user/composition-*.cruds", "user/template-*.crud", "user/aql-*.cruds",
+    "system/composition-*.cruds", "system/template-*.crud", "system/aql-*.cruds"
   ],
   "capabilities": [
-    "launch-ehr", "launch-standalone", "authorize-post", "client-public",
+    "launch-ehr", "launch-standalone", "authorize-post",
+    "client-public", "client-confidential-symmetric", "client-confidential-asymmetric",
     "sso-openid-connect", "context-banner", "context-style",
     "context-openehr-ehr", "context-openehr-episode",
     "permission-offline", "permission-online", "permission-patient", "permission-user",
@@ -70,12 +76,18 @@ here". Today the document of a local run reads:
 ```
 
 The `org.openehr.rest` service joins with the proxy. `GET
-{iss}/.well-known/openid-configuration` carries the same issuer, endpoints
-and scopes, with `response_modes_supported` `["query"]`, `subject_types_supported`
+{iss}/.well-known/openid-configuration` carries the same issuer, endpoints,
+scopes and authentication methods, with `response_modes_supported` `["query"]`, `subject_types_supported`
 `["public"]` and `id_token_signing_alg_values_supported` `["RS256"]`.
 
-When v0.2.0 and v0.3.0 are complete, the document of the public instance
-reads like this:
+`introspection_endpoint_auth_methods_supported` names how a caller
+authenticates at introspection: `Bearer` with an active access token, or the
+confidential client's own method. It never lists `none`, because a
+`client_id` alone is refused, and RFC 8414 §2 leaves an omitted list to
+"other means", so the launcher always states it.
+
+When v0.3.0 is complete, the document of the public instance reads like
+this:
 
 ```json
 {
@@ -84,6 +96,8 @@ reads like this:
   "authorization_endpoint": "https://launch.ferrohealth.eu/auth/authorize",
   "token_endpoint": "https://launch.ferrohealth.eu/auth/token",
   "introspection_endpoint": "https://launch.ferrohealth.eu/auth/introspect",
+  "introspection_endpoint_auth_methods_supported": ["Bearer", "client_secret_basic", "private_key_jwt"],
+  "introspection_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
   "userinfo_endpoint": "https://launch.ferrohealth.eu/auth/userinfo",
   "grant_types_supported": ["authorization_code", "client_credentials"],
   "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "private_key_jwt"],
@@ -169,8 +183,18 @@ no-store` and `Pragma: no-cache`.
   and spends the old one; a spent one presented again revokes its whole
   family (RFC 9700 §4.14.2). `offline_access` lasts 30 days and
   `online_access` 8 hours since the last use.
+- **`client_credentials`:** for backend services, under a `/sim/{code}`
+  issuer whose launch options choose `backend-service`, with a client
+  assertion and `system/` scopes. The answer holds no refresh token and no
+  launch context, and the access token lives at most 300 seconds.
 - **Public clients** send `client_id` and no credential. A public client that
   presents a secret or an assertion is `invalid_client`.
+- **Confidential-symmetric clients** authenticate with `client_secret_basic`
+  (an `Authorization: Basic` header); `client_secret_post` is refused.
+- **Confidential-asymmetric clients** authenticate with `private_key_jwt`: a
+  client assertion signed with RS384 or ES384, with `typ` `JWT`, a `kid`, the
+  token URL as `aud`, an `exp` at most 300 seconds ahead and a `jti` used
+  once.
 
 The answer holds `access_token`, `token_type` `Bearer`, `expires_in` (3600
 by default), `scope`, an `id_token` when `openid` is granted, a
@@ -184,11 +208,6 @@ those audiences, so `launch`, `launch/patient`, `launch/episode`,
 `offline_access` and `online_access` appear in the token response `scope`
 only (RFC 9068 §2.2.3). A refresh answer carries no `id_token`.
 
-`client_secret_basic` and `private_key_jwt` for confidential clients, and
-the `client_credentials` grant for backend services, are planned for
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2); until then they answer `invalid_client` and
-`unsupported_grant_type`.
-
 ## UserInfo
 
 `GET` and `POST {iss}/auth/userinfo` (OpenID Connect Core 1.0 §5.3) return
@@ -201,8 +220,28 @@ RFC 6750 §3 challenge, a token without `openid` gets 403
 
 ## Introspection
 
-`POST {iss}/auth/introspect` (RFC 7662) is planned for
-[v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2), as
-[architecture, section 3.7](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#37-introspection)
-describes. It returns the launch context of the token response, and an
-expired, altered or foreign token answers `{"active": false}`.
+`POST {iss}/auth/introspect` (RFC 7662; SMART App Launch 2.2, Token
+Introspection) takes `application/x-www-form-urlencoded` of at most 16 KiB
+with the `token` parameter; another method answers 405. Answers carry
+`Cache-Control: no-store`.
+
+- **Who may call:** a caller with an active access token of the same issuer
+  in `Authorization: Bearer`, or the confidential client the issuer's launch
+  options register, with the method its type names (`client_secret_basic` or
+  `private_key_jwt`, whose assertion names the token URL as `aud`). A
+  `client_id` alone is not authentication. The launcher's origin registers
+  no client, so there only the `Bearer` form works.
+- **What it may see:** any access or refresh token of the same issuer.
+  `token_type_hint` is ignored.
+- **The answer:** an active token returns `active`, `scope` (the token
+  response `scope`), `client_id`, `exp`, `iss`, `sub` and the launch context
+  of the token response that issued it (`ehrId`, `episodeId`,
+  `need_patient_banner`, `smart_style_url`). An expired, altered, revoked or
+  foreign token answers `{"active": false}` and nothing else.
+- **Errors:** missing or failed client credentials are 401 `invalid_client`,
+  an inactive bearer token of the caller is 401 `invalid_token`, and a
+  malformed request or two authentication methods at once are 400
+  `invalid_request`.
+
+The design is in
+[architecture, section 3.7](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#37-introspection).

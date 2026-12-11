@@ -127,6 +127,36 @@ export const TOKEN_AUTH_SIGNING_ALGS: readonly Gated<"RS384" | "ES384">[] = [
   { value: "ES384", requires: ["private-key-jwt"] },
 ];
 
+/** The authentication methods the introspection endpoint can advertise. */
+export const INTROSPECTION_AUTH_METHOD_VALUES = [
+  "Bearer",
+  "client_secret_basic",
+  "private_key_jwt",
+] as const;
+
+/** One authentication method of the introspection endpoint. */
+export type IntrospectionAuthMethod = (typeof INTROSPECTION_AUTH_METHOD_VALUES)[number];
+
+/** The authentication methods of the introspection endpoint, each with its features. */
+export const INTROSPECTION_AUTH_METHODS: readonly Gated<IntrospectionAuthMethod>[] = [
+  // NOTE: RFC 8414 §2, introspection_endpoint_auth_methods_supported: the values come from the
+  // OAuth Token Endpoint Authentication Methods or the OAuth Access Token Types registry, and an
+  // omitted list leaves the methods to "other means". Decision I1 accepts an active access token
+  // of the issuer as Bearer (SMART App Launch 2.2, token-introspection) or the credential of the
+  // registered confidential client; `none` is absent because a client_id alone is refused.
+  { value: "Bearer", requires: ["introspection"] },
+  { value: "client_secret_basic", requires: ["introspection", "client-secret-basic"] },
+  { value: "private_key_jwt", requires: ["introspection", "private-key-jwt"] },
+];
+
+/** The algorithms a client may sign its introspection assertion with, each with its features. */
+export const INTROSPECTION_AUTH_SIGNING_ALGS: readonly Gated<"RS384" | "ES384">[] = [
+  // NOTE: RFC 8414 §2: the list MUST be present when private_key_jwt is listed; the introspection
+  // endpoint verifies the assertion as the token endpoint does (RS384 or ES384).
+  { value: "RS384", requires: ["introspection", "private-key-jwt"] },
+  { value: "ES384", requires: ["introspection", "private-key-jwt"] },
+];
+
 /** The ITS-REST release the proxy speaks, and its documentation. */
 export const OPENEHR_REST_VERSION = "1.1.0";
 const OPENEHR_REST_DOCUMENTATION =
@@ -166,6 +196,12 @@ export const smartConfigurationSchema = z
     authorization_endpoint: absoluteUrl.optional(),
     token_endpoint: absoluteUrl,
     introspection_endpoint: absoluteUrl.optional(),
+    introspection_endpoint_auth_methods_supported: nonEmpty(
+      z.enum(INTROSPECTION_AUTH_METHOD_VALUES),
+    ).optional(),
+    introspection_endpoint_auth_signing_alg_values_supported: nonEmpty(
+      z.enum(["RS384", "ES384"]),
+    ).optional(),
     userinfo_endpoint: absoluteUrl.optional(),
     grant_types_supported: nonEmpty(z.enum(["authorization_code", "client_credentials"])),
     token_endpoint_auth_methods_supported: nonEmpty(z.enum(TOKEN_AUTH_METHOD_VALUES)).optional(),
@@ -216,6 +252,9 @@ export const smartConfigurationSchema = z
         message: "is required with launch-ehr or launch-standalone",
       });
     }
+    introspectionAuthIssues(document).forEach((issue) => {
+      context.addIssue({ code: "custom", path: [...issue.path], message: issue.message });
+    });
     // NOTE: RFC 8414 §2, response_modes_supported: "If omitted, the default is
     // ["query", "fragment"]", and the authorize endpoint answers in the query only.
     if (
@@ -229,6 +268,59 @@ export const smartConfigurationSchema = z
       });
     }
   });
+
+/** The fields of a discovery document that describe introspection authentication. */
+interface IntrospectionAuthFields {
+  readonly introspection_endpoint?: string | undefined;
+  readonly introspection_endpoint_auth_methods_supported?: readonly string[] | undefined;
+  readonly introspection_endpoint_auth_signing_alg_values_supported?: readonly string[] | undefined;
+}
+
+/** One schema issue on a field of a discovery document. */
+interface FieldIssue {
+  readonly path: readonly string[];
+  readonly message: string;
+}
+
+/**
+ * Returns the issues of the introspection authentication fields: the methods go with the
+ * endpoint, and the signing algorithms go with private_key_jwt.
+ */
+export function introspectionAuthIssues(document: IntrospectionAuthFields): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  const methods = document.introspection_endpoint_auth_methods_supported;
+  const algorithms = document.introspection_endpoint_auth_signing_alg_values_supported;
+  // NOTE: RFC 8414 §2: an omitted introspection_endpoint_auth_methods_supported leaves the
+  // methods to "other means", so the launcher states them whenever it advertises the endpoint.
+  if (document.introspection_endpoint === undefined) {
+    if (methods !== undefined) {
+      issues.push({
+        path: ["introspection_endpoint_auth_methods_supported"],
+        message: "is omitted without introspection_endpoint",
+      });
+    }
+  } else if (methods === undefined) {
+    issues.push({
+      path: ["introspection_endpoint_auth_methods_supported"],
+      message: "is required with introspection_endpoint (RFC 8414 §2)",
+    });
+  }
+  // NOTE: RFC 8414 §2, introspection_endpoint_auth_signing_alg_values_supported: "MUST be
+  // present if" private_key_jwt or client_secret_jwt is listed.
+  const asymmetric = methods?.includes("private_key_jwt") ?? false;
+  if (asymmetric && algorithms === undefined) {
+    issues.push({
+      path: ["introspection_endpoint_auth_signing_alg_values_supported"],
+      message: "is required with private_key_jwt (RFC 8414 §2)",
+    });
+  } else if (!asymmetric && algorithms !== undefined) {
+    issues.push({
+      path: ["introspection_endpoint_auth_signing_alg_values_supported"],
+      message: "is omitted without private_key_jwt",
+    });
+  }
+  return issues;
+}
 
 /** A `.well-known/smart-configuration` document. */
 export type SmartConfiguration = z.infer<typeof smartConfigurationSchema>;
@@ -284,6 +376,12 @@ export function buildSmartConfiguration(
     authorization_endpoint: endpoint("authorization_endpoint"),
     token_endpoint: endpoint("token_endpoint"),
     introspection_endpoint: endpoint("introspection_endpoint"),
+    introspection_endpoint_auth_methods_supported: nonEmptyOrUndefined(
+      served(INTROSPECTION_AUTH_METHODS, features),
+    ),
+    introspection_endpoint_auth_signing_alg_values_supported: nonEmptyOrUndefined(
+      served(INTROSPECTION_AUTH_SIGNING_ALGS, features),
+    ),
     userinfo_endpoint: endpoint("userinfo_endpoint"),
     grant_types_supported: nonEmptyOrUndefined(served(GRANT_TYPES, features)),
     token_endpoint_auth_methods_supported: nonEmptyOrUndefined(
