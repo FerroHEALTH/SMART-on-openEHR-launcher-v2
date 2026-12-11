@@ -13,9 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-known/jwks[.]json'
 import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
 import { Route as DotwellKnownSmartConfigurationRouteImport } from './routes/[.]well-known/smart-configuration'
+import { Route as AuthAuthorizeRouteImport } from './routes/auth/authorize'
+import { Route as AuthStepsRouteImport } from './routes/auth/steps'
 import { Route as SimCodeDotwellKnownJwksDotjsonRouteImport } from './routes/sim/$code/[.]well-known/jwks[.]json'
 import { Route as SimCodeDotwellKnownOpenidConfigurationRouteImport } from './routes/sim/$code/[.]well-known/openid-configuration'
 import { Route as SimCodeDotwellKnownSmartConfigurationRouteImport } from './routes/sim/$code/[.]well-known/smart-configuration'
+import { Route as SimCodeAuthAuthorizeRouteImport } from './routes/sim/$code/auth/authorize'
+import { Route as SimCodeAuthStepsRouteImport } from './routes/sim/$code/auth/steps'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,6 +43,16 @@ const DotwellKnownSmartConfigurationRoute =
     path: '/.well-known/smart-configuration',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AuthAuthorizeRoute = AuthAuthorizeRouteImport.update({
+  id: '/auth/authorize',
+  path: '/auth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthStepsRoute = AuthStepsRouteImport.update({
+  id: '/auth/steps',
+  path: '/auth/steps',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SimCodeDotwellKnownJwksDotjsonRoute =
   SimCodeDotwellKnownJwksDotjsonRouteImport.update({
     id: '/sim/$code/.well-known/jwks.json',
@@ -57,24 +71,42 @@ const SimCodeDotwellKnownSmartConfigurationRoute =
     path: '/sim/$code/.well-known/smart-configuration',
     getParentRoute: () => rootRouteImport,
   } as any)
+const SimCodeAuthAuthorizeRoute = SimCodeAuthAuthorizeRouteImport.update({
+  id: '/sim/$code/auth/authorize',
+  path: '/sim/$code/auth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SimCodeAuthStepsRoute = SimCodeAuthStepsRouteImport.update({
+  id: '/sim/$code/auth/steps',
+  path: '/sim/$code/auth/steps',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
+  '/auth/authorize': typeof AuthAuthorizeRoute
+  '/auth/steps': typeof AuthStepsRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
+  '/sim/$code/auth/authorize': typeof SimCodeAuthAuthorizeRoute
+  '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
+  '/auth/authorize': typeof AuthAuthorizeRoute
+  '/auth/steps': typeof AuthStepsRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
+  '/sim/$code/auth/authorize': typeof SimCodeAuthAuthorizeRoute
+  '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -82,9 +114,13 @@ export interface FileRoutesById {
   '/.well-known/jwks.json': typeof DotwellKnownJwksDotjsonRoute
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/.well-known/smart-configuration': typeof DotwellKnownSmartConfigurationRoute
+  '/auth/authorize': typeof AuthAuthorizeRoute
+  '/auth/steps': typeof AuthStepsRoute
   '/sim/$code/.well-known/jwks.json': typeof SimCodeDotwellKnownJwksDotjsonRoute
   '/sim/$code/.well-known/openid-configuration': typeof SimCodeDotwellKnownOpenidConfigurationRoute
   '/sim/$code/.well-known/smart-configuration': typeof SimCodeDotwellKnownSmartConfigurationRoute
+  '/sim/$code/auth/authorize': typeof SimCodeAuthAuthorizeRoute
+  '/sim/$code/auth/steps': typeof SimCodeAuthStepsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -93,27 +129,39 @@ export interface FileRouteTypes {
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
+    | '/auth/authorize'
+    | '/auth/steps'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
+    | '/sim/$code/auth/authorize'
+    | '/sim/$code/auth/steps'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
+    | '/auth/authorize'
+    | '/auth/steps'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
+    | '/sim/$code/auth/authorize'
+    | '/sim/$code/auth/steps'
   id:
     | '__root__'
     | '/'
     | '/.well-known/jwks.json'
     | '/.well-known/openid-configuration'
     | '/.well-known/smart-configuration'
+    | '/auth/authorize'
+    | '/auth/steps'
     | '/sim/$code/.well-known/jwks.json'
     | '/sim/$code/.well-known/openid-configuration'
     | '/sim/$code/.well-known/smart-configuration'
+    | '/sim/$code/auth/authorize'
+    | '/sim/$code/auth/steps'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -121,9 +169,13 @@ export interface RootRouteChildren {
   DotwellKnownJwksDotjsonRoute: typeof DotwellKnownJwksDotjsonRoute
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   DotwellKnownSmartConfigurationRoute: typeof DotwellKnownSmartConfigurationRoute
+  AuthAuthorizeRoute: typeof AuthAuthorizeRoute
+  AuthStepsRoute: typeof AuthStepsRoute
   SimCodeDotwellKnownJwksDotjsonRoute: typeof SimCodeDotwellKnownJwksDotjsonRoute
   SimCodeDotwellKnownOpenidConfigurationRoute: typeof SimCodeDotwellKnownOpenidConfigurationRoute
   SimCodeDotwellKnownSmartConfigurationRoute: typeof SimCodeDotwellKnownSmartConfigurationRoute
+  SimCodeAuthAuthorizeRoute: typeof SimCodeAuthAuthorizeRoute
+  SimCodeAuthStepsRoute: typeof SimCodeAuthStepsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -156,6 +208,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownSmartConfigurationRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/authorize': {
+      id: '/auth/authorize'
+      path: '/auth/authorize'
+      fullPath: '/auth/authorize'
+      preLoaderRoute: typeof AuthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/steps': {
+      id: '/auth/steps'
+      path: '/auth/steps'
+      fullPath: '/auth/steps'
+      preLoaderRoute: typeof AuthStepsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sim/$code/.well-known/jwks.json': {
       id: '/sim/$code/.well-known/jwks.json'
       path: '/sim/$code/.well-known/jwks.json'
@@ -177,6 +243,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SimCodeDotwellKnownSmartConfigurationRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sim/$code/auth/authorize': {
+      id: '/sim/$code/auth/authorize'
+      path: '/sim/$code/auth/authorize'
+      fullPath: '/sim/$code/auth/authorize'
+      preLoaderRoute: typeof SimCodeAuthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sim/$code/auth/steps': {
+      id: '/sim/$code/auth/steps'
+      path: '/sim/$code/auth/steps'
+      fullPath: '/sim/$code/auth/steps'
+      preLoaderRoute: typeof SimCodeAuthStepsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -185,11 +265,15 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownJwksDotjsonRoute: DotwellKnownJwksDotjsonRoute,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   DotwellKnownSmartConfigurationRoute: DotwellKnownSmartConfigurationRoute,
+  AuthAuthorizeRoute: AuthAuthorizeRoute,
+  AuthStepsRoute: AuthStepsRoute,
   SimCodeDotwellKnownJwksDotjsonRoute: SimCodeDotwellKnownJwksDotjsonRoute,
   SimCodeDotwellKnownOpenidConfigurationRoute:
     SimCodeDotwellKnownOpenidConfigurationRoute,
   SimCodeDotwellKnownSmartConfigurationRoute:
     SimCodeDotwellKnownSmartConfigurationRoute,
+  SimCodeAuthAuthorizeRoute: SimCodeAuthAuthorizeRoute,
+  SimCodeAuthStepsRoute: SimCodeAuthStepsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

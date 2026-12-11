@@ -140,7 +140,7 @@ The artefacts the app or anyone else reads are signed with JWS.
 | `__launch` member of the `launch` value | launcher | JWE | `launch+jwe` | 1 hour | `soe master09`, "Launch Parameter as a Token"; lifetime our own design |
 | authorization code | launcher | JWE, single use | `code+jwe` | 60 seconds | `sal app-launch` ("usually expiring within around one minute"); `rfc6749 §4.1.2` |
 | refresh token | launcher | JWE, rotated | `refresh+jwe` | 8 hours online, 30 days offline, since last use | `rfc9700 §4.14.2`; lifetimes our own design |
-| simulated sign-in session cookie | launcher | JWE in a `Secure`, `HttpOnly`, `SameSite=Lax` cookie | `session+jwe` | 8 hours | `oidc core §3.1.2.1` (`prompt`); our own design |
+| simulated sign-in session cookie | launcher | JWE in the `Secure`, `HttpOnly`, `SameSite=Lax` cookie `__Host-launcher-session` | `session+jwe` | 8 hours | `oidc core §3.1.2.1` (`prompt`); our own design |
 | remote CDR credential cookie | launcher | JWE in a `__Host-` cookie | | 8 hours | section 3.12 |
 | access token | app, proxy, anyone | JWS RS256 | `at+jwt` | 3600 seconds (300 for backend services) | `rfc9068 §2.1`; `sal app-launch`; `sal backend-services` |
 | `id_token` | app | JWS RS256 | `JWT` | 3600 seconds | `oidc core §2`; `sal scopes-and-launch-context` |
@@ -535,21 +535,62 @@ switch happens without a page.
 - **Simulated screens.** Sign-in, consent, and the EHR and episode pickers
   are pages inside the flow, each skippable from the launch options (#21).
   Each page says it is a simulation. The consent screen lists every scope
-  left out of the grant with its reason (section 3.1).
+  left out of the grant with its reason (section 3.1). A request that needs
+  one is redirected to `{iss}/auth/steps` with its own parameters; until
+  #21 builds the pages, that route answers 501 with a page that says so.
+  Sign-in counts as done when the options skip it (a fresh sign-in of their
+  one user) or a session cookie names a user the options offer; consent
+  when the options skip it or the session records this client with scopes
+  that cover the grant. Our own design.
+- **Which options govern.** An embedded launch takes its options and
+  context from the sealed `launch` value; otherwise the `/sim/{code}` options
+  govern, and the plain issuer uses default options: an open client, every
+  screen shown, PKCE required. A code that does not open answers 404, as
+  discovery does; one that opens with refused claims or options, and the
+  options of a backend service, answer 400. Our own design.
+- **Request parameters.** `GET` reads the query, `POST` a form body of at
+  most 16 KiB (`415` for another media type, `413` above it). An empty
+  value counts as absent, an unknown parameter is ignored, and a repeated
+  one is `invalid_request` (`rfc6749 §3.1`). `state` and `aud` are required
+  in both launch types (`sal app-launch`, "Obtain authorization code").
+  `response_mode` other than `query` is `invalid_request`. A `launch`
+  parameter without the `launch` scope is `invalid_scope` (`soe master07`:
+  the scope "must be also included"). With `openid`, `request` and
+  `request_uri` answer `request_not_supported` and
+  `request_uri_not_supported` (`oidc core §6`), `prompt=login`,
+  `select_account` and `max_age=0` ask for sign-in again, `prompt=consent`
+  for consent, an undefined `prompt` value is ignored, and `nonce` is at
+  most 512 characters (our own bound, since the code carries it).
+- **Never redirected.** A refused issuer, a missing, malformed, repeated or
+  unregistered `client_id` or `redirect_uri`, and a `launch` value that does
+  not decode (it carries the registration) show a launcher page with the
+  problem and never redirect (`rfc6749 §4.1.2.1`; `rfc9700 §4.11.2`).
+  Redirects carry `Cache-Control: no-store` and `Referrer-Policy:
+  no-referrer` (`rfc9700 §4.2.4`); a `POST` is answered with 303
+  (`rfc9700 §4.12`).
+- **The code.** It seals `jti`, the issuer, `client_id`, `redirect_uri`,
+  the `code_challenge`, the granted `scope`, `sub`, `auth_time`, `ehrId` and
+  `episodeId` when in context, `nonce`, and the launch options the token
+  endpoint needs to authenticate the client (section 3.5, #15, #16).
 - **Client modes.** In registered mode the launch options carry the client
   id, the client type, the exact redirect URIs, the allowed scopes and the
   credential (a secret, a JWKS or a JWKS URL). `redirect_uri` must match a
   registered value exactly, and a mismatch is shown on a launcher page and
   never redirected (`rfc6749 §3.1.2.4`; `rfc9700 §4.1.3`). In open mode the
-  options carry no registration: the launcher accepts the presented
+  options carry no registration: the launcher accepts any presented
   `client_id` as a public client and binds the presented `redirect_uri` into
   the code, which the token endpoint compares exactly (`rfc6749 §4.1.3`).
+  That `redirect_uri` must be an absolute URI without a fragment
+  (`rfc6749 §3.1.2`), `https` or `http` on a loopback host (`localhost`,
+  `127.0.0.1`, `[::1]`); anything else is shown on a launcher page and never
+  redirected. Open mode is public-client only: an open client carries no
+  credential, so a symmetric or asymmetric client is tested in registered
+  mode, and options that give an open client a credential are refused.
   Open mode stands in for the out-of-band registration `sal app-launch`,
   "Register App with EHR", describes; `rfc6749 §3.1.2.2` asks servers to
   require registration for public clients, so open mode is a sandbox
-  tolerance. #16 builds both modes, and the owner confirms open mode
-  (section 7). A remote CDR credential requires registered mode (section
-  3.12).
+  tolerance (owner decision on #16, 2026-12-11). A remote CDR credential
+  requires registered mode (section 3.12).
 - **PKCE (D8).** Required for every client by default: "All SMART apps SHALL
   support" PKCE, and the server "SHALL support the `S256`
   `code_challenge_method` and SHALL NOT support the `plain` method" (`sal
@@ -1312,6 +1353,10 @@ asserted negative test.
 | `system/` in the code flow, user scopes in client credentials | `invalid_scope` | `soe master08`; `sal backend-services` | 3.1 |
 | a refresh asking for a scope the grant does not cover | `invalid_scope` | `rfc6749 §6`; `sal app-launch` | 3.1 |
 | `response_type` other than `code` | `unsupported_response_type` | `soe master06` | 3.4 |
+| a repeated parameter, a missing `state` or `aud`, a `response_mode` other than `query` | `invalid_request` | `rfc6749 §3.1`; `sal app-launch` | 3.4 |
+| the `launch` parameter without the `launch` scope | `invalid_scope` | `soe master07` | 3.4 |
+| a missing, malformed or unregistered `client_id`, an open client's `redirect_uri` that is not `https` or loopback `http`, or a `launch` value that does not decode | error page, no redirect | `rfc6749 §4.1.2.1`; `rfc9700 §4.11.2` | 3.4 |
+| `request` or `request_uri` with `openid` | `request_not_supported`, `request_uri_not_supported` | `oidc core §6` | 3.4 |
 | a redirect URI that does not match the registration | error page, no redirect | `rfc6749 §3.1.2.4`; `rfc9700 §4.1.3` | 3.4 |
 | a missing PKCE challenge (unless the confidential-client option is set), `plain`, a wrong verifier, a verifier for a code issued without a challenge | `invalid_request`, `invalid_grant` | `sal app-launch`; `rfc7636`; `rfc9700 §4.8.2` | 3.4 |
 | `aud` other than the issuer or its `org.openehr.rest` base | `invalid_request` | our own design inside `sal app-launch` | 3.4 |
@@ -1332,9 +1377,6 @@ asserted negative test.
 
 Open points:
 
-- **Open-mode clients.** Section 3.4 describes open mode as a sandbox
-  tolerance next to `rfc6749 §3.1.2.2`; #16 builds it and the owner confirms
-  it there.
 - **The `scope` claim of the access token.** It carries the whole granted
   string, as the token response does. `rfc9068 §2.2.3` says each scope in it
   "MUST have meaning for the resources indicated in the `aud` claim", which
@@ -1404,6 +1446,7 @@ corrected D6, S4 and S7 and changed P1.
 | D8: PKCE (`S256`) is required for every client; a launch option relaxes it for confidential clients | `sal app-launch`; `soe master06` (the conflict); `rfc9700 §2.1.1` | none |
 | D9: `aud` is accepted as the issuer or the `org.openehr.rest` base; the token's `aud` is the base | `sal app-launch`; `rfc9068 §3`, `§4`; `rfc9700 §2.3`; our own design | none |
 | D10: one `launch` format, base64url JSON with a sealed `__launch` member; `launch-base64-json` always advertised | `soe master09`; `rfc7515 §2`; `sal scopes-and-launch-context` (Extensibility) | none |
+| D11: two client modes: registered (exact `redirect_uri`, the registered credential, granting narrowed to the registration) and open (any `client_id` as a public client, the presented `https` or loopback `http` `redirect_uri` bound into the code) | `rfc6749 §3.1.2`, `§3.1.2.2`, `§4.1.3`; `rfc9700 §4.1.3`; no specification governs open mode: our own design | decided 2026-12-11 on #16 |
 | E1: patient names are our own invented synthetic data, not FerroEHR's demographic seed | our own design | none |
 | E2: `episodeId` is the EHR directory folder path, such as `episodes/episode-1` | RM EHR IM §4.2.5; `its-rest parameters/query/path.yaml`; `soe master09` (implementation-defined) | none |
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |

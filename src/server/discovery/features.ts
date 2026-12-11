@@ -52,13 +52,15 @@ export type Feature = keyof typeof FEATURES;
  * The discovery tests fail when a feature listed here advertises an endpoint no route serves.
  */
 // TODO(#10): add "launch-code" with the launch options codec.
-// TODO(#14): add "authorize" and "authorize-post" with the authorize endpoint.
 // TODO(#15): add "token", "episode-context", "refresh" and "id-token" with the token endpoint.
 // TODO(#16): add "client-public", "client-secret-basic" and "private-key-jwt".
 // TODO(#18): add "client-credentials" with backend services.
 // TODO(#19): add "introspection"; TODO(#43) adds "userinfo".
 // TODO(#22): add "openehr-proxy" with the proxy.
-export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([]);
+export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
+  "authorize",
+  "authorize-post",
+]);
 
 /** Every feature, for a test that builds the complete documents. */
 export const ALL_FEATURES: ReadonlySet<Feature> = new Set<Feature>(

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { type JWTHeaderParameters, type JWTPayload, jwtVerify, SignJWT } from "jose";
+import { decodeJwt, type JWTHeaderParameters, type JWTPayload, jwtVerify, SignJWT } from "jose";
 import type { Clock } from "../clock";
 import { type SigningKeys, verificationKeys } from "../keys/key-ring";
 import { SIGNING_ALG } from "../keys/signing-key";
@@ -29,6 +29,11 @@ export interface VerifyJwtExpectations {
   readonly typ: SignedTyp;
   readonly issuer?: string;
   readonly audience?: string;
+  /**
+   * Accepts a token past its `exp`, checking expiry at its own `iat`: an `id_token_hint`
+   * describes a past session (OpenID Connect Core 1.0 §3.1.2.1).
+   */
+  readonly acceptExpired?: boolean;
 }
 
 /** A verified token: its protected header and its claims, still to be parsed by the caller. */
@@ -73,6 +78,8 @@ export async function verifyJwt(
   const what = expect.typ === "at+jwt" ? "the access token" : "the token";
   const keys = verificationKeys(signing);
   try {
+    const now = clock.now();
+    const at = expect.acceptExpired === true ? Math.min(now, issuedAt(token)) : now;
     // NOTE: RFC 8725 §3.1 and §3.11: the algorithm is pinned to RS256 and the typ is checked,
     // so neither `none`, an HMAC token keyed with the public key, nor an id_token passes.
     const { protectedHeader, payload } = await jwtVerify(
@@ -87,7 +94,7 @@ export async function verifyJwt(
       {
         algorithms: [SIGNING_ALG],
         typ: expect.typ,
-        currentDate: new Date(clock.now() * 1000),
+        currentDate: new Date(at * 1000),
         requiredClaims: ["iat", "exp"],
         ...(expect.issuer === undefined ? {} : { issuer: expect.issuer }),
         ...(expect.audience === undefined ? {} : { audience: expect.audience }),
@@ -97,6 +104,14 @@ export async function verifyJwt(
   } catch (error) {
     throw toArtefactError(error, what);
   }
+}
+
+function issuedAt(token: string): number {
+  const { iat } = decodeJwt(token);
+  if (typeof iat !== "number") {
+    throw new ArtefactError("claim", 'the token has a missing "iat" claim');
+  }
+  return iat;
 }
 
 /**
