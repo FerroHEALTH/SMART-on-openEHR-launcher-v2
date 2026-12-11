@@ -135,13 +135,29 @@ const symmetricAuth = z.strictObject({
 });
 
 /**
- * Parses the credential of an asymmetric client: exactly one of a JWKS URL or a JWK Set.
+ * The `aud` values a launch accepts in a client assertion (decision T10): `either` the issuer
+ * identifier or the token endpoint URL, `rfc10070` the issuer identifier only (RFC 10070 §4,
+ * case B), or `smart-2.2` the token endpoint URL only (SMART App Launch 2.2,
+ * client-confidential-asymmetric).
+ */
+export const ASSERTION_AUDIENCES = ["either", "rfc10070", "smart-2.2"] as const;
+
+/** One client assertion audience rule; an absent one is `either`. */
+export type AssertionAudience = (typeof ASSERTION_AUDIENCES)[number];
+
+/** The audience rule of a launch that does not choose one. */
+export const DEFAULT_ASSERTION_AUDIENCE: AssertionAudience = "either";
+
+/**
+ * Parses the credential of an asymmetric client: exactly one of a JWKS URL or a JWK Set, and
+ * the client assertion audience the launch accepts, `either` when absent.
  */
 export const asymmetricAuthSchema = z
   .strictObject({
     type: z.literal("confidential-asymmetric"),
     jwksUrl: jwksUrlSchema.optional(),
     jwks: publicJwkSetSchema.optional(),
+    assertionAudience: z.enum(ASSERTION_AUDIENCES).optional(),
   })
   .refine(
     (auth) => (auth.jwksUrl === undefined) !== (auth.jwks === undefined),

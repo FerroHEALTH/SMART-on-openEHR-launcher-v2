@@ -267,12 +267,13 @@ describe("a client credential (RFC 7662 §2.3; RFC 6749 §5.2)", () => {
     await expectError(again, 401, "invalid_client", "jti");
   });
 
-  it("refuses an assertion without client_assertion_type with 400 invalid_request", async () => {
+  it("refuses an assertion without client_assertion_type with 401 invalid_client (RFC 7521 §4.2.1)", async () => {
     const response = await x.post(x.issuers.asymmetric, {
       token,
       client_assertion: await x.assertion(),
     });
-    await expectError(response, 400, "invalid_request", "client_assertion_type");
+    expect(response.headers.get("www-authenticate")).toBe(`Bearer realm="${REALM}"`);
+    await expectError(response, 401, "invalid_client", "client_assertion_type is required");
   });
 
   it("refuses an assertion of an unsupported type with 401 invalid_client", async () => {
@@ -292,13 +293,14 @@ describe("a client credential (RFC 7662 §2.3; RFC 6749 §5.2)", () => {
     await expectError(response, 401, "invalid_client", "client_secret_basic");
   });
 
-  it("refuses Basic and an assertion in one request with invalid_request (RFC 6749 §2.3)", async () => {
+  it("refuses Basic and an assertion in one request with 401 invalid_client and a Basic challenge (RFC 7521 §4.2.1)", async () => {
     const response = await x.post(
       x.issuers.asymmetric,
       { token, ...assertionForm(await x.assertion()) },
       { headers: basic("my-app", "secret") },
     );
-    await expectError(response, 400, "invalid_request", "use one method");
+    expect(response.headers.get("www-authenticate")).toBe(`Basic realm="${REALM}"`);
+    await expectError(response, 401, "invalid_client", "use one method");
   });
 
   it("refuses a malformed Basic header with 401 and a Basic challenge", async () => {

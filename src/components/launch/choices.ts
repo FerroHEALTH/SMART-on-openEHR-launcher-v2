@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Choice, ChoiceGroup } from "@/components/form/choice-fields";
-import type { ClientType } from "@/lib/launch/client";
+import type { AssertionAudience, ClientType } from "@/lib/launch/client";
 import type { LaunchFormField, LaunchFormValues } from "@/lib/launch/form-values";
 import type { LaunchType, PkceMode, SimulatedError } from "@/lib/launch/options";
 
@@ -130,6 +130,25 @@ export const CLIENT_TYPE_CHOICES: readonly Choice<ClientType>[] = [
   },
 ];
 
+/** The client assertion audiences of decision T10, each with the source that requires it. */
+export const ASSERTION_AUDIENCE_CHOICES: readonly Choice<AssertionAudience>[] = [
+  {
+    value: "either",
+    label: "Issuer or token endpoint",
+    description: "Accepts the issuer or the token endpoint URL. The launcher's own default.",
+  },
+  {
+    value: "rfc10070",
+    label: "Issuer only",
+    description: "RFC 10070: aud is the issuer; the token endpoint URL is refused.",
+  },
+  {
+    value: "smart-2.2",
+    label: "Token endpoint only",
+    description: "SMART App Launch 2.2: aud is the token endpoint URL.",
+  },
+];
+
 /** The PKCE rules of decision D8. */
 export const PKCE_CHOICES: readonly Choice<PkceMode>[] = [
   { value: "s256-required", label: "Required (S256)" },
@@ -146,6 +165,7 @@ export const CLIENT_TAB_FIELD_LIST: readonly LaunchFormField[] = [
   "secret",
   "jwksUrl",
   "jwks",
+  "assertionAudience",
   "pkce",
 ];
 
@@ -163,6 +183,7 @@ export const FIELD_NAMES: Readonly<Record<LaunchFormField | "form", string>> = {
   secret: "Client secret",
   jwksUrl: "JWKS URL",
   jwks: "JWKS",
+  assertionAudience: "Client assertion audience",
   pkce: "PKCE",
   userType: "Launch type",
   ehrIds: "EHR",

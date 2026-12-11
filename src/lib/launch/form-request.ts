@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { parseStrictJson } from "../json/strict-parse";
 import { err, ok, type Result } from "../result";
+import { DEFAULT_ASSERTION_AUDIENCE } from "./client";
 import { type LaunchFormField, type LaunchFormValues, launchFormValuesSchema } from "./form-values";
 import type { EhrId, EpisodeId } from "./ids";
 import {
@@ -85,6 +86,9 @@ function fieldOf(path: readonly PropertyKey[]): {
     if (second === "auth") {
       if (third === "secret") return { field: "secret", subject: "The client secret" };
       if (third === "jwksUrl") return { field: "jwksUrl", subject: "The JWKS URL" };
+      if (third === "assertionAudience") {
+        return { field: "assertionAudience", subject: "The client assertion audience:" };
+      }
       if (third === "jwks") {
         return fourth === "keys" && fifth !== undefined
           ? { field: "jwks", subject: `Key ${index(fifth)} of the JWKS` }
@@ -172,10 +176,13 @@ function client(values: LaunchFormValues, backend: boolean, issues: LaunchFormIs
           });
         }
       }
+      // The default audience rule is left out, so the launch code stays as short as it can.
+      const audience = values.assertionAudience;
       auth = {
         type,
         ...(url === "" ? {} : { jwksUrl: url }),
         ...(jwks === undefined ? {} : { jwks }),
+        ...(audience === DEFAULT_ASSERTION_AUDIENCE ? {} : { assertionAudience: audience }),
       };
       break;
     }

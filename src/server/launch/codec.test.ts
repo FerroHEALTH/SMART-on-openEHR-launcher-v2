@@ -113,6 +113,22 @@ describe("the launch options code", () => {
     expect(value(decoded)).toEqual(input());
   });
 
+  it.each(["either", "rfc10070", "smart-2.2"])(
+    "round-trips the client assertion audience %s of a backend service (decision T10)",
+    async (assertionAudience) => {
+      const input = backendLaunchInput();
+      const client = input["client"] as Record<string, unknown>;
+      const auth = client["auth"] as Record<string, unknown>;
+      const withAudience = {
+        ...input,
+        client: { ...client, auth: { ...auth, assertionAudience } },
+      };
+      const decoded = value(await decodeOptionsCode(sealing, await code(withAudience), at(0)));
+      expect(decoded).toEqual(withAudience);
+      expect(decoded.client).toMatchObject({ auth: { assertionAudience } });
+    },
+  );
+
   it("is a compact JWE sealed with dir and A256GCM and typ sim+jwe (RFC 7518 §4.5, §5.3; RFC 8725 §3.11)", async () => {
     expect(decodeProtectedHeader(await code())).toMatchObject({
       alg: "dir",

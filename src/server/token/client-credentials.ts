@@ -14,10 +14,10 @@ import {
 } from "../../lib/scopes";
 import type { ResolvedIssuer } from "../discovery/handler";
 import type { Issuer } from "../discovery/issuer";
-import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
 import { signJwt } from "../jose/jwt";
 import { simulates } from "../launch/simulated";
 import { sealedScope } from "./authorization-code";
+import { assertionContextOf } from "./client-assertion";
 import {
   type AuthenticatedClient,
   authenticateBackendClient,
@@ -50,10 +50,7 @@ export async function clientCredentials(
   context: TokenContext,
 ): Promise<Result<TokenResponseBody, TokenFailure>> {
   const { issuer, options } = resolved;
-  const assertionContext = {
-    ...context,
-    tokenEndpoint: `${issuer}${ENDPOINT_PATHS.token_endpoint}`,
-  };
+  const assertionContext = assertionContextOf(issuer, context);
   if (options.launchType !== "backend-service") {
     return err(await refuseInteractive(presented, options, assertionContext));
   }

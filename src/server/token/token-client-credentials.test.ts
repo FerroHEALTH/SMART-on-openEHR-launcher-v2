@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AUTH_ORIGIN, directStandaloneInput, T0 } from "../../../tests/fixtures/authorize";
 import { backendLaunchInput, TEST_CLIENT_SECRET } from "../../../tests/fixtures/launch-options";
 import { createTokenHarness, type TokenHarness } from "../../../tests/fixtures/token-harness";
+import { toErrorDescription } from "../authorize/outcome";
 import { fixedClock } from "../clock";
 import { verifyJwt } from "../jose/jwt";
 import { JWT_BEARER_ASSERTION } from "./client-assertion";
@@ -18,7 +19,9 @@ type IssuerKind =
   | "backend-default-lifetime"
   | "public"
   | "symmetric"
-  | "asymmetric-interactive";
+  | "asymmetric-interactive"
+  | "backend-rfc10070"
+  | "backend-smart-2.2";
 
 let h: TokenHarness;
 let privateKey: CryptoKey;
@@ -32,6 +35,13 @@ function interactiveWith(clientId: string, auth: Record<string, unknown>) {
   const input = directStandaloneInput();
   const client = input["client"] as Record<string, unknown>;
   return { ...input, client: { ...client, clientId, auth } };
+}
+
+function backendWithAudience(assertionAudience: string) {
+  const input = backendLaunchInput();
+  const client = input["client"] as Record<string, unknown>;
+  const auth = client["auth"] as Record<string, unknown>;
+  return { ...input, client: { ...client, auth: { ...auth, assertionAudience } } };
 }
 
 beforeAll(async () => {
@@ -53,6 +63,8 @@ beforeAll(async () => {
       type: "confidential-asymmetric",
       jwksUrl: JWKS_URL,
     }),
+    "backend-rfc10070": backendWithAudience("rfc10070"),
+    "backend-smart-2.2": backendWithAudience("smart-2.2"),
   };
   for (const [kind, input] of Object.entries(inputs) as [IssuerKind, Record<string, unknown>][]) {
     codes.set(kind, await h.simCode(input));
@@ -61,7 +73,7 @@ beforeAll(async () => {
 
 const path = (kind: IssuerKind) => ({ kind: "sim", code: codes.get(kind) ?? "" }) as const;
 
-function assertion(kind: IssuerKind, claims: JWTPayload = {}): Promise<string> {
+function assertion(kind: IssuerKind, claims: JWTPayload = {}, typ = "JWT"): Promise<string> {
   return new SignJWT({
     iss: CLIENT_ID,
     sub: CLIENT_ID,
@@ -70,7 +82,7 @@ function assertion(kind: IssuerKind, claims: JWTPayload = {}): Promise<string> {
     jti: crypto.randomUUID(),
     ...claims,
   })
-    .setProtectedHeader({ alg: "ES384", kid: "ec-1", typ: "JWT" })
+    .setProtectedHeader({ alg: "ES384", kid: "ec-1", typ })
     .sign(privateKey);
 }
 
@@ -266,6 +278,151 @@ describe("client authentication in the client_credentials grant (RFC 6749 §4.4.
       "invalid_client",
       "jti",
     );
+  });
+});
+
+async function expectExact(
+  response: Response,
+  status: number,
+  error: string,
+  description: string,
+  challenge: string | null = null,
+) {
+  expect(response.status).toBe(status);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("www-authenticate")).toBe(challenge);
+  // NOTE: RFC 6749 §5.2 keeps error_description to %x20-21 / %x23-5B / %x5D-7E, so the section
+  // sign arrives percent-encoded.
+  expect(await response.json()).toEqual({
+    error,
+    error_description: toErrorDescription(description),
+  });
+}
+
+describe("the client assertion methods in the client_credentials grant (RFC 7521 §4.2, §4.2.1)", () => {
+  const grant = { grant_type: "client_credentials", scope: "system/composition-*.rs" };
+
+  it("refuses an assertion without client_assertion_type with 400 invalid_client", async () => {
+    const response = await h.postToken(path("backend"), {
+      ...grant,
+      client_assertion: await assertion("backend"),
+    });
+    await expectExact(
+      response,
+      400,
+      "invalid_client",
+      `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 §4.2, RFC 7523 §2.2)`,
+    );
+  });
+
+  it("refuses client_assertion_type without client_assertion with 400 invalid_client", async () => {
+    const response = await h.postToken(path("backend"), {
+      ...grant,
+      client_assertion_type: JWT_BEARER_ASSERTION,
+    });
+    await expectExact(
+      response,
+      400,
+      "invalid_client",
+      "client_assertion_type is sent without client_assertion; send the signed JWT as client_assertion (RFC 7521 §4.2)",
+    );
+  });
+
+  it("refuses an assertion with client_secret with 400 invalid_client", async () => {
+    const response = await h.postToken(
+      path("backend"),
+      await form("backend", { client_secret: "s" }),
+    );
+    await expectExact(
+      response,
+      400,
+      "invalid_client",
+      "the request authenticates the client with client_secret and client_assertion; use one method (RFC 6749 §2.3, RFC 7521 §4.2.1)",
+    );
+  });
+
+  it("refuses an assertion with HTTP Basic with 401 invalid_client and a Basic challenge", async () => {
+    const response = await h.postToken(path("backend"), await form("backend"), T0, {
+      Authorization: `Basic ${Buffer.from(`${CLIENT_ID}:x`).toString("base64")}`,
+    });
+    await expectExact(
+      response,
+      401,
+      "invalid_client",
+      "the request authenticates the client with the Authorization header and client_assertion; use one method (RFC 6749 §2.3, RFC 7521 §4.2.1)",
+      'Basic realm="token"',
+    );
+  });
+});
+
+describe("the client assertion audience of a backend service (decision T10; RFC 10070 §4)", () => {
+  const iss = (kind: IssuerKind) => issuerOf(kind);
+  const token = (kind: IssuerKind) => `${issuerOf(kind)}/auth/token`;
+
+  it.each<[IssuerKind, string, (kind: IssuerKind) => string | string[], string]>([
+    ["backend", "the issuer by default", iss, "JWT"],
+    ["backend", "the token URL by default", token, "JWT"],
+    ["backend-rfc10070", "the issuer", iss, "client-authentication+jwt"],
+    ["backend-smart-2.2", "the token URL", token, "JWT"],
+  ])("%s issues a token for %s as aud", async (kind, _, aud, typ) => {
+    const value = await assertion(kind, { aud: aud(kind) }, typ);
+    const response = await h.postToken(path(kind), await form(kind, { client_assertion: value }));
+    expect(response.status).toBe(200);
+  });
+
+  it.each<
+    [
+      IssuerKind,
+      string,
+      (kind: IssuerKind) => string | string[],
+      string,
+      (kind: IssuerKind) => string,
+    ]
+  >([
+    [
+      "backend",
+      "an aud array of two values",
+      (k) => [iss(k), token(k)],
+      "JWT",
+      () =>
+        "client_assertion aud holds 2 values; it must hold exactly one (RFC 10070 §4; SMART App Launch 2.2)",
+    ],
+    [
+      "backend",
+      "an aud that is neither value",
+      () => AUTH_ORIGIN,
+      "JWT",
+      (k) =>
+        `client_assertion aud is ${AUTH_ORIGIN}; it must be the issuer ${iss(k)} (RFC 10070 §4) or the token endpoint ${token(k)} (SMART App Launch 2.2, client-confidential-asymmetric)`,
+    ],
+    [
+      "backend-rfc10070",
+      "the token URL",
+      token,
+      "JWT",
+      (k) =>
+        `client_assertion aud is the token endpoint ${token(k)}; this launch follows RFC 10070 §4, which requires the issuer ${iss(k)} as the sole audience and forbids the token endpoint URL`,
+    ],
+    [
+      "backend-smart-2.2",
+      "the issuer",
+      iss,
+      "JWT",
+      (k) =>
+        `client_assertion aud is the issuer ${iss(k)}; this launch follows SMART App Launch 2.2 (client-confidential-asymmetric), which requires the token endpoint ${token(k)}`,
+    ],
+    [
+      "backend-smart-2.2",
+      "typ client-authentication+jwt with the token URL",
+      token,
+      "client-authentication+jwt",
+      (k) =>
+        `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${iss(k)}, not the token endpoint ${token(k)} (RFC 10070 §4)`,
+    ],
+  ])("%s refuses %s with 400 invalid_client", async (kind, _, aud, typ, description) => {
+    const value = await assertion(kind, { aud: aud(kind) }, typ);
+    const response = await h.postToken(path(kind), await form(kind, { client_assertion: value }));
+    await expectExact(response, 400, "invalid_client", description(kind));
   });
 });
 

@@ -14,6 +14,7 @@ import {
 } from "../../../tests/fixtures/authorize";
 import { TEST_CLIENT_SECRET } from "../../../tests/fixtures/launch-options";
 import { createTokenHarness, type TokenHarness } from "../../../tests/fixtures/token-harness";
+import { toErrorDescription } from "../authorize/outcome";
 import { JWT_BEARER_ASSERTION } from "./client-assertion";
 
 const JWKS_URL = "https://app.example.test/jwks.json";
@@ -21,10 +22,14 @@ const JWKS_URL = "https://app.example.test/jwks.json";
 let h: TokenHarness;
 let challenge: string;
 let privateKey: CryptoKey;
-const issuers: Record<"symmetric" | "asymmetric" | "inline", { code: string; iss: string }> = {
+type IssuerKind = "symmetric" | "asymmetric" | "inline" | "rfc10070" | "smart-2.2";
+
+const issuers: Record<IssuerKind, { code: string; iss: string }> = {
   symmetric: { code: "", iss: "" },
   asymmetric: { code: "", iss: "" },
   inline: { code: "", iss: "" },
+  rfc10070: { code: "", iss: "" },
+  "smart-2.2": { code: "", iss: "" },
 };
 
 function withAuth(auth: Record<string, unknown>): Record<string, unknown> {
@@ -44,8 +49,18 @@ beforeAll(async () => {
     symmetric: withAuth({ type: "confidential-symmetric", secret: TEST_CLIENT_SECRET }),
     asymmetric: withAuth({ type: "confidential-asymmetric", jwksUrl: JWKS_URL }),
     inline: withAuth({ type: "confidential-asymmetric", jwks: { keys: [jwk] } }),
+    rfc10070: withAuth({
+      type: "confidential-asymmetric",
+      jwksUrl: JWKS_URL,
+      assertionAudience: "rfc10070",
+    }),
+    "smart-2.2": withAuth({
+      type: "confidential-asymmetric",
+      jwksUrl: JWKS_URL,
+      assertionAudience: "smart-2.2",
+    }),
   };
-  for (const kind of ["symmetric", "asymmetric", "inline"] as const) {
+  for (const kind of ["symmetric", "asymmetric", "inline", "rfc10070", "smart-2.2"] as const) {
     const code = await h.simCode(inputs[kind]);
     issuers[kind] = { code, iss: `${AUTH_ORIGIN}/sim/${code}` };
   }
@@ -82,7 +97,11 @@ const basic = (id: string, secret: string) => ({
   Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`,
 });
 
-function assertion(kind: keyof typeof issuers, claims: JWTPayload = {}): Promise<string> {
+function assertion(
+  kind: keyof typeof issuers,
+  claims: JWTPayload = {},
+  typ = "JWT",
+): Promise<string> {
   return new SignJWT({
     iss: "my-app",
     sub: "my-app",
@@ -91,7 +110,7 @@ function assertion(kind: keyof typeof issuers, claims: JWTPayload = {}): Promise
     jti: crypto.randomUUID(),
     ...claims,
   })
-    .setProtectedHeader({ alg: "ES384", kid: "ec-1", typ: "JWT" })
+    .setProtectedHeader({ alg: "ES384", kid: "ec-1", typ })
     .sign(privateKey);
 }
 
@@ -107,6 +126,24 @@ async function expectError(response: Response, status: number, error: string, ab
   expect(body.error).toBe(error);
   expect(body.error_description).toContain(about);
   return body;
+}
+
+async function expectExact(
+  response: Response,
+  status: number,
+  error: string,
+  description: string,
+  challenge: string | null = null,
+) {
+  expect(response.status).toBe(status);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("www-authenticate")).toBe(challenge);
+  // NOTE: RFC 6749 §5.2 keeps error_description to %x20-21 / %x23-5B / %x5D-7E, so the section
+  // sign arrives percent-encoded.
+  expect(await response.json()).toEqual({
+    error,
+    error_description: toErrorDescription(description),
+  });
 }
 
 describe("a confidential-symmetric client (SMART App Launch 2.2, client-confidential-symmetric)", () => {
@@ -256,7 +293,12 @@ describe("a confidential-asymmetric client (SMART App Launch 2.2, client-confide
         assertionForm(await assertion("asymmetric", { aud: `${AUTH_ORIGIN}/auth/token` })),
       ),
     );
-    await expectError(response, 400, "invalid_client", "aud must be the token endpoint");
+    await expectExact(
+      response,
+      400,
+      "invalid_client",
+      `client_assertion aud is ${AUTH_ORIGIN}/auth/token; it must be the issuer ${issuers.asymmetric.iss} (RFC 10070 §4) or the token endpoint ${issuers.asymmetric.iss}/auth/token (SMART App Launch 2.2, client-confidential-asymmetric)`,
+    );
   });
 
   it("refuses HTTP Basic from an asymmetric client with 401 and a Basic challenge", async () => {
@@ -278,11 +320,134 @@ describe("a confidential-asymmetric client (SMART App Launch 2.2, client-confide
     await expectError(response, 400, "invalid_client", "private_key_jwt");
   });
 
-  it("refuses an assertion without client_assertion_type with invalid_request", async () => {
+  it("refuses an assertion without client_assertion_type with 400 invalid_client (RFC 7521 §4.2.1)", async () => {
     const response = await h.postToken(
       path("asymmetric"),
       exchange(await code("asymmetric"), { client_assertion: await assertion("asymmetric") }),
     );
-    await expectError(response, 400, "invalid_request", "client_assertion_type is required");
+    await expectExact(
+      response,
+      400,
+      "invalid_client",
+      `client_assertion_type is required with client_assertion; send ${JWT_BEARER_ASSERTION} (RFC 7521 §4.2, RFC 7523 §2.2)`,
+    );
+  });
+
+  it("refuses client_assertion_type without client_assertion with 400 invalid_client (RFC 7521 §4.2)", async () => {
+    const response = await h.postToken(
+      path("asymmetric"),
+      exchange(await code("asymmetric"), { client_assertion_type: JWT_BEARER_ASSERTION }),
+    );
+    await expectExact(
+      response,
+      400,
+      "invalid_client",
+      "client_assertion_type is sent without client_assertion; send the signed JWT as client_assertion (RFC 7521 §4.2)",
+    );
+  });
+
+  it("refuses an assertion with client_secret with 400 invalid_client (RFC 7521 §4.2.1)", async () => {
+    const response = await h.postToken(
+      path("asymmetric"),
+      exchange(await code("asymmetric"), {
+        ...assertionForm(await assertion("asymmetric")),
+        client_secret: "s",
+      }),
+    );
+    await expectExact(
+      response,
+      400,
+      "invalid_client",
+      "the request authenticates the client with client_secret and client_assertion; use one method (RFC 6749 §2.3, RFC 7521 §4.2.1)",
+    );
+  });
+
+  it("refuses an assertion with HTTP Basic with 401 invalid_client and a Basic challenge (RFC 7521 §4.2.1)", async () => {
+    const response = await h.postToken(
+      path("asymmetric"),
+      exchange(await code("asymmetric"), assertionForm(await assertion("asymmetric"))),
+      T0,
+      basic("my-app", TEST_CLIENT_SECRET),
+    );
+    await expectExact(
+      response,
+      401,
+      "invalid_client",
+      "the request authenticates the client with the Authorization header and client_assertion; use one method (RFC 6749 §2.3, RFC 7521 §4.2.1)",
+      'Basic realm="token"',
+    );
+  });
+});
+
+describe("the client assertion audience of a launch (decision T10; RFC 10070 §4; SMART App Launch 2.2)", () => {
+  const iss = (kind: IssuerKind) => issuers[kind].iss;
+  const token = (kind: IssuerKind) => `${iss(kind)}/auth/token`;
+
+  it.each<[IssuerKind, string, (kind: IssuerKind) => string | string[], string]>([
+    ["asymmetric", "the issuer by default", iss, "JWT"],
+    [
+      "asymmetric",
+      "the issuer with typ client-authentication+jwt",
+      iss,
+      "client-authentication+jwt",
+    ],
+    ["rfc10070", "the issuer", iss, "client-authentication+jwt"],
+    ["rfc10070", "the issuer in a one-element array with typ JWT", (k) => [iss(k)], "JWT"],
+    ["smart-2.2", "the token URL", token, "JWT"],
+  ])("%s exchanges a code with %s as aud", async (kind, _, aud, typ) => {
+    const response = await h.postToken(
+      path(kind),
+      exchange(await code(kind), assertionForm(await assertion(kind, { aud: aud(kind) }, typ))),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it.each<
+    [
+      IssuerKind,
+      string,
+      (kind: IssuerKind) => string | string[],
+      string,
+      (kind: IssuerKind) => string,
+    ]
+  >([
+    [
+      "asymmetric",
+      "an aud array of two values",
+      (k) => [iss(k), token(k)],
+      "JWT",
+      () =>
+        "client_assertion aud holds 2 values; it must hold exactly one (RFC 10070 §4; SMART App Launch 2.2)",
+    ],
+    [
+      "rfc10070",
+      "the token URL",
+      token,
+      "JWT",
+      (k) =>
+        `client_assertion aud is the token endpoint ${token(k)}; this launch follows RFC 10070 §4, which requires the issuer ${iss(k)} as the sole audience and forbids the token endpoint URL`,
+    ],
+    [
+      "smart-2.2",
+      "the issuer",
+      iss,
+      "JWT",
+      (k) =>
+        `client_assertion aud is the issuer ${iss(k)}; this launch follows SMART App Launch 2.2 (client-confidential-asymmetric), which requires the token endpoint ${token(k)}`,
+    ],
+    [
+      "asymmetric",
+      "typ client-authentication+jwt with the token URL",
+      token,
+      "client-authentication+jwt",
+      (k) =>
+        `client_assertion typ client-authentication+jwt declares RFC 10070, whose aud is the issuer ${iss(k)}, not the token endpoint ${token(k)} (RFC 10070 §4)`,
+    ],
+  ])("%s refuses %s with 400 invalid_client", async (kind, _, aud, typ, description) => {
+    const response = await h.postToken(
+      path(kind),
+      exchange(await code(kind), assertionForm(await assertion(kind, { aud: aud(kind) }, typ))),
+    );
+    await expectExact(response, 400, "invalid_client", description(kind));
   });
 });

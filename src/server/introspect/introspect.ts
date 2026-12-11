@@ -8,8 +8,7 @@ import { err, ok, type Result } from "../../lib/result";
 import type { Feature } from "../discovery/features";
 import { type DiscoveryContext, type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
 import type { Issuer } from "../discovery/issuer";
-import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
-import { verifyClientAssertion } from "../token/client-assertion";
+import { assertionContextOf, verifyClientAssertion } from "../token/client-assertion";
 import { type PresentedClient, secretsMatch } from "../token/client-auth";
 import type { JwksSource } from "../token/jwks-source";
 import type { IntrospectFailure } from "./errors";
@@ -135,7 +134,7 @@ async function authenticateCaller(
       const verified = await verifyClientAssertion(
         presented,
         { clientId: registered.clientId, auth },
-        { ...context, tokenEndpoint: `${issuer}${ENDPOINT_PATHS.token_endpoint}` },
+        assertionContextOf(issuer, context),
       );
       if (verified.ok) return ok(undefined);
       const failure = verified.error;

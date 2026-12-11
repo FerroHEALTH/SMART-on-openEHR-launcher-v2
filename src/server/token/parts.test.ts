@@ -99,16 +99,48 @@ describe("readPresentedClient (RFC 6749 §2.3)", () => {
     ).toMatchObject({ ok: true, value: { method: "private_key_jwt" } });
   });
 
-  it("refuses client_secret without client_id and an assertion type without an assertion", () => {
+  it("refuses client_secret without client_id with invalid_request", () => {
     expect(readPresentedClient(new Headers(), { client_secret: "s" })).toMatchObject({
       ok: false,
       error: { error: "invalid_request" },
     });
+  });
+
+  it("refuses an assertion type without an assertion with invalid_client (RFC 7521 §4.2.1)", () => {
     expect(readPresentedClient(new Headers(), { client_assertion_type: "t" })).toMatchObject({
       ok: false,
-      error: { error: "invalid_request" },
+      error: { error: "invalid_client", basicChallenge: false },
     });
   });
+
+  const basicHeader = new Headers({ Authorization: `Basic ${btoa("a:s")}` });
+
+  it.each<[string, Headers, Record<string, string>, string, boolean]>([
+    ["Basic and client_secret", basicHeader, { client_secret: "s" }, "invalid_request", false],
+    ["Basic and an assertion", basicHeader, { client_assertion: "x" }, "invalid_client", true],
+    [
+      "Basic and an assertion type",
+      basicHeader,
+      { client_assertion_type: "t" },
+      "invalid_client",
+      true,
+    ],
+    [
+      "client_secret and an assertion",
+      new Headers(),
+      { client_id: "a", client_secret: "s", client_assertion: "x" },
+      "invalid_client",
+      false,
+    ],
+  ])(
+    "refuses %s in one request (RFC 6749 §2.3; RFC 7521 §4.2.1)",
+    (_, headers, form, error, basic) => {
+      expect(readPresentedClient(headers, form)).toMatchObject({
+        ok: false,
+        error: { error, basicChallenge: basic },
+      });
+    },
+  );
 });
 
 describe("authenticateClient", () => {
@@ -125,6 +157,7 @@ describe("authenticateClient", () => {
   };
 
   const context = {
+    issuer: "https://launch.ferrohealth.eu",
     tokenEndpoint: "https://launch.ferrohealth.eu/auth/token",
     clock: fixedClock(1_797_000_000),
     spent: new SpentIdStore(),

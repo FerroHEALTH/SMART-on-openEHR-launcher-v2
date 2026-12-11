@@ -7,8 +7,8 @@ import { parseScope, type ScopeSet } from "../../lib/scopes";
 import { CODE_LIFETIME_SECONDS, decodeAuthorizationCode } from "../authorize/code";
 import { toNumericDate } from "../clock";
 import type { Issuer } from "../discovery/issuer";
-import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
 import { simulates } from "../launch/simulated";
+import { assertionContextOf } from "./client-assertion";
 import { authenticateClient, type PresentedClient } from "./client-auth";
 import { oauthError, simulatedInvalidClient, type TokenFailure } from "./errors";
 import { issueTokens, type TokenResponseBody } from "./issue";
@@ -81,7 +81,7 @@ export async function exchangeCode(
     presented,
     { clientId: grant.client_id, registration: options.client },
     "required",
-    { ...context, tokenEndpoint: `${issuer}${ENDPOINT_PATHS.token_endpoint}` },
+    assertionContextOf(issuer, context),
   );
   if (!client.ok) return client;
   // NOTE: RFC 6749 §4.1.3: redirect_uri must be "identical" to the one of the authorization
