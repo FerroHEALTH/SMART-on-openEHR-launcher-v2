@@ -68,10 +68,13 @@ repository yet. This file is the enforceable discipline.
   reachable from build steps. Do not inline the build and attest into a normal
   job.
 - **Every release image carries provenance and a signed SBOM**
-  (`actions/attest-build-provenance`, `actions/attest-sbom`, keyless through
-  Sigstore with `id-token: write`). Consumers verify with
+  (`actions/attest`, which `actions/attest-build-provenance` and the
+  deprecated `actions/attest-sbom` now wrap, keyless through Sigstore with
+  `id-token: write`). Consumers verify with
   `gh attestation verify oci://ghcr.io/ferrohealth/smart-on-openehr-launcher@<digest>
-  --owner FerroHEALTH`.
+  --repo FerroHEALTH/SMART-on-openEHR-launcher-v2 --signer-workflow
+  FerroHEALTH/SMART-on-openEHR-launcher-v2/.github/workflows/release-image.yml`
+  (`docs/release.md`).
 - **Images are scanned before they are tagged** (Trivy, pinned to one
   version), and a fixable HIGH or CRITICAL finding stops the tag.
 - **Base images and Compose service images are pinned by digest**

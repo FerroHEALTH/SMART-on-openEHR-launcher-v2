@@ -1,0 +1,197 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# Release image (reusable): ghcr.io/ferrohealth/smart-on-openehr-launcher
+# built from docker/Dockerfile at the tagged commit, pushed to GHCR by digest
+# with no tag, and attested. release.yml calls it and nothing else in that
+# job: SLSA Build L3 keeps the signing identity out of reach of the caller's
+# steps
+# (https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-and-reusable-workflows-to-achieve-slsa-v1-build-level-3).
+#
+# What one run leaves behind:
+#   - the image manifest in GHCR, by digest. release.yml scans it and only
+#     then tags it <version>;
+#   - GitHub attestations, pushed to the registry beside the image: SLSA
+#     build provenance and the SPDX SBOM;
+#   - the `image-assets` workflow artifact, which release.yml attaches to the
+#     draft release: the digest, the SPDX and CycloneDX SBOMs and the
+#     provenance bundle.
+#
+# Verify a published image:
+#   gh attestation verify oci://ghcr.io/ferrohealth/smart-on-openehr-launcher:<version> \
+#     --repo FerroHEALTH/SMART-on-openEHR-launcher-v2 \
+#     --signer-workflow FerroHEALTH/SMART-on-openEHR-launcher-v2/.github/workflows/release-image.yml
+name: Release image (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version the tag names (X.Y.Z), which is the image tag.
+        required: true
+        type: string
+      sha:
+        description: The commit the tag points at.
+        required: true
+        type: string
+    outputs:
+      digest:
+        description: The digest of the pushed image manifest.
+        value: ${{ jobs.image.outputs.digest }}
+
+permissions: {}
+
+env:
+  # NOTE: an OCI reference is lower case and the owner is FerroHEALTH, so the
+  # name is written out, never derived from github.repository.
+  IMAGE: ghcr.io/ferrohealth/smart-on-openehr-launcher
+
+jobs:
+  image:
+    name: build, push by digest, attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the tagged commit; the attestations API, to verify
+      packages: write # push the image and its attestations to GHCR
+      id-token: write # Sigstore, for the provenance and SBOM attestations
+      attestations: write # store them against this repository
+      # Storage records for the organisation's linked artifacts page
+      # (https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
+      artifact-metadata: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.sha }}
+
+      # The commit time, so a rebuild of the same commit carries the same
+      # `created` label.
+      - name: Read the commit time
+        id: created
+        run: echo "created=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # NOTE: no specification governs the platform list: our own design.
+      # linux/amd64 alone, the public instance's platform and the one ci.yml's
+      # `image` job starts and probes on every change.
+      # No cache, so nothing a pull request saved feeds the release. BuildKit's
+      # own provenance and SBOM are off: the GitHub attestations below carry
+      # both, and with them off the push is one image manifest whose digest
+      # the scan, the attestations and the tag all name.
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            VERSION=${{ inputs.version }}
+            REVISION=${{ inputs.sha }}
+            CREATED=${{ steps.created.outputs.created }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          no-cache: true
+          pull: true
+          provenance: false
+          sbom: false
+
+      - name: The push is one image manifest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          case "$DIGEST" in
+            sha256:*) ;;
+            *) echo "::error::the build pushed no digest" >&2; exit 1 ;;
+          esac
+          media="$(docker buildx imagetools inspect "${IMAGE}@${DIGEST}" --raw | jq -r .mediaType)"
+          case "$media" in
+            application/vnd.oci.image.manifest.v1+json | application/vnd.docker.distribution.manifest.v2+json) ;;
+            *) echo "::error::${IMAGE}@${DIGEST} is a ${media}, not one image manifest" >&2; exit 1 ;;
+          esac
+
+      - name: Install syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.57.2
+      - name: Generate the SBOMs
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          name="smart-on-openehr-launcher-${VERSION}-image"
+          "$SYFT" scan "registry:${IMAGE}@${DIGEST}" \
+            -o "spdx-json=${name}.spdx.json" -o "cyclonedx-json=${name}.cdx.json"
+          # The bundled server's npm packages and the Debian packages of the
+          # base: an SBOM without them is a broken scan.
+          jq -e '[.packages[].externalRefs[]? | select(.referenceLocator | startswith("pkg:npm/"))] | length > 0' "${name}.spdx.json" > /dev/null \
+            || { echo "::error::${name}.spdx.json names no npm package" >&2; exit 1; }
+          jq -e '[.packages[].externalRefs[]? | select(.referenceLocator | startswith("pkg:deb/"))] | length > 0' "${name}.spdx.json" > /dev/null \
+            || { echo "::error::${name}.spdx.json names no Debian package" >&2; exit 1; }
+
+      # `push-to-registry` stores each bundle in GHCR beside its subject, so a
+      # consumer finds it through the registry as well as the API.
+      - name: Attest the build provenance
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          sbom-path: smart-on-openehr-launcher-${{ inputs.version }}-image.spdx.json
+          push-to-registry: true
+
+      # The lane checks its own output the way a consumer would, so a broken
+      # attestation fails the release and not the first pull.
+      - name: Verify the image as a consumer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          signer="${GITHUB_REPOSITORY}/.github/workflows/release-image.yml"
+          gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$signer"
+          gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$signer" \
+            --predicate-type https://spdx.dev/Document/v2.3
+
+      - name: Collect the release assets
+        env:
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          name="smart-on-openehr-launcher-${VERSION}-image"
+          mkdir assets
+          printf '%s@%s\n' "$IMAGE" "$DIGEST" > "assets/${name}.digest"
+          cp -- "$BUNDLE" "assets/${name}.provenance.sigstore.json"
+          mv -- "${name}.spdx.json" "${name}.cdx.json" assets/
+          ls -l assets
+          {
+            echo "### ${IMAGE}"
+            echo
+            echo "pushed by digest \`${DIGEST}\` (linux/amd64); tagged \`${VERSION}\` after the scan."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-assets
+          path: assets/
+          if-no-files-found: error
+          retention-days: 30
