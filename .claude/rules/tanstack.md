@@ -118,11 +118,15 @@ HTTP contract: the authorization server, the proxy, a health check.
 ### staleTime per domain
 
 Each factory sets `staleTime` explicitly from one shared config module
-(planned), and records the value and its reason in this table.
+(`src/lib/stale-time.ts`), and records the value and its reason in this
+table.
 
 | Domain | `staleTime` | Why |
 |---|---|---|
 | Build info (`buildInfoKeys`, `src/server/build-info/queries.ts`) | `Infinity` | The version and commit are fixed for the life of the server process. |
+| Picker EHRs (list and typed-id check) | 60 s | the CDR's EHRs and their status change with the nightly reseed or an app's write |
+| Picker episodes (list and typed-id check) | 60 s | the episodes come from the EHR directory, which an app may write |
+| Picker practitioners | `Infinity` | they come from the fixture, which is fixed for the life of the process |
 
 ### Four states on every data route
 

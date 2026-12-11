@@ -66,7 +66,7 @@ export default defineConfig({
   // Start before React (https://tanstack.com/start/latest/docs/framework/react/build-from-scratch),
   // Nitro between them for the Node server in .output/
   // (https://tanstack.com/start/latest/docs/framework/react/guide/hosting).
-  // The startup plugins load the keys and LAUNCHER_ORIGIN before the first request, so a bad
+  // The startup plugins load the keys, LAUNCHER_ORIGIN, the CDR and the fixture before the first request, so a bad
   // configuration stops the server at once (https://nitro.build/docs/plugins).
   plugins: [
     tailwindcss(),
@@ -77,6 +77,7 @@ export default defineConfig({
         "./src/server/startup/check-keys.ts",
         "./src/server/startup/check-origin.ts",
         "./src/server/startup/check-build-info.ts",
+        "./src/server/startup/check-pickers.ts",
       ],
     }),
     viteReact(),

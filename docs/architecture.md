@@ -1285,6 +1285,57 @@ directory `record` with the sub-folders `episodes` (holding `episode-1`) and
 | 7 | `a00d80bb-6181-4ead-8705-d18b6d1f2a37` | not queryable: AQL leaves it out |
 | 8 | `7c3c2bae-3e73-4ac2-b6b0-400e5253869b` | not modifiable: the CDR refuses writes |
 
+**The pickers (#26).** The EHR, practitioner and episode pickers read the
+CDR through server functions over a read-only CDR client: `GET` on ITS-REST
+resources and `POST /query/aql`, nothing else, each call with the request
+timeout `CDR_REQUEST_TIMEOUT_MS`. These choices are our own design (E6 to
+E9):
+
+- **E6, one list, searched, filtered, sorted and paged in the browser.**
+  The EHR list is the fixture's EHRs plus at most 200 EHRs from the
+  discovery query `SELECT e/ehr_id/value, e/time_created/value FROM EHR e`,
+  sent without `ehr_id` so it is a population query
+  (`its-rest docs/query/Request.md`). A larger population says the list is
+  cut, and any other EHR is added by its `ehr_id`. Revisited against the
+  design spec on #26: the picker is a dialog with a search (a part of the
+  name or the patient id, or the start of the `ehr_id`, debounced by
+  200 ms), sex, age and status filters, Name and Age sort headers with
+  `aria-sort`, and 10 rows a page. All of it runs in the browser on the one
+  list the server function returns, because that list is capped at the
+  fixture plus 200 rows: a request per keystroke or page would add latency
+  and CDR load for no gain. The filter, sort and page state is dialog-local
+  UI state, not search params; only the confirmed picks reach the URL. The
+  age is computed on the server from the fixture's birth date with the
+  server clock, so the client renders no time of its own. A templates
+  filter is left out of this build: it needs one AQL query over every
+  EHR's compositions and cannot see a not-queryable EHR.
+- **E7, failures are values.** A CDR failure comes back from the server
+  function as a typed problem (`unreachable`, `timeout`,
+  `refused-credential`, `not-found`, `unexpected-status`,
+  `malformed-response`) with a message that names the fix, never the
+  credential or a response body. The picker shows it in text with an icon
+  and "Try again"; it never shows an empty list for it. In `both` mode a
+  failed discovery is shown beside the fixture's EHRs, which still load.
+- **E8, status as read, exceptions only.** A fixture EHR the CDR answers
+  404 for is listed as "Missing on the CDR" with the CDR's answer, cannot be
+  newly picked, and stays picked if it was picked before so it can be
+  unpicked. An EHR found only by AQL is queryable, because a population
+  query includes only queryable EHRs (RM EHR IM §4.8.5), and its
+  `is_modifiable` is not read, because the launcher reads no EHR_STATUS per
+  discovered EHR. The table shows badges for the exceptions only: "Not
+  queryable", "Not modifiable", "Missing on the CDR", "Found by AQL" and
+  "Added by ehr_id", each an icon and text (WCAG 1.4.1). A normal EHR shows
+  none. The picker shows no subject reference for an EHR without display
+  data, only "No display data" and its `ehr_id`.
+- **E9, episodes and typed ids.** The episodes path counts from below the
+  directory's root folder (the root `record` is not part of the path, as in
+  the ITS-REST example `episodes/a/b/c`; confirmed against the public
+  sandbox CDR on 2026-12-11). A directory read that answers 404 or 204 after
+  the EHR read succeeded means the EHR has no directory. A typed `ehr_id`
+  must parse as a UUID and the CDR must hold it. A typed `episodeId` must
+  name any folder of the EHR's directory, and is taken as an opaque id when
+  the EHR has none.
+
 **E4.** The launcher's CDR user `ferroehr-launcher` holds
 `user/composition-*.cruds`, `user/aql-*.cruds` and `user/template-*.rs` on
 FerroEHR. Whether those grants cover `GET /ehr/{ehr_id}`, EHR_STATUS and the
@@ -1427,6 +1478,30 @@ server-rendered pages without script (section 3.4), so they work while the
 app's frame or a browser without script runs the flow; they show the step
 progress, the sandbox notice and the authorization request they belong to.
 No specification governs the layout: our own design.
+
+The pickers are controlled components exported from
+`src/components/pickers/`:
+
+- `EhrPickerDialog`: `open` and `onOpenChange` for the dialog, `mode`
+  (`single` for an EHR launch, `multiple` for a standalone launch),
+  `value: EhrId[]`, `onChange`, and the button that opens it as `children`
+  (Radix returns the focus to it on close). Picks stay a draft until "Use";
+  Cancel, Escape and Close discard it. `EhrField` wraps it with the picks
+  as chips, and `EhrBrowser` is its body for the in-flow EHR choice (#97).
+- `PractitionerCombobox` (`value: PractitionerId[]`): a type-ahead list of
+  the fixture's practitioners. `PractitionerChecklist` is the checkbox body
+  for the in-flow sign-in page.
+- `EpisodePicker` (`ehrId` of the one picked EHR, `value: EpisodeChoice`):
+  "No episode", "Ask during the launch", the episodes of that EHR, and an
+  episode path typed by hand.
+
+Each takes `onChange` with the whole new value, reads its list through the
+Query cache (`pickerQueries` in `src/server/pickers/queries.ts`), and holds
+its own `Suspense` boundary. The launch form (#25) embeds them, binds them to
+`ehrIds`, `practitionerIds` and the episode choice, and resets the episode
+when the picked EHR changes. Until then they stand on the page
+`/launch-context`, which keeps the launch type and the picks in the search
+params `launch`, `ehr`, `practitioner`, `episode` and `askEpisode`.
 
 ## 4. The configuration model
 
@@ -1680,6 +1755,10 @@ corrected D6, S4 and S7 and changed P1.
 | E3: the EHR list is the fixture's EHRs confirmed by the CDR plus AQL discovery; hand-typed `ehr_id` and `episodeId` are allowed | `soe master07`; RM EHR IM §4.8.5 | none |
 | E4: the CDR user's read access to EHR, EHR_STATUS and the directory is confirmed on FerroEHR#7453 | owner decision 2026-12-10 | probe on the box once #7453 is deployed (#34); a missing grant changes on the FerroEHR side |
 | E5: the fixture is `fixtures/ferroehr-sandbox.json`, chosen by `LAUNCHER_FIXTURE_FILE` | our own design | none |
+| E6: the EHR picker loads one list (the fixture's EHRs plus at most 200 discovered) and searches, filters, sorts and pages it in the browser; revisited against the #26 design spec, kept, with no templates filter | `its-rest docs/query/Request.md`; our own design | delegated to #26 |
+| E7: a CDR failure reaches the picker as a typed problem with a message that names the fix, shown with "Try again", never as an empty list | our own design | delegated to #26 |
+| E8: a missing fixture EHR is listed and cannot be newly picked; the table badges exceptions only | RM EHR IM §4.8.5; our own design | delegated to #26 |
+| E9: the episodes path counts below the directory root; a typed `episodeId` names any directory folder, or is opaque without a directory | `its-rest parameters/query/path.yaml`; our own design | delegated to #26 |
 | M1: a method RFC 9110 Table 4 defines gets 405 with `Allow` where the route or page does not support it, an unrecognised method gets 501; a page allows `GET`, `HEAD` and `OPTIONS`; a path no route serves stays 404 | `rfc9110 §9.1`, `§10.2.1`, `§15.5.6`, `§15.6.2` | decided 2026-12-11 on #87 |
 | R1: a remote CDR credential is held for the browser session in a sealed cookie, never in a launch code or URL, and needs a registered client with exact redirect URIs | `rfc9700 §4.3`; ASVS 5.0 14.2.1; `rfc9068 §6`; RFC 7516; the model is our own design | none |
 | R2: the public instance runs `REMOTE_CDR_MODE=off` until #42's negative tests and a security review pass, then `session` | owner decision 2026-12-10 | the owner switches the mode |

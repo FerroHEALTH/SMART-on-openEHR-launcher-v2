@@ -1,0 +1,353 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import {
+  basicAuthorization,
+  MARKUP_FOLDER,
+  STUB_CDR_PASSWORD,
+  STUB_CDR_USERNAME,
+  STUB_EHR,
+} from "../fixtures/stub-cdr";
+
+// WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const PAGE = "/launch-context";
+const TITLE = "Pick the EHR, practitioner and episode · SMART on openEHR launcher";
+// playwright.config.ts picks the stub CDR port and stores it here for every worker.
+const STUB_CDR = `http://127.0.0.1:${process.env["LAUNCHER_E2E_STUB_CDR_PORT"] ?? ""}`;
+
+// The stub CDR is shared, and two journeys arm a one-time failure on it, so this file runs its
+// journeys in order in one worker.
+test.describe.configure({ mode: "default" });
+
+async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations).toEqual([]);
+}
+
+async function failNext(page: Page, prefix: string) {
+  const response = await page.request.post(
+    `${STUB_CDR}/__control/fail-next?prefix=${encodeURIComponent(prefix)}`,
+  );
+  expect(response.status()).toBe(204);
+}
+
+const withEhrs = (...ehrIds: string[]) =>
+  `${PAGE}?ehr=${encodeURIComponent(JSON.stringify(ehrIds))}`;
+const dialog = (page: Page) => page.getByRole("dialog");
+const row = (page: Page, text: string) => dialog(page).getByRole("row").filter({ hasText: text });
+
+async function openDialog(page: Page) {
+  await page.getByRole("button", { name: "Browse EHRs" }).click();
+  await expect(dialog(page)).toBeVisible();
+}
+
+// Presses a key until the target has the focus, as a keyboard user would.
+async function pressTo(page: Page, target: ReturnType<Page["getByRole"]>, key = "Tab", limit = 25) {
+  for (let step = 0; step < limit; step += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      return;
+    }
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+}
+const tabTo = (page: Page, target: ReturnType<Page["getByRole"]>) => pressTo(page, target);
+
+test.describe("the launch-context pickers", () => {
+  test("render on the server with the title, heading, sandbox notice and picked EHR, and no CDR credential", async ({
+    page,
+  }) => {
+    const response = await page.request.get(withEhrs(STUB_EHR.active));
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Lotte Brandsma");
+    expect(html).not.toContain(STUB_CDR_PASSWORD);
+    expect(html).not.toContain(basicAuthorization(STUB_CDR_USERNAME, STUB_CDR_PASSWORD));
+
+    await page.goto(withEhrs(STUB_EHR.active));
+    await expect(page).toHaveTitle(TITLE);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Pick the EHR, practitioner and episode" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("note", { name: "A test sandbox with synthetic demo data only" }),
+    ).toContainText("signed with sandbox keys");
+    await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+
+  test("lists the EHRs in a dialog with badges for the exceptions only", async ({ page }) => {
+    await page.goto(PAGE);
+    await openDialog(page);
+    await expect(dialog(page).getByRole("heading", { name: "Choose EHRs" })).toBeVisible();
+    await expect(dialog(page).getByRole("searchbox", { name: "Search EHRs" })).toBeFocused();
+    await expect(row(page, "Lotte Brandsma").getByRole("listitem")).toHaveCount(0);
+    await expect(row(page, "Sanne Dijkhuis")).toContainText("Not queryable");
+    await expect(row(page, "Teun Velsink")).toContainText("Not modifiable");
+    await expect(row(page, "Nienke Ploeger")).toContainText("Missing on the CDR");
+    await expect(row(page, "Nienke Ploeger").getByRole("checkbox")).toBeDisabled();
+    await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("Found by AQL");
+    await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("No display data");
+    await expect(dialog(page)).toContainText("This list includes EHRs found by AQL.");
+    await dialog(page).getByRole("button", { name: "Why" }).click();
+    await expect(dialog(page)).toContainText(
+      "leaves out an EHR whose EHR_STATUS says it is not queryable",
+    );
+    await expectNoAxeViolations(page);
+  });
+
+  test("renders markup from the fixture and the CDR as text (#26)", async ({ page }) => {
+    await page.goto(withEhrs(STUB_EHR.markup));
+    await expect(page.getByRole("list", { name: "Picked EHRs" })).toContainText(
+      "<b>Markup</b> <script>document.title='x'</script>",
+    );
+    await page.getByRole("combobox", { name: "Episode" }).click();
+    await expect(page.getByRole("option").filter({ hasText: MARKUP_FOLDER }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await openDialog(page);
+    await expect(row(page, "<b>Markup</b>")).toBeVisible();
+    await expect(page.locator("body b, body img")).toHaveCount(0);
+    await expect(page).toHaveTitle(TITLE);
+  });
+
+  test("searches, filters and sorts the EHRs and announces the count", async ({ page }) => {
+    await page.goto(PAGE);
+    await openDialog(page);
+    const search = dialog(page).getByRole("searchbox", { name: "Search EHRs" });
+    await search.fill("velsink");
+    await expect(dialog(page).getByRole("row")).toHaveCount(2);
+    await expect(
+      dialog(page).getByRole("status").filter({ hasText: "Showing 1 of 6 EHRs, 0 picked." }),
+    ).toBeVisible();
+    await search.fill("no such patient");
+    await expect(dialog(page).getByText("No EHR matches “no such patient”")).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Clear filters" }).first().click();
+    await expect(search).toHaveValue("");
+    await search.fill(STUB_EHR.discovered.slice(0, 13));
+    await expect(row(page, "Found by AQL")).toBeVisible();
+    await search.fill("");
+
+    await dialog(page).getByRole("combobox", { name: "Status" }).click();
+    await page.getByRole("option", { name: "Not modifiable" }).click();
+    await expect(dialog(page).getByRole("row")).toHaveCount(2);
+    await expect(row(page, "Teun Velsink")).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Clear filters" }).click();
+
+    await dialog(page).getByRole("combobox", { name: "Age" }).click();
+    await page.getByRole("option", { name: "65 and over" }).click();
+    await expect(row(page, "Lotte Brandsma")).toBeVisible();
+    await expect(row(page, "Sanne Dijkhuis")).toHaveCount(0);
+    await dialog(page).getByRole("button", { name: "Clear filters" }).click();
+
+    const nameHeader = dialog(page).getByRole("columnheader", { name: "Name" });
+    await expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
+    await nameHeader.getByRole("button").click();
+    await expect(nameHeader).toHaveAttribute("aria-sort", "descending");
+    await expect(dialog(page).getByRole("row").nth(1)).toContainText("Teun Velsink");
+    const ageHeader = dialog(page).getByRole("columnheader", { name: "Age" });
+    await ageHeader.getByRole("button").click();
+    await expect(ageHeader).toHaveAttribute("aria-sort", "ascending");
+    await expect(nameHeader).toHaveAttribute("aria-sort", "none");
+    await expectNoAxeViolations(page);
+  });
+
+  test("picks an EHR, an episode and a practitioner by keyboard alone", async ({ page }) => {
+    await page.goto(PAGE);
+    const browse = page.getByRole("button", { name: "Browse EHRs" });
+    await tabTo(page, browse);
+    await page.keyboard.press("Enter");
+    const search = dialog(page).getByRole("searchbox", { name: "Search EHRs" });
+    await expect(search).toBeFocused();
+    await page.keyboard.type("lotte");
+    const lotte = dialog(page).getByRole("checkbox", { name: /^Select Lotte Brandsma/ });
+    await tabTo(page, lotte);
+    await page.keyboard.press("Space");
+    await expect(lotte).toBeChecked();
+    await expect(dialog(page)).toContainText("1 picked: Lotte Brandsma");
+    const use = dialog(page).getByRole("button", { name: "Use 1 EHR" });
+    await tabTo(page, use);
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(browse).toBeFocused();
+    await expect(page).toHaveURL(new RegExp(`ehr=.*${STUB_EHR.active}`));
+
+    const episode = page.getByRole("combobox", { name: "Episode" });
+    await tabTo(page, episode);
+    await page.keyboard.press("Enter");
+    const cardiology = page.getByRole("option", { name: /Cardiology outpatient episode/ });
+    await expect(page.getByRole("option", { name: "No episode" })).toBeFocused();
+    // Radix moves the focus after the key is up, so the journey waits for each step.
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: "Ask during the launch" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(cardiology).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/episode=episodes%2Fepisode-1/);
+
+    const practitioners = page.getByRole("combobox", { name: "Practitioners", exact: true });
+    await tabTo(page, practitioners);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("okafor");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/practitioner=.*practitioner-01/);
+    await expect(practitioners).toContainText("Maren Okafor");
+
+    await page.reload();
+    const summary = page
+      .getByRole("heading", { name: "The picked launch context" })
+      .locator("../../..");
+    await expect(summary).toContainText(STUB_EHR.active);
+    await expect(summary).toContainText("episodes/episode-1");
+    await expect(summary).toContainText("practitioner-01");
+    await expect(episode).toContainText("Cardiology outpatient episode");
+    await expectNoAxeViolations(page);
+  });
+
+  test("keeps the picks a draft until Use, and Escape discards them", async ({ page }) => {
+    await page.goto(withEhrs(STUB_EHR.active));
+    await openDialog(page);
+    await dialog(page)
+      .getByRole("checkbox", { name: /^Select Teun Velsink/ })
+      .check();
+    await expect(dialog(page)).toContainText("2 picked: Lotte Brandsma and Teun Velsink");
+    await dialog(page).getByRole("button", { name: "Show picked only" }).click();
+    await expect(dialog(page).getByRole("row")).toHaveCount(3);
+    await expectNoAxeViolations(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove Teun Velsink" })).toHaveCount(0);
+
+    await openDialog(page);
+    await dialog(page).getByRole("checkbox", { name: "Select all shown" }).check();
+    await expect(dialog(page).getByRole("button", { name: "Use 5 EHRs" })).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Clear", exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Use no EHR" }).click();
+    await expect(page.getByText("No EHR picked")).toBeVisible();
+  });
+
+  test("takes exactly one EHR with radio items for an EHR launch", async ({ page }) => {
+    await page.goto(`${PAGE}?launch=ehr`);
+    await openDialog(page);
+    await expect(dialog(page).getByRole("heading", { name: "Choose the EHR" })).toBeVisible();
+    await expect(dialog(page).getByRole("checkbox")).toHaveCount(0);
+    await dialog(page)
+      .getByRole("radio", { name: /^Select Lotte Brandsma/ })
+      .check();
+    await row(page, "Teun Velsink").getByRole("cell").nth(1).click();
+    await expect(dialog(page).getByRole("radio", { name: /^Select Teun Velsink/ })).toBeChecked();
+    await expect(
+      dialog(page).getByRole("radio", { name: /^Select Lotte Brandsma/ }),
+    ).not.toBeChecked();
+    await expect(
+      dialog(page).getByRole("radio", { name: /^Select Nienke Ploeger/ }),
+    ).toBeDisabled();
+    await expectNoAxeViolations(page);
+    await dialog(page).getByRole("button", { name: "Use this EHR" }).click();
+    await expect(page).toHaveURL(new RegExp(`ehr=.*${STUB_EHR.notModifiable}`));
+    await expect(page.getByText("This EHR has no directory, so it has no episodes.")).toBeVisible();
+  });
+
+  test("offers the episodes only while exactly one EHR is picked", async ({ page }) => {
+    await page.goto(PAGE);
+    await expect(page.getByText("Pick exactly one EHR to choose its episode.")).toBeVisible();
+    await page.getByRole("combobox", { name: "Episode" }).click();
+    await expect(page.getByRole("option")).toHaveCount(2);
+    await page.getByRole("option", { name: "Ask during the launch" }).click();
+    await expect(page).toHaveURL(/askEpisode=true/);
+    await page.goto(withEhrs(STUB_EHR.active, STUB_EHR.notModifiable));
+    await expect(page.getByText("Pick exactly one EHR to choose its episode.")).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+
+  test("adds an ehr_id typed by hand only when the CDR holds it", async ({ page }) => {
+    await page.goto(PAGE);
+    await openDialog(page);
+    await dialog(page).getByRole("button", { name: "Add an EHR by its ehr_id" }).click();
+    const entry = dialog(page).getByRole("textbox", { name: "ehr_id" });
+    await entry.fill("not-a-uuid");
+    await entry.press("Enter");
+    await expect(dialog(page).getByRole("alert").filter({ hasText: "8-4-4-4-12" })).toBeVisible();
+    await expect(entry).toHaveAttribute("aria-invalid", "true");
+
+    await entry.fill("99999999-9999-4999-8999-999999999999");
+    await dialog(page).getByRole("button", { name: "Add EHR" }).click();
+    await expect(
+      dialog(page).getByRole("alert").filter({ hasText: "holds no EHR with ehr_id 99999999" }),
+    ).toBeVisible();
+
+    await entry.fill(STUB_EHR.typedOnly);
+    await dialog(page).getByRole("button", { name: "Add EHR" }).click();
+    await expect(row(page, "Added by ehr_id")).toContainText("Not queryable");
+    await expectNoAxeViolations(page);
+    await dialog(page).getByRole("button", { name: "Use 1 EHR" }).click();
+    await expect(page).toHaveURL(new RegExp(STUB_EHR.typedOnly));
+  });
+
+  test("checks an episodeId typed by hand against the EHR's directory", async ({ page }) => {
+    await page.goto(withEhrs(STUB_EHR.active));
+    await page.getByRole("button", { name: "Type an episode path" }).click();
+    const entry = page.getByRole("textbox", { name: "episodeId" });
+    await entry.fill("episodes/no-such-episode");
+    await entry.press("Enter");
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "has no folder at the path episodes/no-such-episode" }),
+    ).toBeVisible();
+    await entry.fill("summaries");
+    await page.getByRole("button", { name: "Use episode" }).click();
+    await expect(page).toHaveURL(/episode=summaries/);
+    await expect(page.getByRole("combobox", { name: "Episode" })).toContainText("Typed by hand");
+    await expectNoAxeViolations(page);
+  });
+
+  test("copies an ehr_id and announces it", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(PAGE);
+    await openDialog(page);
+    await dialog(page).getByRole("button", { name: "Copy the ehr_id of Lotte Brandsma" }).click();
+    await expect(page.getByText("ehr_id copied")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(STUB_EHR.active);
+  });
+
+  test("shows a failed EHR read as an error, and Try again recovers", async ({ page }) => {
+    await failNext(page, `/ehr/${STUB_EHR.active}`);
+    await page.goto(withEhrs(STUB_EHR.active));
+    const alert = page.getByRole("alert").filter({ hasText: "The EHR list could not be read" });
+    await expect(alert).toContainText("answered 500");
+    await expectNoAxeViolations(page);
+    await alert.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
+  });
+
+  test("shows a failed episode read as an error, and Try again recovers", async ({ page }) => {
+    await failNext(page, `/ehr/${STUB_EHR.active}/directory`);
+    await page.goto(withEhrs(STUB_EHR.active));
+    const alert = page.getByRole("alert").filter({ hasText: "The episodes could not be read" });
+    await expect(alert).toBeVisible();
+    await alert.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("combobox", { name: "Episode" }).click();
+    await expect(page.getByRole("option", { name: /Cardiology outpatient episode/ })).toBeVisible();
+  });
+
+  test("reflows at 320 CSS px without scrolling the page sideways (WCAG 1.4.10)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(withEhrs(STUB_EHR.active));
+    await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await openDialog(page);
+    await expect(row(page, "Lotte Brandsma")).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await expectNoAxeViolations(page);
+  });
+});

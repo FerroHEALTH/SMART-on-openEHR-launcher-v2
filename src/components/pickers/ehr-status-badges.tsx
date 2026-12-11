@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+import { EyeOffIcon, KeyboardIcon, LockIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import type { EhrSource, EhrState } from "@/lib/pickers/types";
+
+interface Exception {
+  readonly key: string;
+  readonly icon: ReactNode;
+  readonly variant: "outline" | "destructive";
+  readonly text: string;
+}
+
+function exceptionsOf(state: EhrState, source: EhrSource): Exception[] {
+  const found: Exception[] = [];
+  if (state.kind === "missing") {
+    found.push({
+      key: "missing",
+      icon: <TriangleAlertIcon aria-hidden="true" />,
+      variant: "destructive",
+      text: "Missing on the CDR",
+    });
+  } else {
+    if (state.isQueryable === false) {
+      found.push({
+        key: "queryable",
+        icon: <EyeOffIcon aria-hidden="true" />,
+        variant: "outline",
+        text: "Not queryable",
+      });
+    }
+    if (state.isModifiable === false) {
+      found.push({
+        key: "modifiable",
+        icon: <LockIcon aria-hidden="true" />,
+        variant: "outline",
+        text: "Not modifiable",
+      });
+    }
+  }
+  if (source === "aql") {
+    found.push({
+      key: "aql",
+      icon: <SearchIcon aria-hidden="true" />,
+      variant: "outline",
+      text: "Found by AQL",
+    });
+  }
+  if (source === "typed") {
+    found.push({
+      key: "typed",
+      icon: <KeyboardIcon aria-hidden="true" />,
+      variant: "outline",
+      text: "Added by ehr_id",
+    });
+  }
+  return found;
+}
+
+/**
+ * Shows only what sets an EHR apart, each as an icon and text (WCAG 1.4.1): not queryable, not
+ * modifiable, missing on the CDR with the CDR's answer, found by AQL, or added by `ehr_id`. A
+ * normal EHR shows nothing.
+ */
+export function EhrStatusBadges({
+  state,
+  source,
+}: Readonly<{ state: EhrState; source: EhrSource }>) {
+  const exceptions = exceptionsOf(state, source);
+  if (exceptions.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <ul className="flex flex-wrap gap-1">
+        {exceptions.map((exception) => (
+          <li key={exception.key}>
+            <Badge variant={exception.variant}>
+              {exception.icon}
+              {exception.text}
+            </Badge>
+          </li>
+        ))}
+      </ul>
+      {state.kind === "missing" ? (
+        <p className="text-xs text-muted-foreground">{state.detail}</p>
+      ) : null}
+    </div>
+  );
+}

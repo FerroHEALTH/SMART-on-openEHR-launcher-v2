@@ -1,8 +1,19 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-/** Why the launcher's configuration was refused at startup. */
-export type ConfigErrorKind = "invalid-origin" | "invalid-build-info";
+/**
+ * Why the launcher's configuration was refused at startup.
+ *
+ * - `invalid-origin`: `LAUNCHER_ORIGIN`.
+ * - `invalid-build-info`: the build's version or commit.
+ * - `invalid-cdr`: a `CDR_*` variable or the CDR password file.
+ * - `invalid-fixture`: `LAUNCHER_FIXTURE_FILE` or the fixture it names.
+ */
+export type ConfigErrorKind =
+  | "invalid-origin"
+  | "invalid-build-info"
+  | "invalid-cdr"
+  | "invalid-fixture";
 
 /**
  * A refused configuration value. The server does not start with one; the message names the
