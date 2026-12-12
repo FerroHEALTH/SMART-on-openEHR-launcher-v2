@@ -45,8 +45,6 @@ jobs:
       contents: read
     env:
       IMAGE: smart-on-openehr-launcher:oidf
-      LANE_DIR: ${{ github.workspace }}/.oidf-lane
-      OIDF_PYTHON: ${{ github.workspace }}/.oidf-python/bin/python
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,8 +54,8 @@ jobs:
         run: bash scripts/oidf/lane.sh check
       - name: Install the runner's Python packages by hash
         run: |
-          python3 -m venv .oidf-python
-          "$OIDF_PYTHON" -m pip install --quiet --require-hashes --no-deps -r oidf/requirements.txt
+          python3 -m venv "$RUNNER_TEMP/oidf-python"
+          "$RUNNER_TEMP/oidf-python/bin/python" -m pip install --quiet --require-hashes --no-deps -r oidf/requirements.txt
       - name: Resolve the suite's host name to the loopback interface
         # The suite's development setup names localhost.emobix.co.uk; the
         # runner does not depend on its public DNS record.
@@ -73,6 +71,8 @@ jobs:
       - name: Run both plans and compare every module with oidf/expected.tsv
         env:
           LAUNCHER_IMAGE: ${{ env.IMAGE }}
+          LANE_DIR: ${{ runner.temp }}/oidf-lane
+          OIDF_PYTHON: ${{ runner.temp }}/oidf-python/bin/python
         run: bash scripts/oidf/lane.sh run
       - name: Keep the lane's logs and the suite's results
         if: failure() || cancelled()
@@ -80,9 +80,9 @@ jobs:
         with:
           name: oidf-lane
           path: |
-            .oidf-lane/*.log
-            .oidf-lane/*.tsv
-            .oidf-lane/plan-*.json
-            .oidf-lane/log-*.json
+            ${{ runner.temp }}/oidf-lane/*.log
+            ${{ runner.temp }}/oidf-lane/*.tsv
+            ${{ runner.temp }}/oidf-lane/plan-*.json
+            ${{ runner.temp }}/oidf-lane/log-*.json
           if-no-files-found: ignore
           retention-days: 14

@@ -242,9 +242,10 @@ run_plan() {
         jq -r 'if (.result // "UNKNOWN") == "UNKNOWN" then .status else .result end')
       if [[ "$result" != PASSED ]]; then
         get "$suite/api/log/$instance" > "$LANE_DIR/log-$plan-$module.json" || true
-        # Each failed or warned condition of the module, in the job's log.
-        jq -r --arg module "$module" '.[] | select(.result == "FAILURE" or .result == "WARNING")
-          | "oidf-lane: \($module): \(.result) \(.src // ""): \(.msg // "" | .[0:400])"' \
+        # Each condition of the module that did not succeed, in the job's log.
+        jq -r --arg module "$module" '.[] | select(.result == "FAILURE" or .result == "WARNING"
+            or .result == "SKIPPED" or .result == "REVIEW")
+          | "oidf-lane: \($module): " + (del(._id, .testId, .testOwner, .time, .blockId) | tostring | .[0:1200])' \
           "$LANE_DIR/log-$plan-$module.json" 2> /dev/null || true
       fi
     fi
