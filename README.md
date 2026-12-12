@@ -34,6 +34,11 @@
 [![openEHR ITS-REST 1.1.0](https://img.shields.io/badge/openEHR%20ITS--REST-1.1.0-0E7C86)](docs/VERSIONS.md#specifications)
 [![openEHR AQL, QUERY 1.1.0](https://img.shields.io/badge/AQL-QUERY%201.1.0-0E7C86)](docs/VERSIONS.md#specifications)
 
+**Conformance self-tests**<br>
+<sub>Self-tested; not a certification. Expected results: <a href="oidf/expected.tsv">OpenID Foundation</a>, <a href="inferno/smart_stu2_2_expected.json">Inferno</a> (<a href="inferno/exceptions.tsv">reasons</a>); <a href="docs/conformance.md#the-results">what the counts mean</a>.</sub><br>
+[![OpenID Connect OP, OpenID Foundation suite, self-tested](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FFerroHEALTH%2FSMART-on-openEHR-launcher-v2%2Fmain%2Fconformance%2Fbadges%2Fopenid-connect-op.json)](oidf/expected.tsv)
+[![Inferno SMART App Launch 2.2, self-tested](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FFerroHEALTH%2FSMART-on-openEHR-launcher-v2%2Fmain%2Fconformance%2Fbadges%2Finferno-smart-2-2.json)](inferno/smart_stu2_2_expected.json)
+
 **Stack**<br>
 [![Node.js 26.15.0](https://img.shields.io/badge/Node.js-26.15.0-5FA04E?logo=nodedotjs&logoColor=white)](.node-version)
 [![pnpm 12.28.0](https://img.shields.io/badge/pnpm-12.28.0-F69220?logo=pnpm&logoColor=white)](package.json)
