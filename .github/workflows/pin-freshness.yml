@@ -1,0 +1,115 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# The freshness of the conformance tool pins (no specification governs this:
+# our own design, after the lane of the same name in FerroHEALTH/FerroSMART).
+#
+# scripts/checks/pin-freshness.sh reads each conformance tool pin of
+# docs/VERSIONS.md (the OpenID Foundation conformance suite images and the
+# Inferno SMART App Launch test kit) against the tool's latest release and
+# what the registry serves for the pinned tag. Each pin behind gets one
+# issue, kept open and rewritten while the pin stays behind. A pull request
+# that changes the lane or the matrix runs it as a dry run that files
+# nothing.
+#
+# It opens an issue rather than failing: a newer tool release is not a
+# broken build. It fails only when a release, a tag or a digest could not be
+# read.
+name: Pin freshness
+
+on:
+  schedule:
+    # Monday morning, off the hour.
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/pin-freshness.yml
+      - scripts/checks/pin-freshness.sh
+      - docs/VERSIONS.md
+
+concurrency:
+  group: pin-freshness-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  tools:
+    name: conformance tool pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The pin readers and verdicts over fixtures
+        run: bash scripts/checks/pin-freshness.sh --self-test
+
+      - name: Compare every conformance tool pin with its latest release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          status=0
+          bash scripts/checks/pin-freshness.sh > tools.txt || status=$?
+          cat tools.txt
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update one issue per pin behind
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          awk '$1 == "STALE" { tool = $2; sub(/:$/, "", tool); print tool }' tools.txt | sort -u > behind.txt
+          while read -r tool; do
+            if ! [[ "$tool" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+              echo "not a tool name: $tool" >&2
+              exit 1
+            fi
+            title="Conformance tool pin behind: $tool"
+            {
+              echo "\`scripts/checks/pin-freshness.sh\` found \`$tool\` pinned behind."
+              echo
+              echo '```text'
+              grep -F "STALE      $tool: " tools.txt
+              echo '```'
+              echo
+              echo "Read the release notes, then move the rows of docs/VERSIONS.md to the new"
+              echo "release (the suite's runner and its images move together: run"
+              echo "scripts/vendor/oidf-conformance-suite.sh), and re-run the gates."
+              echo
+              echo "Reported by [this run]($RUN_URL)."
+            } > body.md
+            number="$(gh issue list --state open --limit 500 --json number,title \
+              --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file body.md
+              echo "updated #$number for $tool"
+            else
+              # This job's default token may not read the organisation's issue
+              # types, and then the issue lands with its label alone.
+              bash scripts/gh/fields.sh new task medium low \
+                --title "$title" --body-file body.md --label ci
+            fi
+          done < behind.txt
+
+      # 2 means a release, a tag or a digest could not be read: the
+      # comparison is incomplete, so the job fails after filing what it could
+      # compare.
+      - name: Every conformance tool pin was compared
+        env:
+          STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          if [ "$STATUS" -eq 2 ]; then
+            echo "a release, a tag or a digest could not be read; the comparison is incomplete" >&2
+            exit 1
+          fi

@@ -140,6 +140,15 @@ self_test() {
   refused "a stale PROVENANCE.md digest"
 
   fresh
+  printf '\n' >> "$copy/docs/specs/oidf-conformance-suite/scripts/run-test-plan.py"
+  refused "a hand-edited conformance suite runner"
+
+  fresh
+  swap "$copy/$matrix" "conformance-suite:release-" "conformance-suite:release-0"
+  refused "a suite image row moved to another release than the runner"
+  grep -qF "OpenID Foundation conformance suite image" "$work/err" || st_fail "the refusal did not name the suite image row"
+
+  fresh
   rm "$copy/docs/specs/rfc/PROVENANCE.md"
   refused "a missing PROVENANCE.md"
 
@@ -155,7 +164,7 @@ self_test() {
   refused "a tracked cache-only file"
   grep -qF '.vendor-cache/okta/page.html is tracked' "$work/err" || st_fail "the refusal did not name the cached file"
 
-  echo "versions: self-test OK (an untouched tree passed; an edited, added or removed vendored file, an unpinned file, a moved pin, a stale digest, a missing PROVENANCE.md, an unlisted tree and a tracked cache file were each refused)."
+  echo "versions: self-test OK (an untouched tree passed; an edited, added or removed vendored file, an unpinned file, a moved pin, a stale digest, an edited suite runner, a suite image off the runner's release, a missing PROVENANCE.md, an unlisted tree and a tracked cache file were each refused)."
 }
 
 case "${1:-}" in

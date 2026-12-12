@@ -45,6 +45,28 @@ vendored bytes again, and `scripts/checks/versions.sh` runs every `--check`.
 | OpenID Connect Core 1.0 document | `openid-connect-core-1_0-errata2.html` sha256 `4d016752a645e8a3c259baa4173b5a90cb6c82898ce868fc8444adde262a5aed` (the edition `openid-connect-core-1_0.html` serves) | `scripts/vendor/openid-connect.sh`, `docs/specs/openid-connect-core/PROVENANCE.md` |
 | OpenID Connect Discovery 1.0 document | `openid-connect-discovery-1_0-errata2.html` sha256 `0401a07b35de50e914e195aa2c3c64cc4f6542464381c885d24a2623fbf75ec2` (the edition `openid-connect-discovery-1_0.html` serves) | `scripts/vendor/openid-connect.sh`, `docs/specs/openid-connect-discovery/PROVENANCE.md` |
 | OWASP ASVS source | `OWASP/ASVS` tag `v5.0.0_release` commit `5cf9b032440be53ce345ab3c130fda46ba1ce7a2` (the 5.0.0 release; path `5.0/en` and `LICENSE.md`; CC BY-SA 4.0) | `scripts/vendor/owasp-asvs.sh`, `docs/specs/owasp-asvs/PROVENANCE.md` |
+| OpenID Foundation conformance suite runner | `openid/conformance-suite` (GitLab) tag `release-v5.3.5` commit `246b2c14b8562012b02d0ac462d667fe49e1a937` (released 2026-11-24, the latest release on 2026-12-12; `scripts/run-test-plan.py`, the `conformance.py` and `test_plan_parser.py` it imports, and `LICENSE.txt`; MIT) | `scripts/vendor/oidf-conformance-suite.sh`, `docs/specs/oidf-conformance-suite/PROVENANCE.md` |
+
+## Conformance tools
+
+The conformance lanes run two outside tools against the launcher: the
+OpenID Foundation conformance suite and the Inferno SMART App Launch test
+kit. Each is pinned here by an immutable reference (an image index digest,
+a commit, a gem checksum) and read from this table by the lane that runs
+it. `scripts/vendor/oidf-conformance-suite.sh --check` refuses a suite image
+row that names another release than the runner row above.
+`scripts/checks/pin-freshness.sh`, run weekly by
+`.github/workflows/pin-freshness.yml`, compares each pin with the tool's
+latest release and the digest the registry serves for the pinned tag, and
+files an issue for a pin that is behind. Each pin was read at its registry
+on 2026-12-12.
+
+| Item | Pin | Repeated in |
+|---|---|---|
+| OpenID Foundation conformance suite image | `registry.gitlab.com/openid/conformance-suite:release-v5.3.5@sha256:576ad9d6ea4230a6d58623a03c17c74e2ae1438cceec252f8721daa53a705961` (the image index of the release the runner row pins; MIT) | `scripts/vendor/oidf-conformance-suite.sh`, `scripts/checks/pin-freshness.sh` |
+| OpenID Foundation conformance suite TLS front image | `registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.5@sha256:fd5ae05bf2a8f246f600b16a198dd670051bbad44f0b59d903da6e294e02707d` (the suite's nginx image of the same release, the TLS front of its `docker-compose-prebuilt.yml`; MIT) | `scripts/vendor/oidf-conformance-suite.sh`, `scripts/checks/pin-freshness.sh` |
+| OpenID Foundation conformance suite database image | `mongo:6.0.13@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070` (the MongoDB the suite's `docker-compose-prebuilt.yml` names at the release the runner row pins; it moves with the suite, never on its own) | this row |
+| Inferno SMART App Launch test kit | `inferno-framework/smart-app-launch-test-kit` tag `v1.0.3` commit `980e54e4ed632b28267d797013399a8588772174` (released 2026-09-03, the latest release on 2026-12-12; the gem `smart_app_launch_test_kit` 1.0.3, sha256 `b5dc0e587d18c6d79ed68c9c3d2c2bc88ce704be9cad1727ab659d37e6351b03` on rubygems.org; its `Gemfile.lock` locks `inferno_core` 1.4.3 and `tls_test_kit` 1.0.2, and its `.ruby-version` names Ruby 3.3.6; Apache-2.0) | `scripts/checks/pin-freshness.sh` |
 
 ### The RFCs
 
@@ -98,5 +120,6 @@ quotes and `REUSE.toml` records: Apache-2.0 for the openEHR ITS-REST
 repository (SMART on openEHR and the REST API), CC BY-SA 3.0 Unported for the
 openEHR QUERY repository (AQL), CC BY 4.0 for SMART App Launch, the IETF
 Trust Legal Provisions for the RFCs, the OpenID Foundation's notice for
-the OpenID Connect documents and CC BY-SA 4.0 for OWASP ASVS. Every source
+the OpenID Connect documents, CC BY-SA 4.0 for OWASP ASVS and MIT for the
+runner of the OpenID Foundation conformance suite. Every source
 here allows redistribution of an unmodified copy, so none is cache only.
