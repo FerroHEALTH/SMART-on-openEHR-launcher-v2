@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { csrfSymbol } from "@tanstack/react-start";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { robotsTagMiddleware } from "../../src/server/http/robots-tag";
 import { startInstance } from "../../src/start";
@@ -20,15 +21,25 @@ function isServerStep(value: unknown): value is ServerStep {
 }
 
 describe("the Start instance", () => {
-  it("runs the unexpected-error middleware first, then the robots tag", async () => {
+  it("runs the unexpected-error middleware first, then the robots tag, then the CSRF check", async () => {
     const options = await startInstance.getOptions();
-    expect(options.requestMiddleware).toEqual([expect.anything(), robotsTagMiddleware]);
+    expect(options.requestMiddleware).toEqual([
+      expect.anything(),
+      robotsTagMiddleware,
+      expect.anything(),
+    ]);
+  });
+
+  it("puts TanStack Start's CSRF middleware last, in front of the server function handlers", async () => {
+    const options = await startInstance.getOptions();
+    const middleware = options.requestMiddleware ?? [];
+    expect(middleware.map((step) => csrfSymbol in step)).toEqual([false, false, true]);
   });
 
   it("answers a route that throws a secret with the plain 500 of its first request middleware", async () => {
     const options = await startInstance.getOptions();
     const middleware = options.requestMiddleware ?? [];
-    expect(middleware).toHaveLength(2);
+    expect(middleware).toHaveLength(3);
     const server: unknown = Reflect.get(Reflect.get(middleware[0] ?? {}, "options"), "server");
     if (!isServerStep(server)) throw new Error("the request middleware has no server step");
     const stderr = captureStderr();

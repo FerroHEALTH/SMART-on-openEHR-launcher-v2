@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createMiddleware, createStart } from "@tanstack/react-start";
+import { createMiddleware, createServerOnlyFn, createStart } from "@tanstack/react-start";
+import { getLauncherOrigin } from "./server/config/runtime";
+import { createLauncherCsrfMiddleware } from "./server/http/csrf";
 import { robotsTagMiddleware } from "./server/http/robots-tag";
 import { answerUnexpected } from "./server/http/unexpected-error";
 
@@ -10,10 +12,14 @@ const unexpectedErrorMiddleware = createMiddleware().server(({ request, next }) 
   answerUnexpected(next, request.signal),
 );
 
+/** Refuses a server function call that does not come from the launcher's own origin. */
+const csrfMiddleware = createLauncherCsrfMiddleware(createServerOnlyFn(() => getLauncherOrigin()));
+
 /**
  * The Start instance: every request runs through the unexpected-error middleware first, so it
- * also answers a failure of the robots tag, which marks every answer outside the indexed pages.
+ * also answers a failure of the later ones; the robots tag marks every answer outside the indexed
+ * pages, the CSRF refusal included, and the CSRF middleware runs last, in front of the handlers.
  */
 export const startInstance = createStart(() => ({
-  requestMiddleware: [unexpectedErrorMiddleware, robotsTagMiddleware],
+  requestMiddleware: [unexpectedErrorMiddleware, robotsTagMiddleware, csrfMiddleware],
 }));
