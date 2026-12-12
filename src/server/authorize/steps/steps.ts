@@ -179,8 +179,9 @@ export async function serveStepsGet(
   };
 }
 
-// NOTE: Fetch Metadata (W3C), Sec-Fetch-Site: a step form posts from the launcher's own page, so a
-// cross-site or same-site post is refused before the token is read. Our own design.
+// NOTE: W3C Fetch Metadata §2.3, §4.3: same-site, cross-site and foreign-Origin posts are refused;
+// `none` (a reload or the user's own action) and `Origin: null` (these pages' no-referrer) pass,
+// and the step token bound to the __Host-launcher-csrf cookie guards them. Our own design.
 function crossSite(request: Request, origin: string): boolean {
   const site = request.headers.get("sec-fetch-site");
   if (site !== null && site !== "same-origin" && site !== "none") return true;

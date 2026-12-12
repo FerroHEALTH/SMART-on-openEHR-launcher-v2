@@ -46,6 +46,8 @@ export interface PatientDisplay {
  * - `malformed-response`: a body that is not JSON or not the shape ITS-REST defines.
  * - `remote-cdr`: the CDR the launch form names cannot be read: its check expired, its login is
  *   missing from this browser, or this launcher offers no CDR of your own.
+ * - `rate-limited`: this client address read the CDR more often a minute than the launcher allows,
+ *   so the launcher did not read it.
  */
 export type CdrProblemKind =
   | "unreachable"
@@ -54,7 +56,8 @@ export type CdrProblemKind =
   | "not-found"
   | "unexpected-status"
   | "malformed-response"
-  | "remote-cdr";
+  | "remote-cdr"
+  | "rate-limited";
 
 /** A failed CDR read as the pickers show it: the kind and a message that names the fix. */
 export interface CdrProblem {

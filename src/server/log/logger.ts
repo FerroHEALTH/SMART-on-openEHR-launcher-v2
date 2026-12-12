@@ -54,6 +54,12 @@ export type ClientAuthRefusal =
   | "unauthorized_client"
   | "simulated-invalid_client";
 
+/** The header that decided a server function call's refusal; `none` when it carried none. */
+export type CsrfDecider = "sec-fetch-site" | "origin" | "referer" | "none";
+
+/** The `Sec-Fetch-Site` values W3C Fetch Metadata Request Headers §2.3 defines. */
+export type FetchSite = "same-origin" | "same-site" | "cross-site" | "none";
+
 /** The picker reads that log a failed CDR read. */
 export type PickerRead = "ehr-list" | "ehr-check" | "episode-list" | "episode-check";
 
@@ -102,6 +108,15 @@ export type LogEvent =
       readonly status: 500;
     }
   | {
+      /** The CSRF middleware refused a server function call with 403. */
+      readonly event: "serverfn.csrf-refused";
+      readonly requestId: RequestId;
+      readonly decidedBy: CsrfDecider;
+      /** The `Sec-Fetch-Site` value, only when it is one of the four defined ones. */
+      readonly fetchSite?: FetchSite | undefined;
+      readonly status: 403;
+    }
+  | {
       /** A picker could not read the CDR. */
       readonly event: "pickers.read-failed";
       readonly requestId: RequestId;
@@ -143,6 +158,7 @@ const LEVELS = {
   "proxy.token-refused": "info",
   "token.client-auth-failed": "info",
   "server.unexpected-error": "error",
+  "serverfn.csrf-refused": "info",
   "pickers.read-failed": "warn",
   "cdr.version-unknown": "warn",
   "remote-cdr.test-network": "warn",
@@ -169,6 +185,8 @@ function messageOf(event: LogEvent): string {
       return "the token endpoint refused the client";
     case "server.unexpected-error":
       return "the request failed with an unexpected error; the server answered 500";
+    case "serverfn.csrf-refused":
+      return "a server function call came from outside the launcher's own pages; the server answered 403";
     case "pickers.read-failed":
       return "a picker could not read the CDR";
     case "cdr.version-unknown":

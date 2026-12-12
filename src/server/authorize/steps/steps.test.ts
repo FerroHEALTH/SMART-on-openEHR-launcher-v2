@@ -458,6 +458,64 @@ describe("POST {iss}/auth/steps: refusals change nothing", () => {
     expect(toStepsResponse(result, "POST").status).toBe(403);
   });
 
+  it("refuses a form from the same site but another origin (Fetch Metadata §2.3)", async () => {
+    const b = await browser(stepsInput());
+    const signIn = view(await b.get());
+    const result = await b.post(
+      { step_token: signIn.token, user: "practitioner-01" },
+      { "sec-fetch-site": "same-site" },
+    );
+    expect(result.outcome).toMatchObject({ kind: "refused" });
+    expect(toStepsResponse(result, "POST").status).toBe(403);
+  });
+
+  it("refuses a form with Origin: null from another site", async () => {
+    const b = await browser(stepsInput());
+    const signIn = view(await b.get());
+    const result = await b.post(
+      { step_token: signIn.token, user: "practitioner-01" },
+      { "sec-fetch-site": "cross-site", origin: "null" },
+    );
+    expect(result.outcome).toMatchObject({ kind: "refused" });
+  });
+
+  it.each([
+    [
+      "Sec-Fetch-Site: none, a reload or the user's own action (Fetch Metadata §4.3)",
+      {
+        "sec-fetch-site": "none",
+      },
+    ],
+    [
+      "Origin: null, which the page's own no-referrer policy sends",
+      {
+        "sec-fetch-site": "same-origin",
+        origin: "null",
+      },
+    ],
+    ["Origin: null without Fetch Metadata", { origin: "null" }],
+  ])("accepts a form with %s and a valid step token", async (_name, headers) => {
+    const b = await browser(stepsInput());
+    const signIn = view(await b.get());
+    const result = await b.post({ step_token: signIn.token, user: "practitioner-01" }, headers);
+    expect(status(result)).toBe(200);
+    expect(view(result).step).toBe("consent");
+  });
+
+  it.each([
+    ["Sec-Fetch-Site: none", { "sec-fetch-site": "none" }],
+    ["Origin: null", { origin: "null" }],
+  ])(
+    "refuses a form with %s whose step token is bound to another CSRF cookie",
+    async (_name, headers) => {
+      const b = await browser(stepsInput());
+      const signIn = view(await b.get());
+      b.jar.set(CSRF_COOKIE, "A".repeat(43));
+      const result = await b.post({ step_token: signIn.token, user: "practitioner-01" }, headers);
+      expect(status(result)).toBe(403);
+    },
+  );
+
   it("refuses a form whose Origin is another origin", async () => {
     const b = await browser(stepsInput());
     const signIn = view(await b.get());
