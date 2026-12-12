@@ -102,7 +102,11 @@ describe("createCdrClient", () => {
     );
     expect(error).toMatchObject({ kind: "refused-credential", status: 401 });
     expect(error.message).toContain("The configured CDR asks for a login");
-    expect(error.message).toContain("Run `pnpm configure` and give the CDR user and password");
+    expect(error.message).toContain(
+      "Set CDR_AUTH=basic with CDR_USERNAME, and CDR_PASSWORD or CDR_PASSWORD_FILE.",
+    );
+    // The message holds in the image too, which has no pnpm and no .env.
+    expect(error.message).not.toContain("pnpm");
     expect(error.message).not.toContain(HEADER);
   });
 

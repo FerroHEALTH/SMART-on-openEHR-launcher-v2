@@ -21,8 +21,6 @@
   lands:
   - with the release pipeline (#33): Release, Signed releases, SLSA Build L3;
   - with the OCI image (#31) and the release pipeline (#33): GHCR image;
-  - with the deploy (#34): replace "public instance: coming soon" with a
-    live status badge for https://launch.ferrohealth.eu;
   - a coverage service badge and OpenSSF Best Practices only once the
     project is registered with them.
 -->
@@ -31,7 +29,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/FerroHEALTH/SMART-on-openEHR-launcher-v2/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/github/actions/workflow/status/FerroHEALTH/SMART-on-openEHR-launcher-v2/docs.yml?branch=main&logo=astro&logoColor=white&label=docs)](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTEyIDN2MThNNyAyMWgxME00IDdoMTZNNCA3TDEgMTRhMyAzIDAgMCAwIDYgMFpNMjAgN2wtMyA3YTMgMyAwIDAgMCA2IDBaIi8%2BPC9zdmc%2B)](LICENSE)
-[![Public instance: coming soon](https://img.shields.io/badge/public%20instance-coming%20soon-lightgrey?logo=googlechrome&logoColor=white)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4)
+[![Public instance](https://img.shields.io/website?url=https%3A%2F%2Flaunch.ferrohealth.eu%2Fhealthz&label=public%20instance&logo=googlechrome&logoColor=white)](https://launch.ferrohealth.eu)
 
 **Security and supply chain**<br>
 [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2?label=openssf%20scorecard&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTEyIDJsOCAzdjZjMCA1LTMuNSA5LjUtOCAxMS00LjUtMS41LTgtNi04LTExVjVaTTguNSAxMmwyLjUgMi41IDQuNS01Ii8%2BPC9zdmc%2B)](https://scorecard.dev/viewer/?uri=github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2)
