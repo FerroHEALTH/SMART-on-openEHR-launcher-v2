@@ -486,6 +486,16 @@ self_test() {
     chmod 600 "$work/lane/unreadable.log"
     rm "$work/lane/unreadable.log"
   fi
+
+  # The last check stands alone: with a redaction that cleans nothing, the scrub fails.
+  printf '%s\n' "$secret" > "$work/lane/client-secret"
+  printf 'secret %s\n' "$secret" > "$work/lane/missed.log"
+  redact() { :; }
+  if scrub "$work/lane" > "$work/out" 2>&1; then
+    st_fail "a file that still holds the secret passed"
+  fi
+  grep -qF 'missed.log' "$work/out" || st_fail "the refusal does not name the file that holds the secret"
+  rm "$work/lane/missed.log"
   echo "inferno-lane: self-test passed."
 }
 

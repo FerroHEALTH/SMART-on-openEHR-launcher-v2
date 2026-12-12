@@ -44,7 +44,8 @@ describe("a page with Referrer-Policy: no-referrer calls no server function", ()
       .filter((file) => readFileSync(join(ROOT, file), "utf8").includes('"no-referrer"'))
       .sort();
     expect(found).toEqual(NO_REFERRER.map(([file]) => file).sort());
-  });
+    // It reads every source file under src/, which can pass the 5 s default under a full parallel run.
+  }, 20_000);
 
   it("serves the flow pages with a policy that runs no script", () => {
     const policy = directives(FLOW_PAGE_CSP);
