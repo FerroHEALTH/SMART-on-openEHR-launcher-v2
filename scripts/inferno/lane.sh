@@ -22,6 +22,15 @@
 #                                      four groups and compare the results
 #   scripts/inferno/lane.sh cache-key  the key of the kit's installed gems:
 #                                      the kit's commit and the Ruby image
+#   scripts/inferno/lane.sh self-test  the scrub below removes and redacts
+#                                      the run's secrets, and its check
+#                                      fails on a file that still holds one
+#
+# When `run` ends, however it ends, it scrubs LANE_DIR: it removes the kit's
+# raw results (they hold the run's inputs and outputs, the client's secret and
+# the tokens among them), the run's keys and the client's secret, redacts the
+# secret and every compact JWS or JWE in the files it keeps, and fails when a
+# file outside the kit's checkout still holds one.
 #
 # `run` needs docker with the compose plugin, node with the repository's
 # dependencies installed, git, openssl and jq; LANE_DIR, the directory for its
@@ -191,6 +200,73 @@ stop() {
   done
 }
 
+# A compact JWS (three parts) or JWE (five parts) whose header is JSON: the launcher's codes,
+# access, refresh and ID tokens and its sealed issuer codes all have this form.
+readonly jose_re='eyJ[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*){2,4}'
+
+# The files under DIR outside the kit's checkout that hold the run's secret, its HTTP Basic
+# credential or a compact JWS or JWE, one per line; exit 2 when a file cannot be read.
+leaked_files() {
+  local dir=$1 secret=$2 basic=$3 found="" more rc
+  if [[ -n "$secret" ]]; then
+    rc=0
+    found=$(grep -rlF --exclude-dir=kit -e "$secret" -e "$basic" "$dir") || rc=$?
+    [[ "$rc" -le 1 ]] || return 2
+  fi
+  rc=0
+  more=$(grep -rlE --exclude-dir=kit "$jose_re" "$dir") || rc=$?
+  [[ "$rc" -le 1 ]] || return 2
+  printf '%s\n%s\n' "$found" "$more" | grep -v '^$' | sort -u || true
+}
+
+# Replaces the run's secret, its HTTP Basic credential and every compact JWS or JWE in FILE.
+redact() {
+  SCRUB_SECRET=$2 SCRUB_BASIC=$3 perl -pi -e '
+    if (length $ENV{SCRUB_SECRET}) {
+      s/\Q$ENV{SCRUB_SECRET}\E/[redacted secret]/g;
+      s/\Q$ENV{SCRUB_BASIC}\E/[redacted secret]/g;
+    }
+    s/eyJ[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*){2,4}/[redacted token]/g' "$1"
+}
+
+# Removes from DIR what holds the run's secrets in the clear or unseals them (the kit's raw
+# results, the client's secret, the files that carry it, the run's keys), redacts the secret and
+# every compact JWS or JWE in the files it keeps, and fails when a file still holds one.
+scrub() {
+  local dir=$1 secret="" basic="" file leaked status=0
+  [[ -d "$dir" ]] || return 0
+  if [[ -f "$dir/client-secret" ]]; then
+    secret=$(tr -d '\n' < "$dir/client-secret")
+    basic=$(printf 'inferno-introspection:%s' "$secret" | openssl base64 -A)
+  fi
+  rm -f -- "$dir"/*_actual_results_*.json "$dir/client-secret" "$dir/introspection-auth-info.json" \
+    "$dir/introspection-header.txt" "$dir/launcher.key" "$dir/ca.key"
+  [[ ! -d "$dir/keys" ]] || rm -r -- "$dir/keys"
+  leaked=$(leaked_files "$dir" "$secret" "$basic") || status=$?
+  while IFS= read -r file; do
+    [[ -z "$file" ]] || redact "$file" "$secret" "$basic"
+  done <<< "$leaked"
+  leaked=$(leaked_files "$dir" "$secret" "$basic") || status=$?
+  if [[ "$status" -gt 1 ]]; then
+    echo "inferno-lane: a file in $dir cannot be read, so the lane cannot show that it holds no secret" >&2
+    return 1
+  fi
+  if [[ -n "$leaked" ]]; then
+    echo "inferno-lane: these files still hold the run's client secret or a token:" >&2
+    while IFS= read -r file; do echo "  $file" >&2; done <<< "$leaked"
+    return 1
+  fi
+  echo "inferno-lane: no file the lane leaves in $dir holds the run's client secret or a token"
+}
+
+# Stops the lane's containers and scrubs its directory; a scrub that fails fails the run.
+finish() {
+  local status=$?
+  stop
+  scrub "$LANE_DIR" || status=1
+  exit "$status"
+}
+
 # The run's CA and the TLS front's certificate it signs, the launcher's
 # sandbox keys and the symmetric client's secret: made for this run and never
 # kept. The CA's key is removed once it has signed.
@@ -315,12 +391,12 @@ report() {
 
 run() {
   : "${LANE_DIR:?the lane directory}" "${INFERNO_GEMS:?the directory of the gems of the kit}"
-  local started status=0 session
+  local started status=0 session secret
   started=$(date +%s)
   check
   mkdir -p "$LANE_DIR" "$INFERNO_GEMS"
   kit_checkout
-  trap stop EXIT
+  trap finish EXIT
   make_keys
   # NOTE: inferno execute_script reads the expected results beside the script and writes the
   # actual results and their differences there.
@@ -334,6 +410,10 @@ run() {
   # session, which change on every run.
   "$docker" exec -w /kit inferno-lane-kit bundle exec inferno execute_script --allow-commands \
     --no-compare-messages --no-compare-result-message /lane/smart_stu2_2.yaml > "$LANE_DIR/execute.log" 2>&1 || status=$?
+  # The job's log is public, so it shows the execution log with the secret and tokens redacted.
+  secret=$(tr -d '\n' < "$LANE_DIR/client-secret")
+  redact "$LANE_DIR/execute.log" "$secret" \
+    "$(printf 'inferno-introspection:%s' "$secret" | openssl base64 -A)"
   cat "$LANE_DIR/execute.log"
   session=$(grep -oE 'Session created: [A-Za-z0-9_-]+' "$LANE_DIR/execute.log" | head -1 | cut -d' ' -f3 || true)
   [[ -n "$session" ]] || session=$(grep -oE '/smart_stu2_2/[A-Za-z0-9_-]+' "$LANE_DIR/execute.log" | head -1 | cut -d/ -f3 || true)
@@ -350,19 +430,72 @@ run() {
   echo "inferno-lane: the lane ran in $(($(date +%s) - started)) s"
   if [[ "$status" -ne 0 ]]; then
     echo "inferno-lane: the results differ from inferno/smart_stu2_2_expected.json (execute_script exit $status);" \
-      "the actual results and a CSV of the differences are in the run's directory" >&2
+      "the CSV of the differences is in the run's directory and the job's artifact" >&2
     echo "inferno-lane: a test that got worse is a regression to fix; one that got better is recorded in the expected results" >&2
     return 1
   fi
   echo "inferno-lane: every test and group answered as inferno/smart_stu2_2_expected.json records"
 }
 
+# The scrub on a lane directory made up for the test: what it must remove, redact and keep, and
+# a check that fails on a file it could not clean.
+self_test() {
+  local work secret token basic out
+  work=$(mktemp -d)
+  trap 'rm -r -- "$work"' RETURN
+  secret=$(openssl rand -hex 24)
+  basic=$(printf 'inferno-introspection:%s' "$secret" | openssl base64 -A)
+  token='eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln'
+  st_fail() {
+    echo "inferno-lane: self-test failed: $1" >&2
+    exit 1
+  }
+  mkdir -p "$work/lane/keys" "$work/lane/kit"
+  printf '%s\n' "$secret" > "$work/lane/client-secret"
+  printf '{"client_secret":"%s"}\n' "$secret" > "$work/lane/introspection-auth-info.json"
+  printf 'Authorization: Basic %s' "$basic" > "$work/lane/introspection-header.txt"
+  printf '[{"inputs":[{"value":"%s"}],"outputs":[{"value":"%s"}]}]\n' "$secret" "$token" \
+    > "$work/lane/smart_stu2_2_actual_results_2026-12-12.json"
+  echo 'seal key' > "$work/lane/keys/seal-key"
+  printf 'token %s.eyJ.x.y secret %s basic %s\nkept line\n' "$token" "$secret" "$basic" \
+    > "$work/lane/execute.log"
+  printf '[{"test_id":"a","result":"pass","result_message":"got %s"}]\n' "$token" \
+    > "$work/lane/results.json"
+  printf 'eyJhbGciOiJub25lIn0.eyJ9.\n' > "$work/lane/kit/smart_jwks.json"
+
+  scrub "$work/lane" > "$work/out" 2>&1 || st_fail "a directory it can clean failed: $(cat "$work/out")"
+  for out in client-secret introspection-auth-info.json introspection-header.txt \
+    smart_stu2_2_actual_results_2026-12-12.json keys; do
+    [[ ! -e "$work/lane/$out" ]] || st_fail "the scrub kept $out"
+  done
+  if grep -rqF -e "$secret" -e "$basic" -e 'eyJhbGciOiJSUzI1NiJ9' "$work/lane/execute.log" "$work/lane/results.json"; then
+    st_fail "a kept file still holds the secret or a token"
+  fi
+  grep -qxF 'kept line' "$work/lane/execute.log" || st_fail "the scrub lost a line without a secret"
+  grep -qF 'eyJhbGciOiJub25lIn0' "$work/lane/kit/smart_jwks.json" || st_fail "the scrub changed the kit's checkout"
+
+  printf '%s\n' "$secret" > "$work/lane/client-secret"
+  printf 'secret %s\n' "$secret" > "$work/lane/unreadable.log"
+  chmod 000 "$work/lane/unreadable.log"
+  if [[ -r "$work/lane/unreadable.log" ]]; then
+    rm "$work/lane/unreadable.log"
+  elif scrub "$work/lane" > "$work/out" 2>&1; then
+    st_fail "a file the scrub cannot read passed"
+  else
+    grep -qF 'cannot be read' "$work/out" || st_fail "the refusal of an unreadable file names no reason"
+    chmod 600 "$work/lane/unreadable.log"
+    rm "$work/lane/unreadable.log"
+  fi
+  echo "inferno-lane: self-test passed."
+}
+
 case "${1:-}" in
   check) check ;;
   run) run ;;
   cache-key) cache_key ;;
+  self-test) self_test ;;
   *)
-    echo "usage: scripts/inferno/lane.sh check|run|cache-key" >&2
+    echo "usage: scripts/inferno/lane.sh check|run|cache-key|self-test" >&2
     exit 2
     ;;
 esac
