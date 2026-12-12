@@ -26,7 +26,8 @@
 # `run` needs docker with the compose plugin, node with the repository's
 # dependencies installed, git, openssl and jq; LANE_DIR, the directory for its
 # files and logs; INFERNO_GEMS, the directory the kit's gems are installed in
-# (a cache may restore it: a cold install builds nokogiri from source); and
+# (a cache may restore it; on arm64 Linux, which the kit's Gemfile.lock does
+# not lock, a cold install builds nokogiri from source); and
 # ports 4567, 6379, 8095 and 9445 free on the loopback interface.
 # LAUNCHER_IMAGE names a built launcher image; without it compose builds one.
 # INFERNO_KIT names a checkout of the kit at the pinned commit; without it the

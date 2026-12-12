@@ -57,9 +57,8 @@ jobs:
       - name: Name the cache of the kit's gems
         id: gems
         run: echo "key=$(bash scripts/inferno/lane.sh cache-key)" >> "$GITHUB_OUTPUT"
-      # A cold install builds nokogiri from source, since the kit's
-      # Gemfile.lock locks no Linux platform; the cache holds the gems of the
-      # pinned kit in the pinned Ruby image.
+      # The cache holds the gems of the pinned kit in the pinned Ruby image,
+      # so a run does not install them from rubygems.org again.
       - name: Restore the kit's gems
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
