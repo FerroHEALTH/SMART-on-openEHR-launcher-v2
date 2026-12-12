@@ -27,9 +27,15 @@ export interface ResolvedContext {
   readonly episodeId?: EpisodeId;
 }
 
-/** What the request still needs, or the user and context a code can be issued for. */
+/** What the request still needs, the user and context a code can be issued for, or a refusal. */
 export type Resolution =
   | { readonly kind: "ready"; readonly user: SignedInUser; readonly context: ResolvedContext }
+  | {
+      /** A skipped sign-in that the request asks to repeat, which no page can do. */
+      readonly kind: "refused";
+      readonly error: "login_required";
+      readonly description: string;
+    }
   | {
       readonly kind: "steps";
       readonly steps: readonly InteractionStep[];
@@ -56,6 +62,8 @@ export interface FlowProgress {
 /** What {@link resolveInteraction} decides from. */
 export interface InteractionInput {
   readonly options: InteractiveOptions;
+  /** When the launch options were sealed; a skipped sign-in happens at this instant. */
+  readonly issuedAt?: number | undefined;
   readonly clientId: string;
   readonly granted: ScopeSet;
   /** The context of an embedded launch, from its `launch` value. */
@@ -88,14 +96,45 @@ export function ehrFits(options: InteractiveOptions, ehrId: EhrId): boolean {
   return options.ehrIds.length === 0 || options.ehrIds.includes(ehrId);
 }
 
-function signedIn(input: InteractionInput, clock: Clock): SignedInUser | undefined {
-  const { options, session, oidc, progress } = input;
-  if (options.skipLogin) {
-    // NOTE: launch options checked by the codec: skipLogin names exactly one user; the
-    // simulated sign-in then happens without a page, so it is a fresh authentication.
-    const user = options.userType === "patient" ? options.ehrIds[0] : options.practitionerIds[0];
-    return user === undefined ? undefined : { account: user, authTime: clock.now() };
+type SignIn = SignedInUser | undefined | Extract<Resolution, { readonly kind: "refused" }>;
+
+/**
+ * Returns the user of a skipped sign-in: the one user the launch options name, signed in once
+ * when the options were sealed (no specification governs a simulated sign-in: our own design).
+ */
+function skippedSignIn(input: InteractionInput, clock: Clock): SignIn {
+  const { options, oidc, issuedAt } = input;
+  // NOTE: launch options checked by the codec: skipLogin names exactly one user.
+  const account = options.userType === "patient" ? options.ehrIds[0] : options.practitionerIds[0];
+  if (account === undefined || issuedAt === undefined) {
+    throw new Error(
+      "a skipped sign-in needs one user and the instant its launch options were sealed",
+    );
   }
+  // NOTE: OpenID Connect Core 1.0 §3.1.2.1 and §3.1.2.6: prompt=login and a passed max_age ask
+  // for a new authentication, which a skipped sign-in shows no page for: login_required.
+  if (oidc?.login === true) {
+    return refusedLogin(
+      oidc.maxAge === 0
+        ? "max_age=0 asks for a new sign-in, but the launch options skip the sign-in"
+        : "prompt asks for a new sign-in, but the launch options skip the sign-in",
+    );
+  }
+  const age = clock.now() - issuedAt;
+  if (oidc?.maxAge !== undefined && age > oidc.maxAge) {
+    return refusedLogin(
+      `max_age=${oidc.maxAge}, but the skipped sign-in happened ${age} seconds ago, when the launch options were issued; launch again for a newer sign-in`,
+    );
+  }
+  return { account, authTime: issuedAt };
+}
+
+const refusedLogin = (description: string) =>
+  ({ kind: "refused", error: "login_required", description }) as const;
+
+function signedIn(input: InteractionInput, clock: Clock): SignIn {
+  const { options, session, oidc, progress } = input;
+  if (options.skipLogin) return skippedSignIn(input, clock);
   if (session === undefined || session.userType !== options.userType) return undefined;
   if (!userFits(options, session.user)) return undefined;
   // NOTE: OpenID Connect Core 1.0 §3.1.2.1: a sign-in on this request's own page meets prompt=login
@@ -137,10 +176,14 @@ function has(granted: ScopeSet, scope: string): boolean {
  *
  * SMART on openEHR, "Context Selection", places a picker after consent; a standalone
  * `launch/patient` asks for an EHR, and `launch/episode` for an episode.
+ *
+ * @throws Error when the options skip sign-in and `issuedAt` is absent, a defect of the caller.
  */
 export function resolveInteraction(input: InteractionInput, clock: Clock): Resolution {
   const { options, granted, progress } = input;
-  const user = signedIn(input, clock);
+  const signIn = signedIn(input, clock);
+  if (signIn !== undefined && "kind" in signIn) return signIn;
+  const user = signIn;
   const steps: InteractionStep[] = [];
   if (user === undefined) steps.push("sign-in");
   if (!consented(input, user)) steps.push("consent");

@@ -574,7 +574,8 @@ switch happens without a page.
   pickers are pages inside the flow, each skippable from the launch
   options, and each says it is a simulation. A request that needs one is
   redirected to `{iss}/auth/steps` with its own parameters. Sign-in counts
-  as done when the options skip it (a fresh sign-in of their one user) or a
+  as done when the options skip it (their one user, signed in once when the
+  options were issued, D12) or a
   session cookie names a user the options offer; consent when the options
   skip it or the session records this client with scopes that cover the
   grant. Our own design. The rest of this bullet is the design of the
@@ -617,7 +618,20 @@ switch happens without a page.
     hours, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`), keeping the
     consents of the same user; Allow adds this client and the granted scope
     to it, at most 64 consents. When the options skip sign-in no session is
-    written, so a later `prompt=none` there answers `consent_required`.
+    written: the skipped sign-in stands in for it (D12).
+  - **A skipped sign-in (D12).** It simulates a user who is already signed
+    in to the EHR when the launch starts. The authentication happens once,
+    at the `iat` of the sealed artefact whose options govern: the `launch`
+    value of an embedded launch, otherwise the `/sim/{code}` options code.
+    `auth_time` is that instant in the code and in every token of the
+    launch (`oidc core §2`). No sign-in page can be shown, so `prompt=login`,
+    `select_account` and `max_age=0`, and a `max_age` that has passed since
+    that instant, answer `login_required` (`oidc core §3.1.2.1`,
+    `§3.1.2.6`); `max_age` itself passes when the elapsed seconds equal it.
+    `prompt=none` then needs only consent: it answers with a code when the
+    options skip consent too, and `consent_required` otherwise. A launch
+    for a newer `auth_time` is launched again. No specification governs a
+    simulated sign-in: our own design (decided on #252).
   - **Consent screen.** Each granted scope in plain language (the letters
     as verbs, template and query ids percent-decoded, each wildcard
     explained and flagged as broad), the scopes narrowed by the
@@ -709,7 +723,7 @@ switch happens without a page.
   ignore an unknown parameter). With `prompt=none` the server "MUST NOT
   display any authentication or consent user interface pages" (`oidc core
   §3.1.2.1`):
-  - no valid session cookie: `login_required`;
+  - no valid session cookie and no skipped sign-in (D12): `login_required`;
   - an `id_token_hint` must verify against the launcher's keys, carry this
     `iss`, list the requesting `client_id` in `aud` and name the `sub` of
     the session's user (section 3.11); an expired hint is accepted, since it describes a past session;
@@ -2347,6 +2361,7 @@ asserted negative test.
 | a grant type other than `authorization_code` and `refresh_token` | `unsupported_grant_type` | `rfc6749 §5.2` | 3.5 |
 | the RFC 7523 §2.1 JWT bearer grant | `unsupported_grant_type` | `sal client-confidential-asymmetric` uses §2.2 only | 3.5 |
 | `prompt=none` with no session, a foreign hint, missing consent or a needed picker | `login_required`, `consent_required`, `interaction_required` | `oidc core §3.1.2.1`, `§3.1.2.6` | 3.4 |
+| a skipped sign-in with `prompt=login`, `select_account`, `max_age=0` or a `max_age` passed since the launch options were issued | `login_required` | `oidc core §3.1.2.1`, `§3.1.2.6`; D12 | 3.4 |
 | a proxy call with no token, a bad token, a token of a revoked grant, a scope that does not cover it, another EHR under `patient/` | 401, 403 | `rfc6750 §3`; `rfc6749 §4.1.2`; `sal app-launch` | 3.9, 3.10 |
 | a composition write whose template the proxy cannot read (canonical XML, differing template headers) under a template pattern; a read at `version_at_time` under one | 403 naming `composition-*` | `its-rest docs/overview/Requests_and_responses.md`; our own design | 3.10 |
 | EHR creation, EHR_STATUS, directory and contribution writes, lookup by subject, Demographic and Admin APIs | 403 | no family names them | 3.10 |
@@ -2444,6 +2459,7 @@ corrected D6, S4 and S7 and changed P1.
 | D9: `aud` is accepted as the issuer or the `org.openehr.rest` base; the token's `aud` is the base, plus the UserInfo endpoint with `openid` (T7) | `sal app-launch`; `rfc9068 §3`, `§4`; `rfc9700 §2.3`; our own design | none |
 | D10: one `launch` format, base64url JSON with a sealed `__launch` member; `launch-base64-json` always advertised | `soe master09`; `rfc7515 §2`; `sal scopes-and-launch-context` (Extensibility) | none |
 | D11: two client modes: registered (exact `redirect_uri`, the registered credential, granting narrowed to the registration) and open (any `client_id` as a public client, the presented `https` or loopback `http` `redirect_uri` bound into the code) | `rfc6749 §3.1.2`, `§3.1.2.2`, `§4.1.3`; `rfc9700 §4.1.3`; no specification governs open mode: our own design | decided 2026-12-11 on #16 |
+| D12: a skipped sign-in authenticates its one user once, at the `iat` of the governing launch options code or `launch` value; that instant is `auth_time` on every token of the launch, `prompt=none` needs only consent, and `prompt=login`, `select_account`, `max_age=0` or a passed `max_age` answer `login_required` | `oidc core §2`, `§3.1.2.1`, `§3.1.2.6`; the simulated sign-in is our own design | decided 2026-12-12 on #252 |
 | T1: a public client sends `client_id` (required at the code exchange, optional at refresh) and no credential; a credential from it is `invalid_client`; two methods are `invalid_request` | `rfc6749 §2.3`, `§3.2.1`, `§4.1.3`; `sal app-launch` | decided on #15 (owner delegated), 2026-12-11 |
 | T2: a code is spent only on a successful exchange; a spent code presented again revokes its refresh family (family id = the code's `jti`); its access tokens answer inactive at introspection (I3) | `rfc6749 §4.1.2`; the order and the family are our own design | decided on #15 (owner delegated), 2026-12-11 |
 | T3: refresh rotates; the new refresh token keeps the original scope, the access token carries the narrowed one; no `id_token` on refresh | `rfc6749 §6`; `rfc9700 §4.14.2`; `oidc core §12.2` | decided on #15 (owner delegated), 2026-12-11 |

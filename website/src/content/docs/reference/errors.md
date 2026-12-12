@@ -28,6 +28,7 @@ from OpenID Connect Core 1.0 §3.1.2.6.
 | `invalid_scope` | a malformed scope, letters outside the ceiling, `patient/` without a launch scope ([Scopes](../scopes/)) |
 | `unsupported_response_type` | a `response_type` other than `code` |
 | `login_required`, `consent_required`, `interaction_required` | `prompt=none` when a screen would be needed |
+| `login_required` | `prompt=login`, `max_age=0` or a passed `max_age` when the launch options skip sign-in |
 | `access_denied` | the simulated user chose Deny on the consent screen |
 | `invalid_grant` | an expired, spent or foreign code, a `redirect_uri` or `client_id` that does not match the code, a wrong `code_verifier`, a spent or revoked refresh token |
 | `invalid_client` | a public client that presents a credential, a wrong or missing client secret, a client assertion that fails its checks, a confidential client that uses the method of another type |

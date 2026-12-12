@@ -104,17 +104,30 @@ export interface LaunchContext {
 /** A decoded `launch` value: the sealed options and the sealed context. */
 export interface DecodedLaunch extends LaunchContext {
   readonly options: EhrLaunchOptions;
+  /** When the value was sealed: its `iat` (RFC 7519 §4.1.6), the instant of a skipped sign-in. */
+  readonly issuedAt: number;
+}
+
+/** A decoded launch options code: its options and when it was sealed. */
+export interface DecodedOptionsCode {
+  readonly options: LaunchOptions;
+  /** When the code was sealed: its `iat` (RFC 7519 §4.1.6), the instant of a skipped sign-in. */
+  readonly issuedAt: number;
 }
 
 const COMPACT_JWE =
   /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
-const sealedOptionsClaims = z.strictObject({ opt: z.unknown(), iat: z.int(), exp: z.int() });
+const sealedOptionsClaims = z.strictObject({
+  opt: z.unknown(),
+  iat: z.int().nonnegative(),
+  exp: z.int(),
+});
 const sealedLaunchClaims = z.strictObject({
   opt: z.unknown(),
   ctx: z.strictObject({ ehrId: ehrIdSchema, episodeId: episodeIdSchema.optional() }),
-  iat: z.int(),
+  iat: z.int().nonnegative(),
   exp: z.int(),
 });
 
@@ -210,6 +223,19 @@ export async function decodeOptionsCode(
   code: string,
   clock: Clock,
 ): Promise<Result<LaunchOptions, LaunchDecodeError>> {
+  const opened = await openOptionsCode(sealing, code, clock);
+  return opened.ok ? ok(opened.value.options) : opened;
+}
+
+/**
+ * Opens a launch options code as {@link decodeOptionsCode} does, and returns its options with the
+ * instant it was sealed.
+ */
+export async function openOptionsCode(
+  sealing: SealingKeys,
+  code: string,
+  clock: Clock,
+): Promise<Result<DecodedOptionsCode, LaunchDecodeError>> {
   if (code.length > OPTIONS_CODE_MAX_OCTETS) {
     return err(tooLarge("options code", code.length, OPTIONS_CODE_MAX_OCTETS));
   }
@@ -217,7 +243,8 @@ export async function decodeOptionsCode(
   if (!payload.ok) return payload;
   const claims = claimsOf(sealedOptionsClaims, payload.value, "options code");
   if (!claims.ok) return claims;
-  return parseLaunchOptions(claims.value.opt);
+  const options = parseLaunchOptions(claims.value.opt);
+  return options.ok ? ok({ options: options.value, issuedAt: claims.value.iat }) : options;
 }
 
 /**
@@ -394,9 +421,10 @@ export async function decodeLaunchValue(
       description: `launch seals the options of a ${options.value.launchType} launch, not an ehr launch`,
     });
   }
+  const issuedAt = claims.value.iat;
   return ok(
     ctx.episodeId === undefined
-      ? { options: options.value, ehrId: ctx.ehrId }
-      : { options: options.value, ehrId: ctx.ehrId, episodeId: ctx.episodeId },
+      ? { options: options.value, ehrId: ctx.ehrId, issuedAt }
+      : { options: options.value, ehrId: ctx.ehrId, episodeId: ctx.episodeId, issuedAt },
   );
 }
