@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# The Inferno execution script of the lane (scripts/inferno/lane.sh), after the
+# one of FerroHEALTH/FerroSMART, relicensed Apache-2.0 by its owner:
+# `inferno execute_script` (inferno_core 1.4.3) creates one `smart_stu2_2`
+# session and runs the four groups of the suite against the launcher behind
+# its TLS front. The run fails unless every test and group ends as
+# smart_stu2_2_expected.json records; inferno/exceptions.tsv says why each one
+# that does not pass does not. The lane copies this file and the expected
+# results into its run directory, which the kit's container mounts at /lane,
+# and writes there each value made for the run: the `/sim/{code}` issuers
+# (scripts/inferno/issuer.ts), the symmetric client's auth info and the
+# introspection request's Authorization header.
+#
+# The scopes are SMART on openEHR scopes ("Scopes"): the kit's default
+# `patient/*.read` is a SMART v1 scope, which the launcher refuses. No group
+# asks for `fhirUser`, which names a FHIR resource SMART on openEHR has none
+# of, so the kit skips its fhirUser tests.
+
+sessions:
+  - suite: smart_stu2_2
+
+comparison_config:
+  expected_results_file: smart_stu2_2_expected.json
+
+steps:
+  - state_description: Session created
+    status: created
+    timeout: 300
+    start_run:
+      runnable: "1"
+      inputs:
+        url: "@/lane/standalone-url"
+        standalone_smart_auth_info:
+          auth_type: public
+          use_discovery: "true"
+          client_id: inferno-standalone
+          requested_scopes: launch/patient openid offline_access patient/composition-*.rs
+          pkce_support: enabled
+          pkce_code_challenge_method: S256
+          auth_request_method: GET
+    action_description: Run group 1, Standalone Launch, with the kit's public client
+
+  - state_description: Waiting at 1.2.02, the authorization server redirects the browser to the app
+    status: waiting
+    last_completed: "1.2.02"
+    timeout: 300
+    command: /repo/scripts/inferno/authorize.sh '{wait_outputs.authorization_url}'
+    action_description: Follow the authorization request back to the kit
+
+  - state_description: Group 1 Standalone Launch finished
+    status: done
+    last_completed: "1"
+    timeout: 300
+    start_run:
+      runnable: "2"
+      inputs:
+        # An EHR launch uses the plain issuer; its options travel sealed in `launch`.
+        url: https://launcher.localhost:9445
+        ehr_smart_auth_info:
+          auth_type: public
+          use_discovery: "true"
+          client_id: inferno-ehr
+          requested_scopes: launch openid offline_access patient/composition-*.rs
+          pkce_support: enabled
+          pkce_code_challenge_method: S256
+          auth_request_method: GET
+    action_description: Run group 2, EHR Launch, with an open public client
+
+  - state_description: Waiting at 2.2.01, the EHR opens the app's launch URI
+    status: waiting
+    last_completed: "2.2.01"
+    timeout: 300
+    command: /repo/scripts/inferno/ehr-launch.sh '{wait_outputs.launch_uri}' '{wait_outputs.target_iss}'
+    action_description: Ask the launcher for an EHR launch and open the kit's launch URI with it
+
+  - state_description: Waiting at 2.2.04, the authorization server redirects the browser to the app
+    status: waiting
+    last_completed: "2.2.04"
+    timeout: 300
+    command: /repo/scripts/inferno/authorize.sh '{wait_outputs.authorization_url}'
+    action_description: Follow the authorization request back to the kit
+
+  - state_description: Group 2 EHR Launch finished
+    status: done
+    last_completed: "2"
+    timeout: 300
+    start_run:
+      runnable: "3"
+      inputs:
+        url: "@/lane/backend-url"
+        backend_services_smart_auth_info:
+          auth_type: backend_services
+          use_discovery: "true"
+          client_id: inferno-backend
+          requested_scopes: system/composition-*.rs
+          encryption_algorithm: ES384
+    action_description: Run group 3, Backend Services, with the kit's ES384 key
+
+  - state_description: Group 3 Backend Services finished
+    status: done
+    last_completed: "3"
+    timeout: 300
+    start_run:
+      runnable: "4"
+      inputs:
+        url: "@/lane/introspection-url"
+        standalone_smart_auth_info: "@/lane/introspection-auth-info.json"
+        custom_authorization_header: "@/lane/introspection-header.txt"
+    action_description: Run group 4, Token Introspection, with the kit's symmetric client
+
+  - state_description: Waiting at 4.1.2.02, the authorization server redirects the browser to the app
+    status: waiting
+    last_completed: "4.1.2.02"
+    timeout: 300
+    command: /repo/scripts/inferno/authorize.sh '{wait_outputs.authorization_url}'
+    action_description: Follow the authorization request back to the kit
+
+  - state_description: Group 4 Token Introspection finished
+    status: done
+    last_completed: "4"
+    action: END_SCRIPT
+    action_description: End the script
