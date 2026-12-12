@@ -10,6 +10,21 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12
+
+### Added
+
+- A link to the launcher or its documentation shows a preview with an image when you share it: the home page carries a canonical URL, Open Graph tags and an X card built from `LAUNCHER_ORIGIN`, and both sites have a theme colour, an apple-touch icon and a web app manifest (#224).
+- The launcher serves `/robots.txt` and `/sitemap.xml` from `LAUNCHER_ORIGIN`, and every answer but the home page carries `X-Robots-Tag: noindex`, so the authorize steps, `/sim/*`, the sample app, the proxy and the OAuth endpoints stay out of search results (#224).
+
+### Changed
+
+- The documentation site uses the launcher's FerroHEALTH colours in light and dark: the slate greys, the slate-blue accent and the `#3f6070` theme colour, so the docs look like the launcher they describe (#227).
+
+### Fixed
+
+- The documentation site shows its full title on a phone, where it was cut off: below 800 px it uses a smaller size and wraps to a second line when it needs to.
+
 ## [0.5.0] - 2026-12-12
 
 ### Changed
@@ -150,7 +165,8 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 - Every server route answers a method it does not support with 405 and an `Allow` header, and a method HTTP does not define with 501, instead of the launcher's HTML page with 200; `HEAD` answers as `GET` without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS preflight on discovery, the key set, the style document and the token endpoint (RFC 9110 §9.1, §9.3.2, §9.3.7, §15.5.6).
   A `GET` of the token endpoint gets the same plain-text 405 as every other route, in place of a JSON body (#87).
 
-[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.2.0...v0.3.0
