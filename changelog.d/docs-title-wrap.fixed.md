@@ -1,0 +1,1 @@
+- The documentation site shows its full title on a phone, where it was cut off: below 800 px it uses a smaller size and wraps to a second line when it needs to.
