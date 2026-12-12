@@ -1,0 +1,1 @@
+- The Launch box on the launch form is part of the page at the end of the form; it no longer floats over the form, where it could hide options.

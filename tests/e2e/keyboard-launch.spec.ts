@@ -79,7 +79,7 @@ async function runQueryByKeyboard(page: Page, app: Target) {
 
 test.describe("keyboard-only launches (WCAG 2.2 SC 2.1.1)", () => {
   for (const width of [768, 1440]) {
-    test(`no control the launch page focuses sits under the sticky launch bar at ${width} px (SC 2.4.11)`, async ({
+    test(`no control the launch page focuses sits under a sticky element at ${width} px (SC 2.4.11)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 700 });
