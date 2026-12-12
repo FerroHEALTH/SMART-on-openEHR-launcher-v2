@@ -6,6 +6,7 @@ import type { ClientId } from "../../lib/launch/ids";
 import type { CdrProblemKind } from "../../lib/pickers/types";
 import { SUPPORTED_ITS_REST_VERSIONS } from "../cdr/its-rest-version";
 import { type Clock, systemClock } from "../clock";
+import { type LauncherRuntime, setupFixOf } from "../config/launcher-runtime";
 import type { ProxyEndpoint } from "../proxy/endpoints";
 
 /** The id of one request, made only by {@link newRequestId}, so a log line can tie to it. */
@@ -126,6 +127,8 @@ export type LogEvent =
        */
       readonly event: "startup.refused";
       readonly problems: readonly string[];
+      /** How the server runs, which decides the fix the message names. */
+      readonly runtime: LauncherRuntime;
     }
   | { readonly event: "startup.check-failed"; readonly error: ErrorName };
 
@@ -146,9 +149,6 @@ const LEVELS = {
   "startup.refused": "error",
   "startup.check-failed": "error",
 } as const satisfies Record<LogEventName, LogLevel>;
-
-const SETUP_FIX =
-  "run `pnpm configure` to write .env, or change the variable in .env or the environment";
 
 const VERSION_HINT = "discovery leaves version out; set CDR_ITS_REST_VERSION to name the release";
 
@@ -177,7 +177,7 @@ function messageOf(event: LogEvent): string {
       return "remote CDR: using the installed test network";
     case "startup.refused": {
       const count = event.problems.length;
-      return `the launcher cannot start: ${count} configuration problem${count === 1 ? "" : "s"}; fix: ${SETUP_FIX}`;
+      return `the launcher cannot start: ${count} configuration problem${count === 1 ? "" : "s"}; fix: ${setupFixOf(event.runtime)}`;
     }
     case "startup.check-failed":
       return "the launcher cannot start: the configuration check failed";

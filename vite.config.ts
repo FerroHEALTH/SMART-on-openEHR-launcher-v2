@@ -99,7 +99,8 @@ function checkConfigBeforeDev(): Plugin {
         buildDefaults: { version: packageVersion(), revision: gitRevision() },
       });
       if (problems.length > 0) {
-        console.error(check.describeConfigProblems(problems));
+        // `pnpm dev` runs from a checkout, never from the image.
+        console.error(check.describeConfigProblems(problems, "local"));
         process.exit(1);
       }
     },

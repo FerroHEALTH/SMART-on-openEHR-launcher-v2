@@ -17,8 +17,9 @@ set -euo pipefail
 
 # The base sets PATH and SSL_CERT_FILE; docker/Dockerfile sets the others.
 # LAUNCHER_VERSION and LAUNCHER_REVISION name the build itself, from the
-# VERSION and REVISION build arguments, so they are no runtime configuration.
-readonly ALLOWED_ENV='PATH|SSL_CERT_FILE|NODE_ENV|HOST|PORT|LAUNCHER_VERSION|LAUNCHER_REVISION'
+# VERSION and REVISION build arguments, so they are no runtime configuration;
+# LAUNCHER_RUNTIME=image only tells the server it runs from the image.
+readonly ALLOWED_ENV='PATH|SSL_CERT_FILE|NODE_ENV|HOST|PORT|LAUNCHER_RUNTIME|LAUNCHER_VERSION|LAUNCHER_REVISION'
 readonly SECRET_WORDS='password|secret|seal-key|signing-key|cdr-password|private[-_]key|token'
 readonly SECRET_FILES='(^|/)(\.env(\.[^/]*)?|\.keys|\.e2e-keys|secrets|seal-key|signing-key[^/]*|cdr-password|[^/]*\.(pem|key|p12|pfx|jks))(/|$)'
 
@@ -89,7 +90,7 @@ self_test() {
   expect 1 check_env 'CDR_PASSWORD=hunter2'
   expect 1 check_env 'LAUNCHER_SEAL_KEY_FILE=/run/secrets/seal-key'
   expect 1 check_env 'PORTS=1'
-  expect 0 check_env $'LAUNCHER_VERSION=0.2.0\nLAUNCHER_REVISION=unknown'
+  expect 0 check_env $'LAUNCHER_RUNTIME=image\nLAUNCHER_VERSION=0.2.0\nLAUNCHER_REVISION=unknown'
   expect 1 check_env 'LAUNCHER_ORIGIN=https://launch.example.org'
   expect 0 check_history $'bazel build //common:passwd\nCOPY dir:abc in /app/.output\nENV NODE_ENV=production HOST=0.0.0.0 PORT=8080'
   expect 1 check_history 'COPY file:abc in /run/secrets/cdr-password'

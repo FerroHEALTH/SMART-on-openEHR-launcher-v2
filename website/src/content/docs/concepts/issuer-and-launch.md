@@ -68,6 +68,5 @@ that treats `launch` as opaque works unchanged, because it only echoes it.
 
 ## Status
 
-The sealed code, the `/sim/{code}` issuers and the `launch` value are built.
-The launch form that makes a code from your choices is
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
+The sealed code, the `/sim/{code}` issuers, the `launch` value and the
+launch form at `/` that makes a code from your choices are built.

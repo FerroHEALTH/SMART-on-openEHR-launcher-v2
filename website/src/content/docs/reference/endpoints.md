@@ -1,6 +1,6 @@
 ---
 title: Endpoints
-description: Every endpoint under an issuer, what is built today and what each answers.
+description: Every endpoint under an issuer and what each answers.
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
@@ -21,7 +21,7 @@ launcher's origin or a `/sim/{code}` issuer
 | SMART App Styling | `/smart-style/v1.json`, under the origin | built |
 | Introspection | `/auth/introspect` | built |
 | UserInfo | `/auth/userinfo`, `GET` and `POST` | built |
-| openEHR REST API (the proxy) | `/openehr/rest/v1` | [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
+| openEHR REST API (the proxy) | `/openehr/rest/v1` | built |
 
 The launcher's origin also answers `GET /healthz` with 200 `ok` once its
 configuration and keys have loaded, for a container health check.
@@ -86,8 +86,7 @@ confidential client's own method. It never lists `none`, because a
 `client_id` alone is refused, and RFC 8414 §2 leaves an omitted list to
 "other means", so the launcher always states it.
 
-When v0.3.0 is complete, the document of the public instance reads like
-this:
+The document of the public instance, running v0.3.0, reads like this:
 
 ```json
 {
@@ -105,6 +104,13 @@ this:
   "response_types_supported": ["code"],
   "response_modes_supported": ["query"],
   "code_challenge_methods_supported": ["S256"],
+  "scopes_supported": [
+    "openid", "profile", "launch", "launch/patient", "launch/episode",
+    "offline_access", "online_access",
+    "patient/composition-*.cruds", "patient/aql-*.rs",
+    "user/composition-*.cruds", "user/template-*.crud", "user/aql-*.cruds",
+    "system/composition-*.cruds", "system/template-*.crud", "system/aql-*.cruds"
+  ],
   "capabilities": [
     "launch-ehr", "launch-standalone", "authorize-post",
     "client-public", "client-confidential-symmetric", "client-confidential-asymmetric",
@@ -116,7 +122,9 @@ this:
   "services": {
     "org.openehr.rest": {
       "baseUrl": "https://launch.ferrohealth.eu/openehr/rest/v1",
-      "version": "1.1.0"
+      "description": "openEHR ITS-REST API of the configured CDR, behind the launcher's proxy. Tokens are signed with sandbox keys.",
+      "version": "1.1.0",
+      "documentation": "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0"
     }
   }
 }

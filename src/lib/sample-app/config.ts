@@ -24,9 +24,12 @@ export type SampleLaunchKind = "ehr" | "standalone";
 /**
  * Returns the scopes the sample app asks for.
  *
- * It asks for an episode and a refresh token too, so it can show both. The AQL scope is a `user/`
- * scope because the proxy refuses `patient/` AQL until it can show that a query stays in the EHR
- * in context (#23).
+ * It asks for an episode and a refresh token too, so it can show both. Its AQL scope is
+ * `user/aql-*.rs`, so the stored query and the AQL a developer types run as written. Under
+ * `patient/aql-*.rs` the proxy runs only a query it can show reads the EHR in context: the
+ * stored query call, `GET /query/{name}?ehr_id=`, binds no AQL parameter with `ehr_id` (ITS-REST
+ * 1.1.0 `docs/query/Request.md`, "About the ehr_id parameter"), so a stored query over
+ * `$ehr_id`, like any population query, would be refused with 403.
  */
 export function sampleAppScope(kind: SampleLaunchKind): string {
   // NOTE: SMART App Launch 2.2, "Scopes for requesting context data": `launch` in an EHR launch,

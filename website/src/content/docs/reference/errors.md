@@ -41,11 +41,9 @@ your `redirect_uri` with `error`, `error_description` and your `state`.
 
 ## Proxy and UserInfo errors
 
-From
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3),
-the proxy answers as RFC 6750 §3 defines, in the `WWW-Authenticate` header
-and the same fields in a JSON body. UserInfo, built today, answers its
-errors the same way.
+The proxy answers as RFC 6750 §3 defines, in the `WWW-Authenticate` header
+and the same fields in a JSON body. UserInfo answers its errors the same
+way.
 
 | Case | Status | `WWW-Authenticate` |
 |---|---|---|
@@ -77,7 +75,4 @@ your app's error handling.
 | `request-expired-token` | proxy | 401 `invalid_token` for an expired token |
 
 A backend service can choose `token-invalid-client`,
-`request-invalid-token` and `request-expired-token`. The launch options
-already accept these values; the authorize and token errors are built, and
-the proxy errors take effect in
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
+`request-invalid-token` and `request-expired-token`.

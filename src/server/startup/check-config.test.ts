@@ -70,6 +70,45 @@ describe("checkConfigAtStartup", () => {
     expect(stderr.text()).toContain("run `pnpm configure`");
   });
 
+  it("names the container's environment as the fix when LAUNCHER_RUNTIME=image, never pnpm or .env", async () => {
+    const stderr = captureStderr();
+    const { checkConfigAtStartup } = await import("./check-config");
+
+    await expect(
+      checkConfigAtStartup(
+        exitSpy(),
+        inputs({ ...validEnv, LAUNCHER_RUNTIME: "image", CDR_BASE_URL: "" }),
+      ),
+    ).rejects.toThrow("exit 1");
+    expect(stderr.lines()).toMatchObject([
+      {
+        event: "startup.refused",
+        runtime: "image",
+        problems: [
+          "CDR_BASE_URL is required: it names the ITS-REST root of the CDR, ending in /v1",
+        ],
+      },
+    ]);
+    const printed = stderr.text();
+    expect(printed).toContain(
+      "fix: set the variable in the container's environment, or put a secret in the file its _FILE variable names (a compose secret), then restart the container",
+    );
+    expect(printed).not.toContain("pnpm configure");
+    expect(printed).not.toContain(".env");
+  });
+
+  it("refuses a LAUNCHER_RUNTIME other than image and names the local fix", async () => {
+    const stderr = captureStderr();
+    const { checkConfigAtStartup } = await import("./check-config");
+
+    await expect(
+      checkConfigAtStartup(exitSpy(), inputs({ ...validEnv, LAUNCHER_RUNTIME: "docker" })),
+    ).rejects.toThrow("exit 1");
+    expect(stderr.lines()).toMatchObject([{ event: "startup.refused", runtime: "local" }]);
+    expect(stderr.text()).toContain("LAUNCHER_RUNTIME `docker` is not image");
+    expect(stderr.text()).toContain("run `pnpm configure`");
+  });
+
   it("prints every problem in one message", async () => {
     const stderr = captureStderr();
     const { checkConfigAtStartup } = await import("./check-config");
