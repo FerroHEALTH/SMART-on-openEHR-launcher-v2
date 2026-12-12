@@ -113,6 +113,22 @@ describe("prompt=none (OpenID Connect Core 1.0 §3.1.2.1, §3.1.2.6; decision D3
     expect(errorOf(response)).toBe("consent_required");
   });
 
+  // NOTE: OpenID Connect Core 1.0 §3.1.2.4, §3.1.2.6: remembering a consent is the OP's choice;
+  // a skipped sign-in still reads the consents the session records for its user (D12, #252).
+  it("issues a code with a skipped sign-in when the session records this user's consent", async () => {
+    const input = sessionInput({ skipLogin: true });
+    const { response } = await send(input, { prompt: "none" }, await sessionCookie());
+    const code = locationQuery(response).get("code") ?? "";
+    const grant = await decodeAuthorizationCode(h.sealing, code, fixedClock(T0));
+    expect(grant).toMatchObject({ ok: true, value: { sub: "practitioner-01", auth_time: T0 } });
+  });
+
+  it("answers consent_required with a skipped sign-in when the session's consent is another user's", async () => {
+    const cookie = await sessionCookie({ user: "practitioner-02" });
+    const { response } = await send(sessionInput({ skipLogin: true }), { prompt: "none" }, cookie);
+    expect(errorOf(response)).toBe("consent_required");
+  });
+
   it("answers interaction_required when an EHR must be picked", async () => {
     const input = { ...directStandaloneInput(), ehrIds: [EHR_1, EHR_2] };
     const { response } = await send(input, { prompt: "none" });
