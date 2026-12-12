@@ -65,6 +65,39 @@ test("keeps the 404 of a path no route serves, whatever the method", async ({ re
   expect(response.headers()["allow"]).toBeUndefined();
 });
 
+for (const path of ["/metadata", "/sim/not-a-sealed-code/metadata", "/no-such-page"]) {
+  for (const accept of ["application/fhir+json", "application/json", "application/fhir+xml"]) {
+    test(`answers ${path} with a plain 404 for Accept: ${accept}, never 406 (RFC 9110 §15.5.5)`, async ({
+      request,
+    }) => {
+      const response = await request.get(path, { headers: { Accept: accept }, maxRedirects: 0 });
+      expect(response.status()).toBe(404);
+      expect(response.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+      expect(response.headers()["cache-control"]).toBe("no-store");
+      expect(await response.text()).toBe("Not Found: the launcher serves nothing at this path.\n");
+    });
+  }
+
+  test(`answers ${path} with the not-found page for Accept: text/html`, async ({ request }) => {
+    const response = await request.get(path, {
+      headers: { Accept: "text/html,application/xhtml+xml" },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(404);
+    expect(response.headers()["content-type"]).toMatch(/^text\/html/);
+  });
+}
+
+test("keeps the 404 of a path no route serves for a POST that asks for JSON", async ({
+  request,
+}) => {
+  const response = await request.post("/metadata", {
+    headers: { Accept: "application/json" },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(404);
+});
+
 test("leaves a server function call to Start, never to the page method check", async ({
   baseURL,
   request,

@@ -40,11 +40,12 @@ describe("every page route answers unsupported methods", () => {
     );
   });
 
-  it("puts the page method middleware on the root route, which every page request passes", async () => {
+  it("puts the page method and unserved path middleware on the root route, which every page request passes", async () => {
     const { pageMethodMiddleware } = await import("../../src/server/http/page-methods");
+    const { unservedPathMiddleware } = await import("../../src/server/http/unserved-path");
     const options: unknown = routeTree.options;
     const server = isRecord(options) ? options["server"] : undefined;
     const middleware = isRecord(server) ? server["middleware"] : undefined;
-    expect(middleware).toEqual([pageMethodMiddleware]);
+    expect(middleware).toEqual([pageMethodMiddleware, unservedPathMiddleware]);
   });
 });

@@ -9,32 +9,22 @@
 # introspection) against the launcher's mock authorization server behind a TLS
 # front, and scripts/inferno/lane.sh holds every test and group to
 # inferno/smart_stu2_2_expected.json: a test that does worse or better than
-# recorded fails the run. It runs on a pull request that changes the
-# authorization server or the lane, every Monday on main, and by hand. The
-# lane publishes nothing, so it may restore the kit's gems from a cache.
+# recorded fails the run. ci.yml calls it on a pull request, in the merge
+# queue and on a push to main when the change touches the authorization server
+# or the lane (its `scope` job holds the paths), so `conclusion` waits for it;
+# it also runs every Monday on main and by hand. The caller's concurrency
+# group cancels a superseded run, so this workflow sets none of its own. The
+# lane publishes nothing, so it may restore the kit's gems from a cache, and
+# it leaves no file that holds the run's client secret or a token
+# (scripts/inferno/lane.sh scrubs its directory and fails when one does).
 name: Inferno SMART App Launch
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - src/server/**
-      - src/lib/**
-      - docker/**
-      - inferno/**
-      - scripts/inferno/**
-      - scripts/ci/pull-image.sh
-      - scripts/dev/generate-sandbox-keys.mjs
-      - docs/VERSIONS.md
-      - .github/workflows/inferno.yml
+  workflow_call:
   schedule:
     # Monday morning, off the hour, after the OpenID Foundation lane.
     - cron: "17 7 * * 1"
   workflow_dispatch:
-
-concurrency:
-  group: inferno-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 

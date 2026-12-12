@@ -77,9 +77,13 @@ export const pageMethodMiddleware = createMiddleware().server(({ request, pathna
   checkPageMethod(request.method, () => routerTarget(pathname), next),
 );
 
-// The return type is written out: the registered router's type includes the root route, which
-// holds this middleware, so an inferred type would be circular.
-async function routerTarget(pathname: string): Promise<RequestTarget> {
+/**
+ * Looks up what the request path reaches in the registered router.
+ *
+ * The return type is written out: the registered router's type includes the root route, which
+ * holds this middleware, so an inferred type would be circular.
+ */
+export async function routerTarget(pathname: string): Promise<RequestTarget> {
   const router = await getRouterInstance();
   const [, rawParams, foundRoute] = router.getMatchedRoutes(pathname);
   return classifyTarget(rawParams, foundRoute);

@@ -31,6 +31,7 @@ const NOT_MESSAGES: ReadonlyArray<readonly [string, string, string]> = [
   ["src/server/site/crawl.ts", "\n", "the line end of robots.txt and the sitemap"],
   ["src/server/http/method-policy.ts", ".\n", "the line end of the plain-text 405 and 501 body"],
   ["src/server/http/csrf.ts", ".\n", "the line end of the plain-text 403 body"],
+  ["src/server/http/unserved-path.ts", ".\n", "the line end of the plain-text 404 body"],
   ["src/server/introspect/response.ts", 'Basic realm="', "the RFC 7617 challenge quoting"],
   ["src/server/introspect/response.ts", '"', "the RFC 7617 challenge quoting"],
   ["src/server/token/response.ts", 'Basic realm="token"', "the RFC 7617 challenge"],

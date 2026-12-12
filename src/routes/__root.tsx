@@ -19,6 +19,7 @@ import { THEME_COLOUR } from "@/lib/link-preview";
 import { matchedPageTitle } from "@/lib/page-title";
 import { buildInfoQueryOptions } from "@/server/build-info/queries";
 import { pageMethodMiddleware } from "@/server/http/page-methods";
+import { unservedPathMiddleware } from "@/server/http/unserved-path";
 import appCss from "@/styles/app.css?url";
 
 export interface RouterContext {
@@ -36,8 +37,9 @@ declare module "@tanstack/react-router" {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  // Every router request passes the root, so no page can miss the method check.
-  server: { middleware: [pageMethodMiddleware] },
+  // Every router request passes the root, so no page can miss the method check and no path
+  // without a route answers 406.
+  server: { middleware: [pageMethodMiddleware, unservedPathMiddleware] },
   head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },

@@ -24,6 +24,9 @@
 #      scanned; the hosted and self-hosted compose files under deploy/ parsed.
 #   7. The integration lane: the launch flow and the proxy against a seeded
 #      FerroEHR CDR in the compose stack (docker/compose.integration.yml).
+#   8. The conformance lanes: the OpenID Foundation suite (oidf.yml) and
+#      Inferno's SMART App Launch suite (inferno.yml), called as reusable
+#      workflows when the change touches what they check.
 name: CI
 
 on:
@@ -502,6 +505,7 @@ jobs:
           bash scripts/release/milestone.sh --self-test
           bash scripts/release/version.sh --self-test
           bash scripts/release/plan.sh --self-test
+          bash scripts/inferno/lane.sh self-test
           bash .claude/hooks/block_dangerous.sh --self-test
           bash .claude/hooks/env_guard.sh --self-test
           bash .claude/hooks/biome_check.sh --self-test
@@ -732,9 +736,89 @@ jobs:
           LAUNCHER_IMAGE: ${{ env.IMAGE }}
         run: node scripts/integration/stack.ts down
 
+  # ── 8. The conformance lanes ────────────────────────────────────────────────
+
+  # Decides which conformance lane the change needs: the paths each lane reads,
+  # compared with the base of the pull request, of the merge group or of the
+  # push. A run with no base to compare (a new branch, workflow_dispatch) runs
+  # both. A lane with nothing to check is skipped, which `conclusion` counts as
+  # a pass; a lane that runs must pass.
+  conformance-scope:
+    name: conformance-scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      oidf: ${{ steps.scope.outputs.oidf }}
+      inferno: ${{ steps.scope.outputs.inferno }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        name: Which conformance lanes does the change touch?
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            merge_group) base="$QUEUE_BASE" ;;
+            push) base="$PUSH_BASE" ;;
+            *) base="" ;;
+          esac
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "no base commit to compare with: both conformance lanes run"
+            { echo "oidf=true"; echo "inferno=true"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$base" HEAD)"
+          # The paths of the authorization server and the image both lanes test, and of this file.
+          shared='^(src/server/|src/lib/|docker/|scripts/ci/pull-image\.sh$|docs/VERSIONS\.md$|\.github/workflows/ci\.yml$)'
+          for lane in oidf inferno; do
+            case "$lane" in
+              oidf) own='^(oidf/|scripts/oidf/|docs/specs/oidf-conformance-suite/|\.github/workflows/oidf\.yml$)' ;;
+              inferno) own='^(inferno/|scripts/inferno/|scripts/dev/generate-sandbox-keys\.mjs$|\.github/workflows/inferno\.yml$)' ;;
+            esac
+            if grep -qE -e "$shared" -e "$own" <<<"$changed"; then
+              echo "the change touches what the ${lane} lane checks: it runs"
+              echo "${lane}=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "no change the ${lane} lane checks: it is skipped"
+              echo "${lane}=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+  # The OpenID Foundation conformance suite against the mock authorization
+  # server (oidf.yml, which also runs weekly and by hand).
+  oidf:
+    name: oidf
+    needs: conformance-scope
+    if: needs.conformance-scope.outputs.oidf == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/oidf.yml
+
+  # Inferno's SMART App Launch STU 2.2 suite against the mock authorization
+  # server (inferno.yml, which also runs weekly and by hand).
+  inferno:
+    name: inferno
+    needs: conformance-scope
+    if: needs.conformance-scope.outputs.inferno == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/inferno.yml
+
   # The ruleset requires this job alone, so jobs can come and go without a
-  # settings change. A skipped job (a guard in the merge queue) counts as a
-  # pass; a failure or a cancel fails it.
+  # settings change. A skipped job (a guard in the merge queue, a conformance
+  # lane with nothing to check) counts as a pass; a failure or a cancel fails
+  # it. A conformance lane skips only when conformance-scope succeeded and
+  # said so: a failed scope fails here, and the lanes it gates do not run.
   conclusion:
     name: conclusion
     needs:
@@ -759,6 +843,9 @@ jobs:
       - vendored-specs
       - image
       - integration
+      - conformance-scope
+      - oidf
+      - inferno
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
