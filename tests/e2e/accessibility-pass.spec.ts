@@ -92,7 +92,6 @@ test.describe("the accessibility pass: axe journeys (WCAG 2.2 A and AA)", () => 
       scope: "launch/patient openid patient/composition-*.r",
     });
     await page.goto(`/?${search.toString()}`);
-    await page.getByRole("tab", { name: "Launch", exact: true }).click();
     const sampleApp = page.getByRole("link", { name: "Launch the sample app" });
     const configured = (await sampleApp.getAttribute("href")) ?? "";
     await page.getByRole("button", { name: "More options" }).click();
@@ -208,8 +207,8 @@ test.describe("the accessibility pass: text spacing (WCAG 2.2 SC 1.4.12)", () =>
     "the standalone launch form": async (page) => {
       await page.goto("/?launchType=standalone");
     },
-    "the client registration tab": async (page) => {
-      await page.goto("/?tab=client&clientMode=registered");
+    "a registered client": async (page) => {
+      await page.goto("/?clientMode=registered");
     },
     "the sign-in step": async (page, baseURL) => {
       await page.goto(await authorizeUrl(await simIssuer(baseURL, everyStep())));

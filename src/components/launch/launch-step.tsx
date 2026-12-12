@@ -27,15 +27,22 @@ import { sampleAppMisfits } from "@/lib/launch/sample-app-client";
 import { cn } from "@/lib/utils";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 import { siteQueries } from "@/server/site/queries";
-import { FIELD_NAMES, launchKindLabel, launchKindOf, SIMULATED_ERROR_LABELS } from "./choices";
+import {
+  FIELD_NAMES,
+  inPageOrder,
+  launchKindLabel,
+  launchKindOf,
+  SIMULATED_ERROR_LABELS,
+} from "./choices";
 import { DetailsSheet } from "./details-sheet";
 import { launchFormOptions, SAMPLE_APP } from "./launch-form-options";
 import { SampleAppClientNote } from "./sample-app-client-note";
+import { StepSection } from "./step-section";
 
 /** Receives the encoder's refusal, so the form can show it next to its field. */
 export type RefusalHandler = (issue: LaunchFormIssue | undefined) => void;
 
-/** Moves focus to a field, switching to its tab first. */
+/** Moves focus to the control of a field. */
 export type FocusField = (field: LaunchFormIssue["field"]) => void;
 
 const ISSUER_ID = "launch-issuer";
@@ -80,12 +87,12 @@ function IssuerInput({ value }: Readonly<{ value: string }>) {
   );
 }
 
-const ASIDE_BUTTON = "h-9 w-full sm:w-auto";
+const ACTION_BUTTON = "h-9 w-full sm:w-auto";
 
 /** Opens the bundled sample app on a standalone launch's issuer. */
 function SampleAppLink({ iss }: Readonly<{ iss: string }>) {
   return (
-    <Button asChild variant="outline" className={ASIDE_BUTTON}>
+    <Button asChild variant="outline" className={ACTION_BUTTON}>
       <Link to="/sample-app/launch" search={{ iss }}>
         <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
         Launch the sample app
@@ -156,19 +163,18 @@ function StatusLine({
 }
 
 /**
- * The launch bar at the end of the form: the app's launch URL joined to Launch and the sample
- * app beside them for an EHR launch, or the issuer joined to Copy for the others; the sample app
- * only when its client fits the options, a note that offers to fit it otherwise; then the status
- * line and the details.
+ * Step 4, launch: Launch and the sample app for an EHR launch, or the issuer joined to Copy for
+ * the others; the sample app only when its client fits the options, a note that offers to fit it
+ * otherwise; then the status line and the details. It stays in the page flow (owner decision).
  */
-export const LaunchBar = withForm({
+export const LaunchStep = withForm({
   ...launchFormOptions,
   props: {
     settled: DEFAULT_LAUNCH_FORM_VALUES,
     onRefusal: (() => undefined) as RefusalHandler,
     onFocusField: (() => undefined) as FocusField,
   },
-  render: function LaunchBarRender({ form, settled, onRefusal, onFocusField }) {
+  render: function LaunchStepRender({ form, settled, onRefusal, onFocusField }) {
     const values = useStore(form.store, (state) => state.values);
     const hydrated = useHydrated();
     const { data: site } = useSuspenseQuery(siteQueries.origin());
@@ -178,7 +184,7 @@ export const LaunchBar = withForm({
     const request = toLaunchRequest(values);
     const settledRequest = toLaunchRequest(settled);
     const ehr = values.launchType === "ehr";
-    const problems = request.ok ? [] : [...new Set(request.error.map((issue) => issue.field))];
+    const problems = request.ok ? [] : inPageOrder(request.error.map((issue) => issue.field));
     const missingUrl = ehr && values.launchUrl.trim() === "";
     const registeredClient =
       values.launchType === "backend-service" || values.clientMode === "registered";
@@ -200,112 +206,93 @@ export const LaunchBar = withForm({
       );
 
     return (
-      <section
-        aria-labelledby="launch-bar-heading"
-        className="flex flex-col gap-3 rounded-lg border bg-muted p-4"
-      >
-        <h2 id="launch-bar-heading" className="sr-only">
-          Launch
-        </h2>
-        {ehr ? (
-          <form.AppField name="launchUrl">
-            {(field) => (
-              <field.TextField
-                label="Your app's launch URL"
-                description="An absolute https URL, or an http URL on a loopback address. Launch opens it with iss and launch."
-                type="url"
-                autoComplete="url"
-                spellCheck={false}
-                action={
+      <StepSection step={4} title="Launch">
+        <div className="flex flex-col gap-4 rounded-lg border bg-muted p-4">
+          {ehr ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <form.AppForm>
+                <form.SubmitButton
+                  className={ACTION_BUTTON}
+                  // An empty URL leaves nothing to launch; an invalid one is a form error, which a
+                  // press reveals like any other (react-ui.md §2).
+                  unavailable={missingUrl}
+                  onUnavailable={() => onFocusField("launchUrl")}
+                  describedBy={STATUS_ID}
+                >
+                  <RocketIcon aria-hidden="true" data-icon="inline-start" />
+                  Launch
+                </form.SubmitButton>
+                {sampleAppFits ? (
+                  <form.SubmitButton
+                    variant="outline"
+                    className={ACTION_BUTTON}
+                    meta={SAMPLE_APP}
+                    describedBy={STATUS_ID}
+                  >
+                    <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
+                    Launch the sample app
+                  </form.SubmitButton>
+                ) : null}
+              </form.AppForm>
+            </div>
+          ) : (
+            <Field>
+              <FieldLabel htmlFor={ISSUER_ID}>Issuer URL (iss)</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                <ButtonGroup className="w-auto min-w-0 flex-[1_1_16rem]">
+                  {encode(
+                    (output) => (
+                      <IssuerInput value={output.kind === "refused" ? "" : output.iss} />
+                    ),
+                    <IssuerInput value="" />,
+                    onRefusal,
+                  )}
                   <form.AppForm>
-                    <form.SubmitButton
-                      className="h-9"
-                      // An empty URL leaves nothing to launch; an invalid one is a form error,
-                      // which a press reveals like any other (react-ui.md §2).
-                      unavailable={missingUrl}
-                      onUnavailable={() => onFocusField("launchUrl")}
-                      describedBy={STATUS_ID}
-                    >
-                      <RocketIcon aria-hidden="true" data-icon="inline-start" />
-                      Launch
+                    <form.SubmitButton className="h-9" describedBy={STATUS_ID}>
+                      <CopyIcon aria-hidden="true" data-icon="inline-start" />
+                      Copy
                     </form.SubmitButton>
                   </form.AppForm>
-                }
-                aside={
-                  sampleAppFits ? (
-                    <form.AppForm>
-                      <form.SubmitButton
-                        variant="outline"
-                        className={ASIDE_BUTTON}
-                        meta={SAMPLE_APP}
-                        describedBy={STATUS_ID}
-                      >
-                        <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
-                        Launch the sample app
-                      </form.SubmitButton>
-                    </form.AppForm>
-                  ) : undefined
-                }
+                </ButtonGroup>
+                {values.launchType === "standalone" && sampleAppFits
+                  ? encode(
+                      (output) =>
+                        output.kind === "standalone" ? <SampleAppLink iss={output.iss} /> : null,
+                      null,
+                    )
+                  : null}
+              </div>
+            </Field>
+          )}
+          {values.launchType === "backend-service" ? null : (
+            <SampleAppClientNote form={form} origin={site.origin} />
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p id={STATUS_ID} role="status" className="min-w-0 flex-[1_1_16rem] text-sm">
+              <StatusLine
+                hydrated={hydrated}
+                problems={problems}
+                missingUrl={missingUrl}
+                summary={summary}
+                onFocusField={onFocusField}
               />
-            )}
-          </form.AppField>
-        ) : (
-          <Field>
-            <FieldLabel htmlFor={ISSUER_ID}>Issuer URL (iss)</FieldLabel>
-            <div className="flex flex-wrap gap-2">
-              <ButtonGroup className="w-auto min-w-0 flex-[1_1_16rem]">
-                {encode(
-                  (output) => (
-                    <IssuerInput value={output.kind === "refused" ? "" : output.iss} />
-                  ),
-                  <IssuerInput value="" />,
-                  onRefusal,
-                )}
-                <form.AppForm>
-                  <form.SubmitButton className="h-9" describedBy={STATUS_ID}>
-                    <CopyIcon aria-hidden="true" data-icon="inline-start" />
-                    Copy
-                  </form.SubmitButton>
-                </form.AppForm>
-              </ButtonGroup>
-              {values.launchType === "standalone" && sampleAppFits
-                ? encode(
-                    (output) =>
-                      output.kind === "standalone" ? <SampleAppLink iss={output.iss} /> : null,
-                    null,
-                  )
-                : null}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {values.simulatedError === "" ? null : (
+                <Badge className="min-h-6 bg-warning-ground text-warning">
+                  <TriangleAlertIcon aria-hidden="true" />
+                  Simulated error: {SIMULATED_ERROR_LABELS[values.simulatedError]}
+                </Badge>
+              )}
+              {encode(
+                (output) => (output.kind === "refused" ? null : <DetailsSheet output={output} />),
+                null,
+                ehr ? onRefusal : ignoreRefusal,
+              )}
             </div>
-          </Field>
-        )}
-        {values.launchType === "backend-service" ? null : (
-          <SampleAppClientNote form={form} origin={site.origin} />
-        )}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p id={STATUS_ID} role="status" className="min-w-0 flex-[1_1_16rem] text-sm">
-            <StatusLine
-              hydrated={hydrated}
-              problems={problems}
-              missingUrl={missingUrl}
-              summary={summary}
-              onFocusField={onFocusField}
-            />
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {values.simulatedError === "" ? null : (
-              <Badge className="min-h-6 bg-warning-ground text-warning">
-                <TriangleAlertIcon aria-hidden="true" />
-                Simulated error: {SIMULATED_ERROR_LABELS[values.simulatedError]}
-              </Badge>
-            )}
-            {encode(
-              (output) => (output.kind === "refused" ? null : <DetailsSheet output={output} />),
-              null,
-              ehr ? onRefusal : ignoreRefusal,
-            )}
           </div>
         </div>
-      </section>
+      </StepSection>
     );
   },
 });

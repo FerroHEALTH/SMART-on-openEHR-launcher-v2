@@ -30,10 +30,8 @@ function useSampleAppClient(page: Page) {
 async function presetWithOwnClient(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Apply Person access (EHDS)" }).click();
-  await page.getByRole("tab", { name: /^Client registration/ }).click();
   await page.getByRole("textbox", { name: "Client id" }).fill("person-app");
   await page.getByRole("textbox", { name: "Redirect URIs" }).fill(APP_REDIRECT);
-  await page.getByRole("tab", { name: "Launch", exact: true }).click();
   await expect(bar(page).getByRole("status").first()).toContainText(
     "Ready. Patient standalone launch, registered client.",
   );
@@ -74,7 +72,6 @@ test.describe("the sample app and the client in the launch options", () => {
     await expect(sampleAppLink(page)).toBeVisible();
     await expectNoAxeViolations(page);
 
-    await page.getByRole("tab", { name: /^Client registration/ }).click();
     await expect(page.getByRole("textbox", { name: "Client id" })).toHaveValue("sample-app");
     const origin = new URL(page.url()).origin;
     await expect(page.getByRole("textbox", { name: "Redirect URIs" })).toHaveValue(
@@ -83,7 +80,6 @@ test.describe("the sample app and the client in the launch options", () => {
     await expect(page.getByRole("textbox", { name: "Allowed scopes" })).toHaveValue(
       PERSON_ACCESS_SCOPE,
     );
-    await page.getByRole("tab", { name: "Launch", exact: true }).click();
 
     await sampleAppLink(page).click();
     await expect(page).toHaveTitle(/^Sign in \(simulated\)/);

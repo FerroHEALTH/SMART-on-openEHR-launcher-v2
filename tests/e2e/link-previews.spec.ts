@@ -34,7 +34,7 @@ test.describe("link previews and search metadata", () => {
     baseURL,
   }) => {
     const origin = baseURL ?? "";
-    await page.goto("/?tab=client");
+    await page.goto("/?clientMode=registered");
     const meta = (key: string) =>
       page.locator(`head meta[property="${key}"], head meta[name="${key}"]`);
     const description =

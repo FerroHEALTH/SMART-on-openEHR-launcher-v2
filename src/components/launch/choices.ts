@@ -155,22 +155,41 @@ export const PKCE_CHOICES: readonly Choice<PkceMode>[] = [
   { value: "optional-for-confidential", label: "Optional for a confidential client" },
 ];
 
-/** The fields of the client registration tab; every other field is on the launch tab or the bar. */
-export const CLIENT_TAB_FIELD_LIST: readonly LaunchFormField[] = [
-  "clientMode",
-  "clientType",
-  "clientId",
-  "redirectUris",
-  "scope",
-  "secret",
-  "jwksUrl",
-  "jwks",
-  "assertionAudience",
-  "pkce",
-];
+/** The place of each field on the page, from the top of step 1 to the end of step 3. */
+const PAGE_ORDER: Readonly<Record<LaunchFormField | "form", number>> = {
+  form: 0,
+  launchType: 1,
+  userType: 1,
+  launchUrl: 2,
+  clientMode: 3,
+  clientType: 4,
+  clientId: 5,
+  scope: 6,
+  redirectUris: 7,
+  secret: 8,
+  jwksUrl: 9,
+  jwks: 10,
+  assertionAudience: 11,
+  pkce: 12,
+  ehrIds: 13,
+  practitionerIds: 14,
+  episodeId: 15,
+  episodeMode: 15,
+  simulateEhrFrame: 16,
+  showFrameBanner: 17,
+  skipLogin: 18,
+  skipConsent: 19,
+  simulatedError: 20,
+  accessTokenLifetime: 21,
+  cdrUrl: 22,
+  cdrAuth: 23,
+  cdrDescriptor: 24,
+};
 
-/** {@link CLIENT_TAB_FIELD_LIST} as a set of names. */
-export const CLIENT_TAB_FIELDS: ReadonlySet<string> = new Set(CLIENT_TAB_FIELD_LIST);
+/** Returns the fields once each, in the order the page shows them. */
+export function inPageOrder<F extends LaunchFormField | "form">(fields: readonly F[]): F[] {
+  return [...new Set(fields)].sort((a, b) => PAGE_ORDER[a] - PAGE_ORDER[b]);
+}
 
 /** The name of each field, as the status line lists the fields with a problem. */
 export const FIELD_NAMES: Readonly<Record<LaunchFormField | "form", string>> = {

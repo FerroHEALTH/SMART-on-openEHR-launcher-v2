@@ -41,13 +41,12 @@ test.describe("the launch form", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "SMART on openEHR launcher" }),
     ).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Launch" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
     await expect(page.getByRole("combobox", { name: "Launch type" })).toHaveText(
       "Practitioner EHR launch",
     );
+    const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
+    await tabTo(page, launchUrl);
+    await page.keyboard.type(APP_LAUNCH_URL);
 
     const browse = page.getByRole("button", { name: "Browse EHRs" });
     await tabTo(page, browse);
@@ -75,9 +74,6 @@ test.describe("the launch form", () => {
     await expect(page.getByRole("option", { name: /Cardiology outpatient episode/ })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/episodeId=episodes%2Fepisode-1/);
-    const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
-    await tabTo(page, launchUrl);
-    await page.keyboard.type(APP_LAUNCH_URL);
     await expect(statusLine(page)).toContainText("Ready. Practitioner EHR launch, open client.");
 
     // The app is not served in this test, so its page is answered here.
@@ -88,7 +84,7 @@ test.describe("the launch form", () => {
     // A shift-tab round trip keeps the order logical in both directions (WCAG 2.4.3).
     await tabTo(page, launch);
     await page.keyboard.press("Shift+Tab");
-    await expect(launchUrl).toBeFocused();
+    await expect(page.getByRole("button", { name: "More options" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(launch).toBeFocused();
     const opened = context.waitForEvent("page");
@@ -160,9 +156,7 @@ test.describe("the launch form", () => {
     await expectNoAxeViolations(page);
   });
 
-  test("keeps the options and the tab in the URL, so a reload restores them (WCAG 3.3.7)", async ({
-    page,
-  }) => {
+  test("keeps the options in the URL, so a reload restores them (WCAG 3.3.7)", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("textbox", { name: "Your app's launch URL" }).fill(APP_LAUNCH_URL);
     await page.getByRole("button", { name: "Browse EHRs" }).click();
@@ -172,26 +166,21 @@ test.describe("the launch form", () => {
       .click();
     await page.getByRole("dialog").getByRole("button", { name: "Use this EHR" }).click();
     await page.getByRole("switch", { name: "Skip the consent screen" }).click();
-    await page.getByRole("tab", { name: "Client registration" }).click();
     await expect(page).toHaveURL(/skipConsent=true/);
     await expect(page).toHaveURL(new RegExp(`ehrIds=${EHR_1}`));
-    await expect(page).toHaveURL(/tab=client/);
     await expect(page).not.toHaveURL(/clientMode=/);
 
     await page.reload();
-    await expect(page.getByRole("tab", { name: "Client registration" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    await expect(page.getByRole("textbox", { name: "Your app's launch URL" })).toHaveValue(
+      APP_LAUNCH_URL,
     );
-    await page.getByRole("tab", { name: "Launch", exact: true }).click();
-    await expect(page).not.toHaveURL(/tab=/);
     await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
     await expect(page.getByRole("switch", { name: "Skip the consent screen" })).toBeChecked();
     await expect(statusLine(page)).toContainText("Ready.");
   });
 
   test("never writes the client secret to the page URL", async ({ page }) => {
-    await page.goto("/?tab=client&clientMode=registered&clientType=confidential-symmetric");
+    await page.goto("/?clientMode=registered&clientType=confidential-symmetric");
     await page.getByRole("textbox", { name: "Client secret" }).fill("sandbox-secret-Zq7wX2");
     await page.getByRole("textbox", { name: "Client id" }).fill("my-app");
     await expect(page).toHaveURL(/clientId=my-app/);
@@ -210,24 +199,27 @@ test.describe("the launch form", () => {
     await page
       .getByRole("textbox", { name: "Your app's launch URL" })
       .fill("ftp://app.example.test");
-    await expect(statusLine(page)).toContainText("2 problems: EHR, Launch URL.");
+    // The problems are listed in the order the page shows their fields.
+    await expect(statusLine(page)).toContainText("2 problems: Launch URL, EHR.");
     // Nothing is shown next to a field before the first submit.
     await expect(page.getByText(/must be an absolute https URL/)).toHaveCount(0);
 
     await page.getByRole("button", { name: "Launch", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Browse EHRs" })).toBeFocused();
+    const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
+    await expect(launchUrl).toBeFocused();
     await expect(
       page
         .getByRole("alert")
         .filter({ hasText: "An EHR launch opens with one EHR: pick exactly one EHR" }),
     ).toBeVisible();
-    const launchUrl = page.getByRole("textbox", { name: "Your app's launch URL" });
     await expect(launchUrl).toHaveAccessibleDescription(
       /must be an absolute https URL, or http on localhost/,
     );
     await expectNoAxeViolations(page);
 
     // A problem in the status line moves focus to its field.
+    await statusLine(page).getByRole("button", { name: "EHR" }).click();
+    await expect(page.getByRole("button", { name: "Browse EHRs" })).toBeFocused();
     await statusLine(page).getByRole("button", { name: "Launch URL" }).click();
     await expect(launchUrl).toBeFocused();
     await launchUrl.fill("javascript:alert(1)");
@@ -236,22 +228,18 @@ test.describe("the launch form", () => {
     );
   });
 
-  test("marks the client tab and names the scope token the grammar refuses", async ({ page }) => {
+  test("names the scope token the grammar refuses and lists the field", async ({ page }) => {
     await page.goto("/?launchType=standalone&clientMode=registered&clientId=my-app");
-    await page.getByRole("tab", { name: /Client registration/ }).click();
     await page.getByRole("textbox", { name: "Redirect URIs" }).fill("https://app.example.test/cb");
     await page
       .getByRole("textbox", { name: "Allowed scopes" })
       .fill("launch patient/composition-*.rx");
-    await page.getByRole("tab", { name: "Launch", exact: true }).click();
     await page.getByRole("button", { name: "Copy", exact: true }).click();
 
     const scope = page.getByRole("textbox", { name: "Allowed scopes" });
     await expect(scope).toBeFocused();
     await expect(scope).toHaveAccessibleDescription(/patient\/composition-\*\.rx/);
-    await expect(
-      page.getByRole("tab", { name: /^Client registration ?, has problems$/ }),
-    ).toBeVisible();
+    await expect(statusLine(page)).toContainText("1 problem: Allowed scopes.");
     await expectNoAxeViolations(page);
   });
 
@@ -318,9 +306,6 @@ test.describe("the launch form", () => {
     await expect(page.getByRole("button", { name: "Browse EHRs" })).toHaveCount(0);
     await expect(page.getByRole("switch")).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).toHaveValue(/\/sim\//);
-    await expectNoAxeViolations(page);
-
-    await page.getByRole("tab", { name: "Client registration" }).click();
     await expect(page.getByText("A backend service is always a registered client")).toBeVisible();
     await expectNoAxeViolations(page);
   });
@@ -329,7 +314,6 @@ test.describe("the launch form", () => {
     page,
   }) => {
     const search = new URLSearchParams({
-      tab: "client",
       launchType: "backend-service",
       clientId: "my-service",
       scope: "system/composition-*.rs",
@@ -359,7 +343,6 @@ test.describe("the launch form", () => {
   }) => {
     const keys = Array.from({ length: 4 }, () => testPublicJwks(4096).keys).flat();
     const search = new URLSearchParams({
-      tab: "client",
       launchType: "backend-service",
       clientId: "my-service",
       scope: "system/composition-*.rs",
@@ -378,7 +361,7 @@ test.describe("the launch form", () => {
     page,
   }) => {
     await page.goto(
-      "/?tab=client&launchType=backend-service&clientId=my-service&scope=system/composition-*.rs",
+      "/?launchType=backend-service&clientId=my-service&scope=system/composition-*.rs",
     );
     const jwks = page.getByRole("textbox", { name: "JWKS", exact: true });
     await jwks.fill(REPEATED_JWKS);
@@ -397,7 +380,7 @@ test.describe("the launch form", () => {
 
   test("refuses a JWKS with a repeated member written into a shared link", async ({ page }) => {
     await page.goto(
-      `/?tab=client&launchType=backend-service&clientId=my-service&scope=system/composition-*.rs&jwks=${encodeURIComponent(REPEATED_JWKS)}`,
+      `/?launchType=backend-service&clientId=my-service&scope=system/composition-*.rs&jwks=${encodeURIComponent(REPEATED_JWKS)}`,
     );
     const jwks = page.getByRole("textbox", { name: "JWKS", exact: true });
     await expect(jwks).toHaveValue(REPEATED_JWKS);
@@ -413,12 +396,16 @@ test.describe("the launch form", () => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(`/?launchUrl=${encodeURIComponent(APP_LAUNCH_URL)}&ehrIds=${EHR_1}`);
     await expect(statusLine(page)).toContainText("Ready.");
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+    expect(await overflow()).toBeLessThanOrEqual(0);
     await expectNoAxeViolations(page);
-    await page.getByRole("tab", { name: "Client registration" }).click();
+    // The registration fields open in place under the client mode, and reflow too.
+    await page.getByRole("radio", { name: "Registered client" }).click();
+    await expect(page.getByRole("textbox", { name: "Client id" })).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(0);
     await expectNoAxeViolations(page);
   });
 });
