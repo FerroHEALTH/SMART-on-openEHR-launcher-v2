@@ -122,7 +122,7 @@ page URL, so you can share a launch with the preset.
 
 1. Open the launch form at <https://launch.ferrohealth.eu>, or open it
    [with the preset already chosen](https://launch.ferrohealth.eu/?launchType=standalone&userType=patient&clientMode=registered&scope=launch%2Fpatient%20openid%20profile%20patient%2Fcomposition-*.rs%20patient%2Faql-*.rs).
-2. Under **Launch settings**, choose **Person access (EHDS)**.
-3. On **Client registration**, enter your app's client id and redirect URIs.
+2. In step 1, **Your app**, choose **Apply Person access (EHDS)**.
+3. Under **Registered client**, enter your app's client id and redirect URIs.
 4. Copy the issuer URL and start your app with it
    ([Launch your app](../launch-your-app/)).

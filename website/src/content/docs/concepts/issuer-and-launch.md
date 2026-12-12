@@ -66,6 +66,6 @@ The authorize endpoint trusts only `__launch`. A visible `ehrId` or
 repeated member is refused with `invalid_request` naming the member. An app
 that treats `launch` as opaque works unchanged, because it only echoes it.
 
-The launch form at `/` makes the code from your choices. Its launch bar
-shows the issuer, and **Details** shows the decoded launch context and the
+The launch form at `/` makes the code from your choices. Its last step,
+Launch, shows the issuer, and **Details** shows the decoded launch context and the
 `launch` value.

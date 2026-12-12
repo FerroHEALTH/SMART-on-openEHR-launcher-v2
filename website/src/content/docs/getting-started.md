@@ -33,11 +33,11 @@ in it as public.
 Your app needs a launch URL for an EHR launch, or an issuer for a standalone
 launch.
 
-- **EHR launch:** enter your app's launch URL in the launch bar and press
+- **EHR launch:** enter your app's launch URL in step 1 and press
   **Launch**. The launcher opens it with `iss` and `launch`. The URL must be
   `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
 - **Standalone launch:** pick a standalone launch type in the launch form,
-  then copy the issuer the launch bar shows into your app's configuration.
+  then copy the issuer step 4 shows into your app's configuration.
   Your app fetches `{iss}/.well-known/smart-configuration` and starts the
   authorization from there.
 
