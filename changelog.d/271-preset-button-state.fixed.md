@@ -1,0 +1,1 @@
+- The launch form names its preset button "Apply Person access (EHDS)" under a "Presets" legend, and the status under it always says which preset the form holds, starting with "No preset applied.", so a practitioner EHR launch no longer reads as if the EHDS preset were applied.

@@ -13,11 +13,11 @@ import { e2eSealingKeys } from "../e2e-support/keys";
 const REDIRECT_URI = "https://app.example.test/callback";
 
 function presetButton(page: Page) {
-  return page.getByRole("button", { name: "Person access (EHDS)" });
+  return page.getByRole("button", { name: "Apply Person access (EHDS)" });
 }
 
 function presetStatus(page: Page) {
-  return page.getByRole("group", { name: "Preset" }).getByRole("status");
+  return page.getByRole("group", { name: "Presets" }).getByRole("status");
 }
 
 function statusLine(page: Page) {
@@ -25,6 +25,30 @@ function statusLine(page: Page) {
 }
 
 test.describe("the Person access (EHDS) preset", () => {
+  test("says which preset the form holds: none on first load, the preset once applied, none after a change", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(presetStatus(page)).toHaveText("No preset applied.");
+    await expect(page.getByText(/holds the Person access \(EHDS\) preset/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Undo preset" })).toHaveCount(0);
+    await expectNoAxeViolations(page);
+
+    await presetButton(page).click();
+    await expect(presetStatus(page)).toContainText(
+      "The form holds the Person access (EHDS) preset.",
+    );
+
+    await page.getByRole("combobox", { name: "Launch type" }).click();
+    await page.getByRole("option", { name: "Practitioner EHR launch" }).click();
+    await expect(page.getByRole("combobox", { name: "Launch type" })).toHaveText(
+      "Practitioner EHR launch",
+    );
+    await expect(presetStatus(page)).toHaveText("No preset applied.");
+    await expect(page.getByText(/holds the Person access \(EHDS\) preset/)).toHaveCount(0);
+    await expectNoAxeViolations(page);
+  });
+
   test("is chosen with the keyboard and encodes a patient standalone launch with read-only scopes", async ({
     page,
   }) => {

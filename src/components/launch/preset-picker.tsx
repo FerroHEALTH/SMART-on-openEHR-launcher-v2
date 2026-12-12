@@ -21,7 +21,8 @@ const EHDS_DOCS_URL =
 
 /**
  * The Person access (EHDS) preset in Launch settings: a button that sets the preset's fields, a
- * status that says when the form holds the preset, and Undo, which puts the earlier values back.
+ * status that always says which preset the form holds, and Undo, which puts the earlier values
+ * back.
  * No specification governs this: our own design (#236).
  */
 export const PresetPicker = withForm({
@@ -64,7 +65,7 @@ export const PresetPicker = withForm({
     return (
       <FieldSet className="gap-2">
         <FieldLegend variant="label" className="mb-0">
-          Preset
+          Presets
         </FieldLegend>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -77,7 +78,7 @@ export const PresetPicker = withForm({
             onClick={apply}
           >
             <UserRoundIcon aria-hidden="true" data-icon="inline-start" />
-            Person access (EHDS)
+            Apply Person access (EHDS)
           </Button>
           {matches && previous !== undefined ? (
             <Button type="button" variant="ghost" className="h-9" onClick={undo}>
@@ -87,11 +88,11 @@ export const PresetPicker = withForm({
           ) : null}
         </div>
         <FieldDescription id={helpId}>
-          A person signs in and reads their own EHR: a patient standalone launch of your registered
-          public client, with PKCE and read-only patient/ scopes. Not a compliance check;{" "}
-          <a href={EHDS_DOCS_URL}>how the preset maps to the EHDS</a>.
+          A person signs in and reads their own EHR: patient standalone launch, registered public
+          client, PKCE, read-only patient/ scopes. Not a compliance check;{" "}
+          <a href={EHDS_DOCS_URL}>how it maps to the EHDS</a>.
         </FieldDescription>
-        <p role="status" className="text-sm empty:hidden">
+        <p role="status" className="text-sm">
           {matches ? (
             <>
               <CircleCheckIcon
@@ -103,7 +104,9 @@ export const PresetPicker = withForm({
             </>
           ) : undone ? (
             "The preset is undone: the earlier launch settings are back."
-          ) : null}
+          ) : (
+            "No preset applied."
+          )}
         </p>
       </FieldSet>
     );
