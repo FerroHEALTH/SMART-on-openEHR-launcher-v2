@@ -89,7 +89,7 @@ export default defineConfig({
         },
         {
           label: "Project",
-          items: ["project/specifications"],
+          items: ["project/specifications", "project/conformance"],
         },
       ],
     }),
