@@ -12,7 +12,7 @@ tracker and its milestones alone, as FerroSMART does.
   priority and effort; labels carry work kind and domain; native edges carry
   decomposition and sequencing (`issue-relationships.md`).
 - **Milestones are the release spine and the public view.** The milestone
-  page shows what a release holds and what is done; `release.yml` (planned)
+  page shows what a release holds and what is done; `release.yml`
   refuses a tag whose milestone holds an open item and closes it after the
   release.
 - **No status to move.** There is no `Todo` / `In Progress` / `Done` column

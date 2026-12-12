@@ -37,10 +37,9 @@ The issuer is either the launcher's origin, which uses the default options
 (an open client, every screen shown, PKCE required), or a `/sim/{code}`
 issuer that carries the options you chose.
 
-The authorize endpoint, its simulated screens and the token endpoint are
-built for both interactive launch types. The consent screen describes every
-granted scope in plain language, lists each scope left out with its reason,
-and Deny sends `access_denied` back to your app.
+The consent screen describes every granted scope in plain language, lists
+each scope left out with its reason, and Deny sends `access_denied` back to
+your app.
 
 ## Backend services
 

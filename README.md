@@ -8,24 +8,15 @@
 **A developer sandbox for SMART on openEHR apps: launch your app against a mock authorization server and an openEHR CDR with demo data.**
 
 [Public instance](https://launch.ferrohealth.eu) ·
-[Guides](#guides) ·
 [Documentation](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/) ·
-[Architecture](docs/architecture.md) ·
-[Run it locally](#run-it-locally) ·
-[Milestones](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestones) ·
+[Quick start](#quick-start) ·
+[Run your own](#run-your-own-instance) ·
+[Roadmap](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestones) ·
 [Contributing](CONTRIBUTING.md)
 
-<!--
-  Every badge below is true today and links to its evidence. Do not add a
-  badge before the thing it claims exists. These are added when their work
-  lands:
-  - with the release pipeline (#33): Release, Signed releases, SLSA Build L3;
-  - with the OCI image (#31) and the release pipeline (#33): GHCR image;
-  - a coverage service badge and OpenSSF Best Practices only once the
-    project is registered with them.
--->
-
 **Build and release**<br>
+[![Release](https://img.shields.io/github/v/release/FerroHEALTH/SMART-on-openEHR-launcher-v2?logo=github&label=release)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/releases/latest)
+[![Container image](https://img.shields.io/badge/image-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/pkgs/container/smart-on-openehr-launcher)
 [![CI](https://img.shields.io/github/actions/workflow/status/FerroHEALTH/SMART-on-openEHR-launcher-v2/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/github/actions/workflow/status/FerroHEALTH/SMART-on-openEHR-launcher-v2/docs.yml?branch=main&logo=astro&logoColor=white&label=docs)](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTEyIDN2MThNNyAyMWgxME00IDdoMTZNNCA3TDEgMTRhMyAzIDAgMCAwIDYgMFpNMjAgN2wtMyA3YTMgMyAwIDAgMCA2IDBaIi8%2BPC9zdmc%2B)](LICENSE)
@@ -57,17 +48,20 @@
 
 The SMART on openEHR launcher lets you test a
 [SMART on openEHR](https://specifications.openehr.org/releases/ITS-REST/development/smart_app_launch.html)
-app without running an EHR of your own. It is the openEHR counterpart of
+app without an EHR of your own. It is the openEHR counterpart of
 [smart-launcher-v2](https://github.com/smart-on-fhir/smart-launcher-v2) and
 its public instance [launch.smarthealthit.org](https://launch.smarthealthit.org).
+
 You pick a launch type, a client type, the scopes, an EHR, a practitioner and
 an episode, and launch your app. Your app then runs a real SMART on openEHR
-flow against the launcher's own mock authorization server, and reads and
-writes demo data through the launcher's proxy to an openEHR CDR.
+flow against the launcher's mock authorization server. It reads and writes
+demo data through the launcher's proxy to an openEHR CDR.
 
 The sandbox follows the specifications strictly and refuses what they
 refuse, so a bug in your app shows up here before it reaches a real EHR. It
-holds synthetic demo data only.
+holds synthetic demo data only, and its tokens are signed with sandbox keys.
+Never use it with real patient data or as the authorization server of a
+production app.
 
 ```mermaid
 flowchart LR
@@ -88,112 +82,85 @@ flowchart LR
     proxy -- "the launcher's CDR credential" --> cdr
 ```
 
-## What it does
+## What you can test
 
-The launcher is under active development. The
-[milestones](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestones)
-are the build order.
+- **Every launch type:** a practitioner or patient EHR launch, a
+  practitioner or patient standalone launch, and a backend service.
+- **Every client type:** public clients with PKCE, confidential clients with
+  a client secret (`client_secret_basic`), and confidential clients with a
+  signed JWT (`private_key_jwt`, RS384 or ES384).
+- **The launch context:** `ehrId` and `episodeId` in the token response,
+  chosen in the launch form or in pickers during the launch.
+- **The SMART on openEHR scopes:** `patient/`, `user/` and `system/` scopes
+  over templates, compositions and AQL, which the proxy enforces on every
+  call.
+- **Simulated errors:** make the authorize step, the token step or the
+  proxy fail on purpose, with the error the specification defines.
+- **OpenID Connect:** an `id_token`, UserInfo and `prompt=none`.
+- **A sample app and a simulated EHR frame** with a patient banner, to see a
+  working launch from end to end.
 
-| Feature | Status |
-|---|---|
-| Parse and match the SMART on openEHR scopes (`launch`, `launch/patient`, `patient/composition-*.cruds`, `user/aql-*.rs` and the rest of the grammar) | built |
-| Sign tokens with rotating sandbox keys and publish the key set | built |
-| Carry the launch options in a sealed, stateless launch code, so every launch is a shareable URL | built |
-| Serve the SMART and OpenID discovery documents | built |
-| Authorize an embedded (EHR) or standalone launch, with PKCE | built |
-| Issue tokens with the `ehrId` and `episodeId` launch context, and refresh tokens | built |
-| Authenticate public, confidential-symmetric and confidential-asymmetric clients | built |
-| Backend services (client credentials), introspection and UserInfo | built |
-| Simulated sign-in, consent and context pickers in the authorize flow | built |
-| Simulated errors in the authorize and token steps | built |
-| The launch form and the EHR, practitioner and episode pickers | built |
-| Proxy ITS-REST and AQL calls to the CDR, enforcing the token's scopes and the EHR in context | built |
-| The simulated EHR frame and a sample app | built |
-| Launch against a CDR you name | built; off on the public instance |
-| The [documentation site](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/) on GitHub Pages | built |
-| The OCI image and the release pipeline | built |
-| The public instance at launch.ferrohealth.eu | deployed from v0.3.0; the end-to-end check against its CDR is [#34](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/issues/34) |
+The launcher keeps no database. The options you choose travel sealed in the
+issuer or the `launch` value, so every launch setup is a link you can share.
 
 ## Quick start
 
 1. Open <https://launch.ferrohealth.eu>. The home page is the launch form,
-   set to a practitioner EHR launch of the first demo EHR the CDR holds.
-2. Press **Launch the sample app**. The bundled sample app opens in a new
-   tab with `iss` and `launch`, as an EHR would open your app.
-3. Sign in as one of the synthetic practitioners, then allow the requested
-   scopes on the consent screen. Each of these screens says it is a
-   simulation.
-4. The sample app shows what the launch handed it: the token response, the
-   launch context (`ehrId`, `episodeId`), the access token and `id_token`
-   decoded and checked against the key set, and its calls through the proxy
-   to the CDR (the EHR in context, a stored query and ad-hoc AQL), with any
-   RFC 6750 challenge.
+   set to a practitioner EHR launch.
+2. Press **Launch the sample app**. The sample app opens in a new tab with
+   `iss` and `launch`, as an EHR would open your app.
+3. Sign in as one of the synthetic practitioners and allow the requested
+   scopes. Each of these screens says it is a simulation.
+4. The sample app shows the token response, the launch context, the decoded
+   tokens checked against the key set, and its calls through the proxy.
 
 To launch your own app, enter its launch URL in the launch bar and press
-**Launch**, or pick a standalone launch type and copy the issuer the bar
-shows. Every issuer serves its discovery document at
-`{iss}/.well-known/smart-configuration`.
+**Launch**. For a standalone launch, pick a standalone launch type and copy
+the issuer the launch bar shows into your app. Every issuer serves its
+discovery document at `{iss}/.well-known/smart-configuration`.
 
-The sandbox holds synthetic demo data only, and its tokens are signed with
-sandbox keys. Never use it with real patient data or as the authorization
-server of a production app.
+## Documentation
 
-## Guides
+The [documentation site](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/)
+holds the user guide:
 
-- [Launch your own app](docs/guides/launch-your-app.md): EHR, standalone and
-  backend service launches, client types, PKCE, redirect URIs, the `launch`
-  parameter, the launch context and discovery.
-- [Scopes and the proxy](docs/guides/scopes-and-proxy.md): the scope syntax,
-  which ITS-REST and AQL call each scope allows, and the 401 and 403 answers.
-- [Simulated errors](docs/guides/simulated-errors.md): each option on the
-  launch form and the exact error it produces.
-- [Limits of a sandbox](docs/guides/sandbox-limits.md): synthetic data,
-  sandbox keys, no persistence, lifetimes and size limits.
-- [Run your own instance](docs/guides/self-hosting.md): the released image
-  and [`deploy/self-hosted/compose.yml`](deploy/self-hosted/compose.yml)
-  against your own CDR.
+- [Getting started](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/getting-started/):
+  the public instance and the sample app.
+- [Launch your app](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/guides/launch-your-app/):
+  launch types, client types, PKCE, redirect URIs and the launch context.
+- [Scopes and the proxy](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/guides/scopes-and-proxy/):
+  what to ask for, and what each scope lets your app call.
+- [Simulated errors](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/guides/simulated-errors/):
+  test how your app handles each error.
+- [Limits of a sandbox](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/guides/sandbox-limits/):
+  synthetic data, sandbox keys, lifetimes and size limits.
+- [Reference](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/reference/endpoints/):
+  the endpoints, scopes, errors, proxy, demo data and configuration.
+- [Run your own instance](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/run/self-hosting/):
+  the released image against your own CDR.
 
-Every issuer serves these endpoints
-([architecture, sections 3.2 to 3.10](docs/architecture.md#32-the-discovery-documents)):
+For contributors, [`docs/architecture.md`](docs/architecture.md) is the
+design of record, with the specification section behind each decision.
+[`docs/VERSIONS.md`](docs/VERSIONS.md) pins every specification the launcher
+follows, and [`CHANGELOG.md`](CHANGELOG.md) records each release.
 
-| Endpoint | Path under `{iss}` |
-|---|---|
-| SMART configuration | `/.well-known/smart-configuration` |
-| OpenID Connect configuration | `/.well-known/openid-configuration` |
-| Key set (JWKS) | `/.well-known/jwks.json` |
-| Authorize | `/auth/authorize` |
-| Token | `/auth/token` |
-| Introspection | `/auth/introspect` |
-| UserInfo | `/auth/userinfo` |
-| openEHR REST API (the proxy, the `org.openehr.rest` service) | `/openehr/rest/v1` |
+## Run your own instance
 
-## Specifications
-
-The specifications decide every behaviour of the launcher. Each one is
-vendored under [`docs/specs/`](docs/specs/) at the version
-[`docs/VERSIONS.md`](docs/VERSIONS.md) pins, with a `PROVENANCE.md` that
-records its source and licence.
-
-| Specification | Version | Vendored at |
-|---|---|---|
-| [SMART on openEHR](https://specifications.openehr.org/releases/ITS-REST/development/smart_app_launch.html) | DEVELOPMENT (amendment record 1.1.0, part of ITS-REST Release 1.1.0) | [`docs/specs/smart-on-openehr/`](docs/specs/smart-on-openehr/) |
-| [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/STU2.2/) | 2.2.0 | [`docs/specs/smart-app-launch/`](docs/specs/smart-app-launch/) |
-| [openEHR ITS-REST API](https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0) | Release 1.1.0 | [`docs/specs/openehr-its-rest/`](docs/specs/openehr-its-rest/) |
-| [openEHR AQL](https://specifications.openehr.org/releases/QUERY/Release-1.1.0/AQL.html) | QUERY Release 1.1.0 | [`docs/specs/openehr-aql/`](docs/specs/openehr-aql/) |
-| [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) | errata set 2 | [`docs/specs/openid-connect-core/`](docs/specs/openid-connect-core/) |
-| [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) | errata set 2 | [`docs/specs/openid-connect-discovery/`](docs/specs/openid-connect-discovery/) |
-| IETF RFCs: OAuth 2.0, bearer tokens, PKCE, JOSE and JWT, introspection, server metadata and the OAuth security BCP | the RFCs [`docs/VERSIONS.md`](docs/VERSIONS.md#the-rfcs) lists | [`docs/specs/rfc/`](docs/specs/rfc/) |
-| [WCAG](https://www.w3.org/TR/WCAG22/) | 2.2, level AA | not vendored; the axe scan in [`tests/e2e/`](tests/e2e/) checks it |
-
-[smart-launcher-v2](https://github.com/smart-on-fhir/smart-launcher-v2) is
-prior art for features and pitfalls. Where it and a specification disagree,
-the specification wins.
+Each release publishes the image `ghcr.io/ferrohealth/smart-on-openehr-launcher`
+with signed build provenance and an SBOM.
+[`deploy/self-hosted/compose.yml`](deploy/self-hosted/compose.yml) runs it
+against your own openEHR CDR, with the keys and the CDR password as compose
+secrets.
+[Run your own instance](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/run/self-hosting/)
+walks through it, and
+[Configuration](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/reference/configuration/)
+lists every variable.
 
 ## Run it locally
 
-With Node.js at the version in [`.node-version`](.node-version) and pnpm at
-the version `packageManager` in [`package.json`](package.json) names
-(12.28.0)[^pnpm], run three commands in the repository root:
+You need Node.js at the version in [`.node-version`](.node-version) and pnpm
+at the version `packageManager` in [`package.json`](package.json)
+names[^pnpm]. In the repository root, run:
 
 ```sh
 pnpm install
@@ -201,30 +168,13 @@ pnpm configure
 pnpm dev
 ```
 
-If the EHR list says the CDR refused the login, run
-`pnpm configure --force` and give the CDR user and password.
-
 `pnpm configure` asks which CDR to use (the public FerroEHR sandbox by
-default) and its login, then writes one git-ignored `.env` with every
-variable the launcher reads and a sandbox signing key in `.keys/`. The
-FerroEHR sandbox's public demo login is on its sign-in page,
-<https://sandbox.ferroehr.eu/>. It then sends one query to the CDR with
-that login and says whether the CDR answered. `pnpm dev` and `pnpm start`
-read `.env` themselves, and a variable set in your environment wins over it.
-If `pnpm dev` says a variable is set in the environment, run `unset <NAME>` or
-open a new terminal. The launcher then answers at <http://localhost:3000>, with its discovery
-document at `/.well-known/smart-configuration`.
-
-The EHR, practitioner and episode pickers are in the launch form at `/`.
-Their display names come from `fixtures/ferroehr-sandbox.json`, which fits the
-launch set of that CDR; point `LAUNCHER_FIXTURE_FILE` at your own fixture
-(schema: `fixtures/launch-fixture.schema.json`) for another CDR.
-
-When a value is missing or wrong, the server lists every problem at once
-and stops. `pnpm configure --help` shows the flags: `--port`, a CDR without
-a login (`--cdr-auth none`), a run that asks nothing (`--yes`), and
-`--force` to rewrite `.env` while keeping its keys. Every variable is in
-[architecture, section 4](docs/architecture.md#4-the-configuration-model).
+default) and its login, then writes a git-ignored `.env` and a sandbox
+signing key in `.keys/`. The FerroEHR sandbox's public demo login is on its
+sign-in page, <https://sandbox.ferroehr.eu/>. The launcher then answers at
+<http://localhost:3000>.
+[Run from source](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/run/from-source/)
+covers the flags, the container build and a fixture for another CDR.
 
 Run the checks before you open a pull request:
 
@@ -233,58 +183,33 @@ pnpm check                 # TypeScript, Biome and the Vitest suite
 pnpm test:e2e:install      # once: the Playwright browser
 pnpm test:e2e              # the production build, Playwright and the axe scan
 pnpm test:integration      # Docker: the image against a seeded FerroEHR CDR
+pnpm docs:dev              # the documentation site, from website/
 ```
-
-`pnpm test:integration` builds the image, starts it beside a FerroEHR CDR
-loaded with synthetic demo data (`docker/compose.integration.yml`), runs the
-launch flow and the proxy against it, and removes the stack. Its passwords
-and keys are generated for each run into the git-ignored `.integration/`. Set
-`INTEGRATION_KEEP_STACK=1` to keep the stack for
-`pnpm integration:stack logs`, and `pnpm integration:stack down` to remove it.
 
 [^pnpm]: If `pnpm` is missing: Node.js 25 and later no longer bundle
     Corepack, so install it once with `npm install --global corepack` and
     `corepack enable`; it then provides the pinned pnpm.
 
-## Configuration
+## Specifications
 
-The server reads its configuration from the environment at start, after
-loading `.env`, and validates it. A missing or malformed value stops the
-server with every problem at once. A sealing key or the CDR password comes
-from its variable or from the file its `_FILE` variable names, never both;
-the signing key is a file. The full list (the origin, the keys, the CDR and
-the options for a CDR you name) is in
-[architecture, section 4](docs/architecture.md#4-the-configuration-model).
-The pickers' display names come from `fixtures/ferroehr-sandbox.json`, which
-fits the FerroEHR sandbox; for another CDR, point `LAUNCHER_FIXTURE_FILE` at
-your own fixture (schema: `fixtures/launch-fixture.schema.json`).
+The specifications decide every behaviour of the launcher. Each one is
+vendored under [`docs/specs/`](docs/specs/) at the version
+[`docs/VERSIONS.md`](docs/VERSIONS.md) pins, with a `PROVENANCE.md` that
+records its source and licence.
 
-## Project layout
-
-| Path | What it holds |
+| Specification | Version |
 |---|---|
-| [`src/routes/`](src/routes/) | TanStack Start routes: the pages and the server routes (discovery, key set, and the `/sim/{code}` issuers) |
-| [`src/server/`](src/server/) | server-only code: configuration, discovery, keys and signing, the launch code, startup checks |
-| [`src/lib/`](src/lib/) | shared code, including the scope parser and matcher |
-| [`src/components/`](src/components/) | React components; the shadcn/ui components sit under `ui/` |
-| [`tests/`](tests/) | Vitest unit tests, Playwright journeys with the axe scan, and fixtures |
-| [`docs/`](docs/) | the architecture, the version pins and the vendored specifications |
-| [`website/`](website/) | the documentation site (Astro Starlight), published to GitHub Pages; `pnpm docs:dev` runs it locally |
-| [`scripts/`](scripts/) | the local key script, the vendoring scripts, CI checks and tracker helpers |
-| [`changelog.d/`](changelog.d/) | changelog fragments, assembled into `CHANGELOG.md` at each release |
+| [SMART on openEHR](https://specifications.openehr.org/releases/ITS-REST/development/smart_app_launch.html) | DEVELOPMENT (amendment record 1.1.0, part of ITS-REST Release 1.1.0) |
+| [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/STU2.2/) | 2.2.0 |
+| [openEHR ITS-REST API](https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0) | Release 1.1.0 |
+| [openEHR AQL](https://specifications.openehr.org/releases/QUERY/Release-1.1.0/AQL.html) | QUERY Release 1.1.0 |
+| [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) and [Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) | errata set 2 |
+| The IETF RFCs for OAuth 2.0, bearer tokens, PKCE, JOSE and JWT, introspection, server metadata and OAuth security | the list in [`docs/VERSIONS.md`](docs/VERSIONS.md#the-rfcs) |
+| [WCAG](https://www.w3.org/TR/WCAG22/) | 2.2, level AA, checked by the axe scan in [`tests/e2e/`](tests/e2e/) |
 
-## Documentation
-
-- [Documentation site](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/): how to launch an app
-  against the sandbox, the scopes, the endpoints, the errors and how to run
-  your own instance.
-- [Architecture](docs/architecture.md): the design of record, with the
-  specification section behind each decision.
-- [Version pins](docs/VERSIONS.md): every specification and corpus version
-  the launcher follows.
-- [Changelog](CHANGELOG.md): what each release changed.
-- [Contributing](CONTRIBUTING.md), [Security policy](SECURITY.md),
-  [Support](SUPPORT.md) and [Governance](GOVERNANCE.md).
+[smart-launcher-v2](https://github.com/smart-on-fhir/smart-launcher-v2) is
+prior art for features and pitfalls. Where it and a specification disagree,
+the specification wins.
 
 ## Contributing
 
@@ -292,15 +217,16 @@ Contributions are welcome. Find or file an issue first, then read
 [CONTRIBUTING.md](CONTRIBUTING.md) for the branch and commit conventions,
 the changelog fragments and the checks a pull request must pass. Every
 change follows the specifications above, and every refusal the sandbox makes
-has a test.
+has a test. [SUPPORT.md](SUPPORT.md) says where to ask a question, and
+[GOVERNANCE.md](GOVERNANCE.md) how the project makes decisions.
 
 ## Security
 
-The launcher is a sandbox: its tokens are signed with sandbox keys and grant
-nothing outside it, and the demo EHRs are synthetic. Never put real patient
-data into it. Report a vulnerability privately, through GitHub private
-vulnerability reporting or by email, as [SECURITY.md](SECURITY.md)
-describes. Do not open a public issue for it.
+The launcher is a sandbox: its tokens grant nothing outside it, and the demo
+EHRs are synthetic. Never put real patient data into it. Report a
+vulnerability privately, through GitHub private vulnerability reporting or
+by email, as [SECURITY.md](SECURITY.md) describes. Do not open a public
+issue for it.
 
 ## FerroHEALTH
 

@@ -9,6 +9,10 @@ hero:
     - text: Get started
       link: /SMART-on-openEHR-launcher-v2/getting-started/
       icon: right-arrow
+    - text: Open the launcher
+      link: https://launch.ferrohealth.eu
+      icon: external
+      variant: secondary
     - text: View on GitHub
       link: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2
       icon: github
@@ -18,16 +22,18 @@ hero:
 {/* SPDX-FileCopyrightText: Cadasto B.V. */}
 {/* SPDX-License-Identifier: Apache-2.0 */}
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 The SMART on openEHR launcher lets you test a
 [SMART on openEHR](https://specifications.openehr.org/releases/ITS-REST/development/smart_app_launch.html)
-app without running an EHR of your own. It is the openEHR counterpart of
+app without an EHR of your own. It is the openEHR counterpart of
 [smart-launcher-v2](https://github.com/smart-on-fhir/smart-launcher-v2) and its
 public instance [launch.smarthealthit.org](https://launch.smarthealthit.org).
 
 You pick a launch type, a client type, the scopes, an EHR, a practitioner and
 an episode, and launch your app. Your app then runs a real SMART on openEHR
-flow against the launcher's own mock authorization server, and reads and
-writes demo data through the launcher's proxy to an openEHR CDR.
+flow against the launcher's mock authorization server. It reads and writes
+demo data through the launcher's proxy to an openEHR CDR.
 
 The sandbox follows the specifications strictly and refuses what they refuse,
 so a bug in your app shows up here first. It holds **synthetic demo data
@@ -35,23 +41,36 @@ only**: never put real patient data into it, and never use it as the
 authorization server of a production app. Its tokens are signed with sandbox
 keys.
 
-## Where it stands
+The public instance runs at
+[launch.ferrohealth.eu](https://launch.ferrohealth.eu), against the FerroEHR
+sandbox CDR. You can also
+[run your own instance](/SMART-on-openEHR-launcher-v2/run/self-hosting/)
+against your own CDR.
 
-The launcher is released as
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/releases/tag/v0.3.0),
-and the public instance at
-[launch.ferrohealth.eu](https://launch.ferrohealth.eu) runs it against
-the FerroEHR sandbox CDR. The
-[milestones](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestones)
-are the build order.
+## Start here
 
-| Milestone | What it delivers | Status |
-|---|---|---|
-| [v0.1.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/1?closed=1) | The repository, the vendored specifications, the app scaffold and the design of record | released |
-| [v0.2.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/2?closed=1) | The mock authorization server: discovery, the key set, the launch code, authorize with the simulated sign-in, consent and pickers, the token endpoint for public and confidential clients, backend services, introspection, UserInfo and the simulated errors in the authorize and token steps | released |
-| [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3?closed=1) | The proxy with scope enforcement, the launch form, the EHR, practitioner and episode pickers, the simulated EHR frame, the sample app and a CDR you name | released; the public instance runs it |
-| [v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) | The release pipeline, the published image, the public instance and the user guides | in progress |
-| [v0.5.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/5) | An MCP server for AI agents | planned |
+<CardGrid>
+  <LinkCard
+    title="Getting started"
+    description="Launch the sample app on the public instance, then your own app."
+    href="/SMART-on-openEHR-launcher-v2/getting-started/"
+  />
+  <LinkCard
+    title="Launch your app"
+    description="Launch types, client types, PKCE, redirect URIs and the launch context."
+    href="/SMART-on-openEHR-launcher-v2/guides/launch-your-app/"
+  />
+  <LinkCard
+    title="Scopes and the proxy"
+    description="What to ask for, and what each scope lets your app call."
+    href="/SMART-on-openEHR-launcher-v2/guides/scopes-and-proxy/"
+  />
+  <LinkCard
+    title="Simulated errors"
+    description="Make one step fail on purpose and see how your app copes."
+    href="/SMART-on-openEHR-launcher-v2/guides/simulated-errors/"
+  />
+</CardGrid>
 
 ## The three parts
 
@@ -66,11 +85,7 @@ are the build order.
   ITS-REST and AQL calls to the configured CDR with the launcher's own CDR
   credential.
 
-All three ship as one TanStack Start app in one OCI image. Every launcher
-page has a footer that links this site, the openEHR community forum, the
-issue tracker and the security policy, and names the running version and
-commit. The design of
-record is
-[`docs/architecture.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md)
-in the repository, which cites the specification section behind every
-decision.
+All three ship as one app in one OCI image,
+`ghcr.io/ferrohealth/smart-on-openehr-launcher`. Every launcher page has a
+footer that links this site, the openEHR community forum, the issue tracker
+and the security policy, and names the running version and commit.

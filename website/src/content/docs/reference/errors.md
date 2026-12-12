@@ -76,3 +76,5 @@ your app's error handling.
 
 A backend service can choose `token-invalid-client`,
 `request-invalid-token` and `request-expired-token`.
+[Simulated errors](../../guides/simulated-errors/) gives the exact
+`error_description` of each option and shows how to try one.

@@ -1,146 +1,194 @@
 ---
 title: Run your own instance
-description: Run the released launcher image with your own CDR, or build it yourself, and the environment variables it reads.
+description: Run the released launcher image with Docker Compose against your own openEHR CDR.
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-Run your own instance when you want the launcher next to your own openEHR
-CDR, on a private network, or with launches against a CDR a developer names.
+Run your own launcher when you want it next to your own openEHR CDR, on a
+private network, or with launches against a CDR a developer names. You run
+the released image with `deploy/self-hosted/compose.yml`.
+
 Each release publishes the image as
-`ghcr.io/ferrohealth/smart-on-openehr-launcher:X.Y.Z`, with signed build
-provenance and an SPDX SBOM, after a Trivy scan
-([`docs/release.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/release.md)).
-The current release is
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/releases/tag/v0.3.0),
-which the public instance runs. Verify an image by its digest before you run it:
-
-```sh
-gh attestation verify oci://ghcr.io/ferrohealth/smart-on-openehr-launcher@<digest> \
-  --repo FerroHEALTH/SMART-on-openEHR-launcher-v2 \
-  --signer-workflow FerroHEALTH/SMART-on-openEHR-launcher-v2/.github/workflows/release-image.yml
-```
-
-## Run the released image
-
-[`deploy/self-hosted/compose.yml`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/deploy/self-hosted/compose.yml)
-runs the released image, pinned by digest, against your CDR. It reads the
-signing key, the sealing key and the CDR password as compose secrets from
-files, and publishes the launcher on `127.0.0.1` only, for a reverse proxy
-that serves `https`. The guide
-[Run your own instance with your own CDR](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/guides/self-hosting.md)
-walks through the keys, the values, the start and a key rotation.
+`ghcr.io/ferrohealth/smart-on-openehr-launcher`, tagged with its version,
+with signed build provenance and an SPDX and a CycloneDX SBOM. The
+[release notes](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/releases/latest)
+name the image digest.
 
 `deploy/hosted/compose.yml` is the public instance's file. It joins networks
 that exist only on the FerroEHR box, so do not start from it.
 
-## The image
+## What you need
 
-`docker/Dockerfile` builds one OCI image that holds the whole launcher. It
-runs as the non-root user 65532 on a distroless base, with a read-only root
-filesystem, listens on port 8080 and answers `GET /healthz` for its health
-check. It holds no `pnpm` and no `.env`: it reads its configuration from the
-container's environment and the secret files its `_FILE` variables name.
+- Docker Engine with the Compose plugin (any runtime that reads a Compose
+  file works).
+- A CDR that speaks openEHR ITS-REST 1.0.2, 1.0.3 or 1.1.0, and a user on it
+  for the launcher. The launcher reads and writes with that user's rights,
+  so give it only what your apps may do. It needs no Admin or Demographic
+  API.
+- `openssl`, to make the keys.
+- A reverse proxy that serves `https` for a public host. Without one, run on
+  `http://localhost` only.
 
-To build the image from a checkout and run it on your machine with throwaway
-keys, write the CDR and its login with `pnpm configure` and start
-`docker/compose.yml`:
+## 1. Fetch the compose file
 
-```sh
-docker compose --env-file .env -f docker/compose.yml up --build --wait
-```
-
-Without `--env-file`, it points at the FerroEHR sandbox CDR with basic
-sign-in and no login, and the launcher stops at start naming `CDR_USERNAME`
-and `CDR_PASSWORD`. To use keys of your own, set `LAUNCHER_KEYS_DIR` to the
-absolute path of a directory `pnpm keys:generate` wrote.
-
-## Build without a container
-
-Install the toolchain as [Getting started](../../getting-started/) shows,
-write `.env` with `pnpm configure`, then build and serve the production
-build. `pnpm start` reads `.env` itself, and a variable set in the
-environment wins over it:
+Pick a release, then fetch the file from its tag into a new directory:
 
 ```sh
-pnpm install
-pnpm configure
-pnpm build
-pnpm start
+mkdir smart-launcher && cd smart-launcher
+VERSION=X.Y.Z    # the release you run
+curl -fsSLO "https://raw.githubusercontent.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/v${VERSION}/deploy/self-hosted/compose.yml"
 ```
 
-## Configuration
+## 2. Make the keys and the password file
 
-The server reads its configuration from the environment at start, after
-loading `.env` when one exists, and validates it. A missing required value,
-a value that fails parsing or an unreadable file stops the server with one
-log line that lists every problem at once, each naming its variable, never
-a secret's value. Nothing falls back to a guess. The fix the line names
-depends on how the server runs: from a checkout it names `pnpm configure`
-and `.env`; in the image, which sets `LAUNCHER_RUNTIME=image`, it names the
-container's environment and the secret files. Read the line with
-`docker compose logs launcher`.
+The launcher reads three secrets from files:
 
-A sealing key or the CDR password comes from its variable or from the file
-its `_FILE` variable names, never both; the signing key, a multi-line PEM,
-comes from a file. A server keeps its secrets in files (compose secrets).
-The full table, with defaults and examples, is in
-[architecture, section 4](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#4-the-configuration-model),
-and `.env.example` shows every variable as `pnpm configure` writes it.
+| File | What it is |
+|---|---|
+| `secrets/signing-key.pem` | the RSA key that signs tokens, PKCS #8 PEM, at least 2048 bits. A sandbox token grants nothing outside your instance, so this key is not secret-grade, but never commit it. |
+| `secrets/seal-key` | 32 random bytes as one line of unpadded base64url. It seals the launch options, the codes, the refresh tokens and the sessions, and it protects sandbox client secrets, so treat it as a secret. |
+| `secrets/cdr-password` | the password of the launcher's CDR user. A secret. |
 
-The image sets `PORT=8080`; `pnpm dev` and `pnpm start` outside the image
-listen on 3000 unless you set `PORT`.
+Make them with a strict `umask`, so no other user can read them:
 
-| Variable | Required | Meaning |
-|---|---|---|
-| `PORT` | no | the listening port; `LAUNCHER_ORIGIN` must match it |
-| `LAUNCHER_ORIGIN` | yes | the external origin, the base of every `iss`, such as `https://launch.example.org`; `https`, or `http` on localhost; no path or trailing slash; never taken from a request header |
-| `LAUNCHER_SEAL_KEY` or `LAUNCHER_SEAL_KEY_FILE` | one of them | the 256-bit key that seals the launch options, codes and sessions, as one line of unpadded base64url, or a file that holds it; secret |
-| `LAUNCHER_SEAL_KEY_PREVIOUS` or `LAUNCHER_SEAL_KEY_PREVIOUS_FILE` | no | the previous sealing key, used to open only, so artefacts sealed before a rotation still open until they expire |
-| `LAUNCHER_SIGNING_KEY_FILE` | no | the RSA signing key, PKCS #8 PEM, at least 2048 bits; unset, the server generates one at each start |
-| `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` | no | the previous signing key, still published in the key set until its tokens expire |
-| `LAUNCHER_FIXTURE_FILE` | no | the synthetic display fixture, by default the bundled `fixtures/ferroehr-sandbox.json` ([Demo data](../../reference/demo-data/)) |
-| `CDR_BASE_URL` | yes | the CDR's full ITS-REST root, ending in `/v1`; the pickers read it, and the proxy forwards only below it |
-| `CDR_PUBLIC_BASE_URL` | no | another prefix the CDR uses in `Location` and `meta._href`, rewritten to the proxy base |
-| `CDR_AUTH` | yes | `basic` or `none`; with `basic`, an `http` `CDR_BASE_URL` must name a loopback address, `localhost`, or a single-label name such as a Compose service, and the launcher connects to that name only at a loopback or private address |
-| `CDR_USERNAME` | with `basic` | the launcher's own CDR user |
-| `CDR_PASSWORD` or `CDR_PASSWORD_FILE` | one of them, with `basic` | the launcher's own CDR password, or a file that holds it; secret |
-| `CDR_CA_FILE` | no | a PEM bundle of the private CA the configured CDR's certificate chains to, added to Node's default trust store for every call to that CDR; it needs an `https` `CDR_BASE_URL`, holds only `CERTIFICATE` blocks, and never applies to a CDR a developer names |
-| `CDR_CONNECT_TIMEOUT_MS`, `CDR_REQUEST_TIMEOUT_MS` | no, default `2000` and `30000` | the bounds on connecting to the CDR and on one CDR answer; past the second the proxy answers 504 |
-| `CDR_MAX_RESPONSE_BYTES`, `CDR_MAX_REQUEST_BYTES` | no, default 16 MiB and 4 MiB | the most the proxy buffers of a CDR answer, and the most it reads of a request body (past it, 413) |
-| `CDR_ADL2_TEMPLATES`, `CDR_STORED_QUERIES` | no, default `true` | `false` leaves out ADL 2 templates (EHRbase) or stored queries |
-| `CDR_ITS_REST_VERSION` | no | `1.0.2`, `1.0.3` or `1.1.0`: the ITS-REST release discovery names for the configured CDR; unset, the launcher reads `restapi_specs_version` from the CDR's `OPTIONS /` (waiting at most 2 s, and asking again 60 s after a failure) and leaves `version` out while it cannot |
-| `REMOTE_CDR_MODE` | no, default `off` | `off`, `open` or `session`: whether a developer may name a CDR |
-| `REMOTE_CDR_SEAL_KEY` or `REMOTE_CDR_SEAL_KEY_FILE`, and their `_PREVIOUS` forms | with `session` | the secret key that seals a named CDR's credential, never the sealing key |
-| `REMOTE_CDR_DENY_CIDRS` | with `open` or `session` | your host's own networks, refused besides the special-purpose ranges |
-| `REMOTE_CDR_ALLOW_HOSTS`, `REMOTE_CDR_ALLOWED_PORTS` | no | which named CDRs the instance may reach; the ports default to `443` |
-| `REMOTE_CDR_MAX_RESPONSE_BYTES`, `REMOTE_CDR_CHECKS_PER_MINUTE`, `REMOTE_CDR_REQUESTS_PER_MINUTE` | no | limits for named CDRs |
-| `REMOTE_CDR_TRUST_PROXY` | no, default `false` | `true` keys the rate limits on the last `X-Forwarded-For` hop; only behind a proxy that sets it |
-| `LAUNCHER_VERSION`, `LAUNCHER_REVISION` | no | the version and the full commit id the page footer and `/version` name; the image sets them from its build arguments. The revision is lower-case hex, 64 digits for this repository's SHA-256 commit ids or 40 for a SHA-1 id, or `unknown`; a value that does not parse stops the server |
-| `LAUNCHER_RUNTIME` | no | `image`, set by the image; leave it unset outside the image. Any other value stops the server |
+```sh
+mkdir -m 700 secrets
+(
+  umask 077
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/signing-key.pem
+  openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' > secrets/seal-key
+  printf 'CDR password: '; stty -echo; IFS= read -r pw; stty echo; echo
+  printf '%s' "$pw" > secrets/cdr-password; unset pw
+)
+```
 
-`pnpm configure` writes a sealing key into `.env` and a signing key into
-`.keys/`; `pnpm keys:generate` writes both as files, for the compose stack.
-The signing key is not secret-grade, because a sandbox token grants nothing
-outside the sandbox, but it is still configuration: never commit it. The
-sealing keys protect sandbox client secrets and named CDRs' credentials, so
-treat them as secrets.
+`openssl genpkey` writes PKCS #8 (`-----BEGIN PRIVATE KEY-----`). The second
+line turns 32 random bytes into base64url and drops the padding. Typing the
+password at the prompt keeps it out of your shell history.
 
-The CDR password and the sealing keys never reach a response, a log line,
-an error message, the browser, an image layer or a fixture.
+The image runs as user 65532. Compose mounts each secret file with the owner
+and mode it has on the host, so on Linux hand the files to that user:
+
+```sh
+sudo chown 65532:65532 secrets/signing-key.pem secrets/seal-key secrets/cdr-password
+sudo chmod 0400 secrets/signing-key.pem secrets/seal-key secrets/cdr-password
+```
+
+Docker Desktop and Podman machines on macOS map file ownership differently.
+There, `chmod 0444` on the three files lets the container read them; use it
+on a single-user machine only.
+
+## 3. Set the values
+
+Write a `.env` file next to `compose.yml`. Compose reads it to fill in the
+file; it holds no secret:
+
+```sh
+# the release image, pinned by digest (from the release notes or the .digest asset)
+LAUNCHER_IMAGE=ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:<digest>
+# the origin your users open; every iss starts with it
+LAUNCHER_ORIGIN=https://launch.example.org
+# the ITS-REST root of your CDR, ending in /v1
+CDR_BASE_URL=https://cdr.example.org/ehrbase/rest/openehr/v1
+# the launcher's user on the CDR
+CDR_USERNAME=smart-launcher
+# the host port on 127.0.0.1; 8080 when unset
+# LAUNCHER_PORT=8080
+```
+
+Pin the digest: it names exactly the image you verified. Check its build
+provenance before you run it:
+
+```sh
+gh attestation verify oci://ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:<digest> \
+  --repo FerroHEALTH/SMART-on-openEHR-launcher-v2 \
+  --signer-workflow FerroHEALTH/SMART-on-openEHR-launcher-v2/.github/workflows/release-image.yml
+```
+
+## 4. Start it
+
+```sh
+docker compose up -d --wait
+curl -s http://localhost:8080/healthz      # ok
+curl -s http://localhost:8080/version      # {"version":"X.Y.Z","revision":"…"}
+```
+
+`--wait` returns once the health check passes. The launcher checks every
+value at start. When one is missing or wrong, it logs one line that lists
+every problem and stops; read it with `docker compose logs launcher`. The
+line names variables, never a secret's value.
+
+`/healthz` never calls the CDR, so a CDR outage shows as an error page in the
+launcher, not as a restart loop.
+
+## 5. Put it behind https
+
+The compose file publishes the launcher on `127.0.0.1` only. Put a reverse
+proxy in front that serves `https://launch.example.org` and forwards to
+`127.0.0.1:8080`, and keep `LAUNCHER_ORIGIN` equal to that origin. The
+launcher never reads its origin from a request header, so a wrong value shows
+as an `iss` your apps refuse.
+
+`LAUNCHER_ORIGIN` must be `https`, or `http` on `localhost`, `127.0.0.1` or
+`[::1]`, with no path and no trailing slash. For a trial on your own machine,
+`http://localhost:8080` works without a proxy.
+
+Run one replica. The store of spent codes, client assertion ids and refresh
+tokens is in the process, and a second replica would not see it.
+
+## Reaching your CDR
+
+- **An `https` CDR** works as is. If its certificate chains to a private CA,
+  add the CA as a secret and set `CDR_CA_FILE` (a PEM bundle of
+  `CERTIFICATE` blocks only).
+- **An `http` CDR** with Basic sign-in is allowed only on a loopback address,
+  `localhost`, or a single-label name such as a Compose service, and the
+  launcher connects to that name only at a loopback or private address.
+  Anything else stops the server at start, because Basic over plain `http`
+  sends the password in cleartext (RFC 7617 section 4). To reach a CDR in
+  another Compose project on the same host, join a network both projects
+  share and use the CDR's service name in `CDR_BASE_URL`.
+- **A CDR without sign-in:** set `CDR_AUTH` to `none`, and remove
+  `CDR_USERNAME`, `CDR_PASSWORD_FILE` and the `cdr-password` secret from the
+  compose file. The launcher refuses `none` next to a user or a password.
+
+When your CDR writes another base URL into `Location` headers or
+`meta._href` (a public URL behind its own proxy), set `CDR_PUBLIC_BASE_URL`
+to it, and the proxy rewrites both forms to its own base.
+
+The pickers' display names come from the bundled fixture of the FerroEHR
+sandbox. For your own CDR, write a fixture and set `LAUNCHER_FIXTURE_FILE`
+([Demo data](../../reference/demo-data/)).
+
+## Optional settings
+
+The compose file sets the required variables. The optional ones are
+commented out in it; uncomment a line to set it.
+[Configuration](../../reference/configuration/) lists every variable with
+its default. A value variable and its `_FILE` form together are refused.
+Keep secrets in files: never put a key or a password in `compose.yml` or
+`.env`.
 
 Before you set `REMOTE_CDR_MODE` to `open` or `session`, read
 [architecture, section 3.12](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#312-a-cdr-the-developer-names).
 It lets anyone who reaches your launcher make it call a URL they choose, and
-the deny list is what keeps it off your own network.
+the deny list keeps it off your own network.
 
-## Deployment notes
+## Rotate a key
 
-- Run **one replica**. The launcher keeps an in-process store of spent
-  authorization codes, client assertion ids and refresh tokens, which a
-  second replica would not see.
-- Serve it over `https` behind a reverse proxy, and set `LAUNCHER_ORIGIN` to
-  the external origin.
-- The public instance's deployment is in
-  [architecture, section 5](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#5-deployment).
+1. Make a new key file as in step 2.
+2. Add the old file as a second secret and point
+   `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` (or `LAUNCHER_SEAL_KEY_PREVIOUS_FILE`)
+   at it.
+3. Run `docker compose up -d --wait`.
+4. Remove the previous key and restart after one access-token lifetime (an
+   hour) for the signing key. For the sealing key, wait for the longest
+   artefact lifetime you care about (a refresh token can live 30 days).
+
+## Upgrade
+
+Change `LAUNCHER_IMAGE` to the new release's digest, fetch that release's
+`compose.yml`, read its changelog for new variables, and run
+`docker compose up -d --wait`.

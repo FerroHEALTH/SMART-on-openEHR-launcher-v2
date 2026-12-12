@@ -112,8 +112,8 @@ This option needs the least on the FerroEHR side: a network and an alias in
 its compose file, with no certificate for the CDR (the other option of #192,
 https with `CDR_CA_FILE`). The FerroEHR project creates the network, as it
 creates the shared one, so neither project's `up -d` waits on the other.
-Until the box runs that change, `deploy.sh` refuses every deploy and names
-the missing network.
+When the box lacks that network, `deploy.sh` refuses every deploy and names
+it.
 
 FerroHEALTH/FerroEHR#7522 asks FerroEHR's `deploy/hosted/docker-compose.yml`
 to declare the network and to attach the CDR service, `ferroehr`, to it with
@@ -221,9 +221,8 @@ shell key as `deploy`, which has no root and needs none. `BOX` is
 
 4. **Trust the key on the box.** Append the line from "The deploy key runs
    one script" with the contents of `launcher-deploy.pub` to
-   `/home/deploy/.ssh/authorized_keys`, as `deploy`. Rebuilding the box from
-   FerroEHR's `cloud-init.yaml` keeps it only once FerroHEALTH/FerroEHR#7522
-   adds the line there.
+   `/home/deploy/.ssh/authorized_keys`, as `deploy`. FerroHEALTH/FerroEHR#7522 adds the line to
+   FerroEHR's `cloud-init.yaml`, so a rebuilt box keeps it.
 
 5. **The GitHub side.** The `hosted` environment, limited to `v*` tags, and
    its two secrets:

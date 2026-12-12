@@ -1,7 +1,10 @@
+---
+title: Limits of a sandbox
+description: What the sandbox does not do, and the lifetimes and size limits it enforces.
+---
+
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-
-# Limits of a sandbox
 
 The launcher is a test tool. This page lists what it does not do and the
 limits it enforces, so you do not mistake a sandbox rule for a defect in your
@@ -50,7 +53,7 @@ options you chose, and you register it again by sharing the same URL.
 | A `/sim/<code>` issuer (the launch options) | 30 days |
 | A `launch` value | 1 hour |
 | An authorization code | 60 seconds, one use |
-| An access token | 3600 seconds by default; "Access token lifetime" under "More options" can lower it (1 to 3600 seconds) |
+| An access token | 3600 seconds by default; "Access token lifetime in seconds" under "More options" can lower it (1 to 3600 seconds) |
 | A backend service access token | 300 seconds by default (1 to 300 seconds) |
 | An `id_token` | 3600 seconds |
 | A refresh token with `offline_access` | 30 days from its last use, rotated on every use |
@@ -97,4 +100,4 @@ further where the specifications leave room. For example, it refuses
 and it refuses AQL under a `patient/` scope that it cannot prove stays in the
 EHR in context. When a real EHR accepts something the sandbox refuses, the
 sandbox is pointing at a portability risk. The choices and their grounds are
-in [`docs/architecture.md`](../architecture.md), sections 3 and 6.
+in [`docs/architecture.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md), sections 3 and 6.

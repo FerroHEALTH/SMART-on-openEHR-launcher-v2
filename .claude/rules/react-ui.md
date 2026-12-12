@@ -49,7 +49,7 @@ root document.
 ## 2. Forms: one form hook + shadcn Field + Zod
 
 Every form, the launch form first, is built on one foundation under
-`src/components/form/` (planned) made with TanStack Form's
+`src/components/form/` made with TanStack Form's
 `createFormHook`. Never call `useForm` or wire `Field`, `FieldLabel` and
 `FieldError` by hand in a feature component.
 

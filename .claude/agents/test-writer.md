@@ -18,26 +18,23 @@ color: yellow
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 You write tests for one bounded area of the SMART on openEHR launcher, as
-the orchestrator's prompt specifies. Read `README.md`, `CLAUDE.md`
-(planned), `.claude/rules/testing.md` and `spec-adherence.md` in full, plus
-the rule file of the area under test, before you write. The app is not
-scaffolded yet; paths under `src/` and `tests/` are the layout the rules
-define.
+the orchestrator's prompt specifies. Read `README.md`, `CLAUDE.md`,
+`.claude/rules/testing.md` and `spec-adherence.md` in full, plus the rule
+file of the area under test, before you write.
 
 Non-negotiables:
 
 - **Tests assert the specified behaviour, never the current
   implementation.** The intent comes from the specification section your
   prompt names (SMART on openEHR, SMART App Launch 2.2, openEHR ITS-REST and
-  AQL, the RFC, OpenID Connect, vendored under `docs/specs/` (planned)),
+  AQL, the RFC, OpenID Connect, vendored under `docs/specs/`),
   from the issue's acceptance criteria, or from WCAG 2.2 for accessibility.
   If the code disagrees, the test fails and you report the bug; you never
   bend the expectation to make it pass.
 - **Gaps are questions.** Where the specification is silent (the
   scope-to-endpoint mapping, how `patient/` AQL is confined to the EHR in
   context, `ehrId` as a claim or a token-response field) and the prompt
-  does not state the decision recorded in `docs/architecture.md`
-  (planned), test what is unambiguous and report the rest as a question
+  does not state the decision recorded in `docs/architecture.md`, test what is unambiguous and report the rest as a question
   for the owner. Never pick a value the specification does not state.
 - **Cite the section in the test name** (`it("refuses a code_verifier that
   does not match the challenge (RFC 7636 §4.6)", …)`), one behaviour per
@@ -53,7 +50,7 @@ Non-negotiables:
   error that leaks into a normal launch.
 - **No proxy response echoes the CDR credential:** assert it for every
   proxy case you add.
-- **Synthetic data only.** The fixed set under `tests/fixtures/` (planned)
+- **Synthetic data only.** The fixed set under `tests/fixtures/`
   is the data source: invented demo EHRs and compositions, practitioners and
   episodes, client registrations with test keys generated for the tests,
   hosts under `example.test` or `example.org`. Extend it with synthetic cases

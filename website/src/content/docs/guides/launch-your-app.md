@@ -1,7 +1,10 @@
+---
+title: Launch your app
+description: Point your SMART on openEHR app at the launcher, with every launch type, client type, PKCE, redirect URIs, the launch parameter and the launch context.
+---
+
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-
-# Launch your own app
 
 This guide shows how to point your SMART on openEHR app at the launcher. It
 covers the three launch types, the client types, PKCE, the redirect URI rules,
@@ -10,16 +13,16 @@ use the public instance, `https://launch.ferrohealth.eu`; on your own instance
 use its origin instead.
 
 The design of record behind every rule here is
-[`docs/architecture.md`](../architecture.md), sections 3.2 to 3.5.
+[`docs/architecture.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md), sections 3.2 to 3.5.
 
 ## The launch form
 
 Open the launcher. The home page is the launch form, with two tabs:
 
 - **Launch:** the launch type, the simulated error, the EHR, the
-  practitioners, the episode and the options (the simulated EHR frame,
-  skipping sign-in or consent, and under "More options" the access token
-  lifetime).
+  practitioners, the episode and the options: the simulated EHR frame,
+  skipping the sign-in or the consent screen, and under "More options" the
+  "Access token lifetime in seconds" and the CDR.
 - **Client registration:** the client mode (open or registered), the client
   type, the client id, the redirect URIs, the allowed scopes, the credential
   and the PKCE rule.
@@ -29,9 +32,13 @@ bookmark or share a launch setup. The client secret never enters the URL; you
 type it again after a reload.
 
 The launch bar under the form says "Ready." or lists each problem as a button
-that takes you to the field. "Details" shows the launch URL, the `iss`, the
-decoded launch context, the client id, the discovery URL and the `launch`
-value, each with a copy button.
+that takes you to the field. A chosen simulated error shows as a warning
+badge. **Details** shows, each with a copy button:
+
+- for an EHR launch, the launch URL, the EHR frame URL when the frame is on,
+  the decoded launch context (`ehrId`, `episodeId`) and the `launch` value;
+- for every launch, the `iss`, the `client_id` when one is set, the
+  discovery URL and the simulated error when one is chosen.
 
 ## Pick a launch type
 
@@ -56,8 +63,8 @@ The "Launch type" select names the launch and who signs in:
 
 With "Open the app in the simulated EHR frame" on, the launcher opens its own
 `/ehr` page instead, which shows a patient banner and loads your app in an
-`iframe`. The "Patient banner" option decides whether the frame shows the
-banner. The token response sends `need_patient_banner` as the opposite, so
+`iframe`. The "Show the patient banner in the EHR frame" switch, shown
+while the frame is on, decides whether the frame shows the banner. The token response sends `need_patient_banner` as the opposite, so
 your app and the frame never both show a banner.
 
 In an EHR launch, `iss` is always the launcher's plain origin. The sealed
@@ -206,7 +213,7 @@ same client was already allowed the same scopes. Deny on the consent page
 sends `access_denied` to your app.
 
 With `openid` in the scope, `prompt=none` works as OpenID Connect defines: no
-session gives `login_required`, consent not yet given gives
+session gives `login_required`, no consent on record gives
 `consent_required`, and a launch that needs a picker gives
 `interaction_required`.
 
@@ -289,9 +296,28 @@ under it:
 Read the proxy base from `services["org.openehr.rest"].baseUrl`, never by
 string building, so your app works with any SMART on openEHR server.
 
+## Launch against a CDR you name
+
+An instance that allows it (`REMOTE_CDR_MODE` `open` or `session`) shows a
+**CDR** section under "More options". Enter the CDR's ITS-REST base URL,
+ending in `/v1`, and press **Check the CDR**. The launcher checks that the
+CDR answers as an openEHR CDR before you launch. Leave the URL empty to use
+the configured CDR.
+
+- With `open`, the launcher reaches CDRs without a login only.
+- With `session`, you can also give a Basic user and password or a bearer
+  token. The launcher keeps it sealed in the `__Host-cdr` cookie of your
+  browser for 8 hours, never in the URL.
+
+For a named CDR, the pickers show only `ehr_id` and `time_created`, never a
+subject or demographic data, because it could be real. The proxy runs the
+same checks for it. The public instance keeps this off; run
+[your own instance](../../run/self-hosting/) to use it.
+
 ## Next
 
-- [Scopes and the proxy](scopes-and-proxy.md): what to ask for and what each
+- [Scopes and the proxy](../scopes-and-proxy/): what to ask for and what each
   scope lets you call.
-- [Simulated errors](simulated-errors.md): test how your app handles each
+- [Simulated errors](../simulated-errors/): test how your app handles each
   error.
+- [Endpoints](../../reference/endpoints/): every endpoint and its answers.

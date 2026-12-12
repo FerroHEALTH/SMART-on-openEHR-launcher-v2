@@ -24,8 +24,7 @@ section applies), `tanstack.md`, `typescript-style.md` and `testing.md`.
 Answer API questions from the library skills pnpm links into
 `.claude/skills/` once the app's dependencies are installed, from the
 installed type definitions, and from the `shadcn`, `tanstack` and
-`context7` MCP servers, never from memory. The app is not scaffolded yet;
-paths under `src/` and `tests/` are the layout the rules define.
+`context7` MCP servers, never from memory.
 
 Non-negotiables (review rejects a violation):
 
