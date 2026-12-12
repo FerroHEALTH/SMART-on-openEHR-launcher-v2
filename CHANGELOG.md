@@ -10,6 +10,13 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
+### Changed
+
+- The documentation site is the one home of the user documentation, rewritten against the code: getting started, guides (launch your app, scopes and the proxy, simulated errors, the limits of a sandbox), concepts, a reference (endpoints, scopes, the proxy, errors, demo data and a new configuration page) and running your own instance or from source. The guides under `docs/guides/` moved into it, and the README is a product page that links into the site (#219).
+- The Launch box on the launch form is part of the page at the end of the form; it no longer floats over the form, where it could hide options.
+
 ## [0.4.0] - 2026-12-12
 
 ### Added
@@ -143,7 +150,8 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 - Every server route answers a method it does not support with 405 and an `Allow` header, and a method HTTP does not define with 501, instead of the launcher's HTML page with 200; `HEAD` answers as `GET` without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS preflight on discovery, the key set, the style document and the token endpoint (RFC 9110 §9.1, §9.3.2, §9.3.7, §15.5.6).
   A `GET` of the token endpoint gets the same plain-text 405 as every other route, in place of a JSON body (#87).
 
-[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/releases/tag/v0.2.0
