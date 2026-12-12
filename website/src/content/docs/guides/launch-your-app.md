@@ -212,10 +212,19 @@ sign-in when the launch options offer that user, and skips consent when the
 same client was already allowed the same scopes. Deny on the consent page
 sends `access_denied` to your app.
 
+A skipped sign-in stands for a user who was already signed in to the EHR
+when you launched. That sign-in happens once, at the moment the launcher
+issued the launch options (the issuer URL, or the `launch` value of an EHR
+launch), and every token of the launch carries that moment as `auth_time`.
+
 With `openid` in the scope, `prompt=none` works as OpenID Connect defines: no
-session gives `login_required`, no consent on record gives
-`consent_required`, and a launch that needs a picker gives
-`interaction_required`.
+session and no skipped sign-in gives `login_required`, no consent on record
+gives `consent_required`, and a launch that needs a picker gives
+`interaction_required`. With a skipped sign-in, `prompt=none` answers with a
+code when consent is skipped too. A skipped sign-in shows no sign-in page, so
+`prompt=login`, `max_age=0` and a `max_age` shorter than the time since the
+launch options were issued answer `login_required`; launch again for a newer
+sign-in.
 
 ## The token response and the launch context
 

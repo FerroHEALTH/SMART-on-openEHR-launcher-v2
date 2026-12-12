@@ -76,6 +76,7 @@ function resolve(
   return resolveInteraction(
     {
       options: prepared.client.options,
+      issuedAt: prepared.client.issuedAt,
       clientId: prepared.client.clientId,
       granted: prepared.checked.granted,
       ...(launchContext === undefined ? {} : { launchContext }),
@@ -85,6 +86,14 @@ function resolve(
     },
     context.clock,
   );
+}
+
+function refusedOutcome(
+  prepared: PreparedRequest,
+  refused: Extract<Resolution, { readonly kind: "refused" }>,
+): StepsResult {
+  const { client, checked } = prepared;
+  return authorizeOutcome(redirectError(client, checked.state, refused.error, refused.description));
 }
 
 function resumeAuthorize(prepared: PreparedRequest): StepsResult {
@@ -156,7 +165,7 @@ export async function serveStepsGet(
   const kept =
     state === undefined ? fresh : resolve(prepared.value, session, state.progress, context);
   const resolution = kept.kind === "steps" && kept.steps[0] === state?.step ? kept : fresh;
-  if (resolution.kind === "ready" || prepared.value.checked.oidc?.none === true) {
+  if (resolution.kind !== "steps" || prepared.value.checked.oidc?.none === true) {
     return resumeAuthorize(prepared.value);
   }
   const own = resolution === kept && state !== undefined;
@@ -370,6 +379,7 @@ export async function serveStepsPost(
     cookies: [...csrfCookies, ...cookies],
   });
 
+  if (resolution.kind === "refused") return refusedOutcome(prepared.value, resolution);
   if (resolution.kind === "ready") {
     if (!bound) return resumeAuthorize(prepared.value);
     return authorizeOutcome(
@@ -415,6 +425,7 @@ export async function serveStepsPost(
       return page(400, resolution, { notice: applied.notice }, []);
     case "next": {
       const next = resolve(prepared.value, applied.session, applied.progress, context);
+      if (next.kind === "refused") return refusedOutcome(prepared.value, next);
       if (next.kind === "ready") {
         const outcome = await issueCode(prepared.value, next.user, next.context, context);
         return { outcome: { kind: "authorize", outcome }, cookies: [...applied.cookies] };

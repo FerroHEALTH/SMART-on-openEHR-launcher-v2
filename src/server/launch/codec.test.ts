@@ -32,6 +32,7 @@ import {
   type LaunchContext,
   OPTIONS_CODE_LIFETIME_SECONDS,
   OPTIONS_CODE_MAX_OCTETS,
+  openOptionsCode,
 } from "./codec";
 
 const T0 = 1_797_000_000;
@@ -111,6 +112,17 @@ describe("the launch options code", () => {
   ])("round-trips every option of a %s launch", async (_, input) => {
     const decoded = await decodeOptionsCode(sealing, await code(input()), at(0));
     expect(value(decoded)).toEqual(input());
+  });
+
+  it("returns the instant it was sealed, read later (RFC 7519 §4.1.6, iat)", async () => {
+    const sealed = await code(standaloneLaunchInput());
+    const opened = value(await openOptionsCode(sealing, sealed, at(600)));
+    expect(opened).toEqual({ options: standaloneLaunchInput(), issuedAt: T0 });
+  });
+
+  it("opens no code that decodeOptionsCode refuses", async () => {
+    const error = failure(await openOptionsCode(otherSealing, await code(), at(0)));
+    expect(error).toMatchObject({ kind: "refused-artefact", artefact: "options code" });
   });
 
   it.each(["either", "rfc10070", "smart-2.2"])(
@@ -253,7 +265,7 @@ describe("the launch options code", () => {
 describe("the launch value", () => {
   it("round-trips the options and the context (SMART on openEHR, Launch Parameter as a Token)", async () => {
     const decoded = value(await decodeLaunchValue(sealing, await launch(), at(0)));
-    expect(decoded).toEqual({ options: ehrLaunchInput(), ...context });
+    expect(decoded).toEqual({ options: ehrLaunchInput(), ...context, issuedAt: T0 });
   });
 
   it("round-trips a context without an episode", async () => {
@@ -261,7 +273,7 @@ describe("the launch value", () => {
     const input = { ...rest, ehrIds: [] };
     const ctx = { ehrId: ehrIdSchema.parse(EHR_2) };
     const decoded = value(await decodeLaunchValue(sealing, await launch(input, ctx), at(0)));
-    expect(decoded).toEqual({ options: input, ehrId: EHR_2 });
+    expect(decoded).toEqual({ options: input, ehrId: EHR_2, issuedAt: T0 });
     expect(Object.keys(visible(await launch(input, ctx)))).toEqual(["ehrId", "__launch"]);
   });
 
@@ -270,7 +282,7 @@ describe("the launch value", () => {
     const input = { ...rest, episodeMode: "none" };
     const ctx = { ehrId: context.ehrId };
     const decoded = value(await decodeLaunchValue(sealing, await launch(input, ctx), at(0)));
-    expect(decoded).toEqual({ options: input, ehrId: EHR_1 });
+    expect(decoded).toEqual({ options: input, ehrId: EHR_1, issuedAt: T0 });
   });
 
   it("is base64url without padding of a JSON object with ehrId, episodeId and __launch (RFC 7515 §2; D10)", async () => {

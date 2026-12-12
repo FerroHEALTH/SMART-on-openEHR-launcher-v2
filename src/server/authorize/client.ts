@@ -24,6 +24,18 @@ export interface TrustedClient {
   readonly options: InteractiveOptions;
   /** The decoded `launch` value of an embedded launch. */
   readonly launch?: DecodedLaunch;
+  /**
+   * When the governing launch options were sealed: the `launch` value's `iat`, otherwise the
+   * options code's; absent for the plain issuer. A skipped sign-in happens at this instant.
+   */
+  readonly issuedAt?: number;
+}
+
+/** The launch options of an issuer and when they were sealed. */
+export interface IssuerOptions {
+  readonly options: LaunchOptions;
+  /** The `iat` of the launch options code; absent for the plain issuer. */
+  readonly issuedAt?: number;
 }
 
 const firstIssue = (issues: readonly { message: string }[]) =>
@@ -38,7 +50,7 @@ const firstIssue = (issues: readonly { message: string }[]) =>
  */
 export async function trustClient(
   parameters: CollectedParameters,
-  issuerOptions: LaunchOptions,
+  issuer: IssuerOptions,
   sealing: SealingKeys,
   clock: Clock,
 ): Promise<Result<TrustedClient, AuthorizeOutcome>> {
@@ -56,7 +68,7 @@ export async function trustClient(
     return err(page(400, "client_id", `client_id ${firstIssue(clientId.error.issues)}`));
   }
 
-  let options = issuerOptions;
+  let { options, issuedAt } = issuer;
   let launch: DecodedLaunch | undefined;
   if (values.launch !== undefined) {
     // NOTE: the launch value carries the options that hold the registered redirect URIs, so a
@@ -67,6 +79,7 @@ export async function trustClient(
     }
     launch = decoded.value;
     options = decoded.value.options;
+    issuedAt = decoded.value.issuedAt;
   }
   if (options.launchType === "backend-service") {
     return err(
@@ -78,7 +91,7 @@ export async function trustClient(
     );
   }
 
-  const matched = matchClient(clientId.data, values.redirect_uri, options, launch);
+  const matched = matchClient(clientId.data, values.redirect_uri, options, launch, issuedAt);
   if (!matched.ok) return matched;
   const simulated = simulatedClientRefusal(options);
   return simulated === undefined ? matched : err(simulated);
@@ -120,6 +133,7 @@ function matchClient(
   redirectUri: string | undefined,
   options: InteractiveOptions,
   launch: DecodedLaunch | undefined,
+  issuedAt: number | undefined,
 ): Result<TrustedClient, AuthorizeOutcome> {
   const client = options.client;
   switch (client.mode) {
@@ -144,7 +158,7 @@ function matchClient(
           ),
         );
       }
-      return ok(trusted(clientId, redirectUri, options, launch));
+      return ok(trusted(clientId, redirectUri, options, launch, issuedAt));
     }
     case "open": {
       if (redirectUri === undefined) {
@@ -167,7 +181,7 @@ function matchClient(
           ),
         );
       }
-      return ok(trusted(clientId, uri.data, options, launch));
+      return ok(trusted(clientId, uri.data, options, launch, issuedAt));
     }
     default: {
       const unreachable: never = client;
@@ -181,8 +195,13 @@ function trusted(
   redirectUri: string,
   options: InteractiveOptions,
   launch: DecodedLaunch | undefined,
+  issuedAt: number | undefined,
 ): TrustedClient {
-  return launch === undefined
-    ? { clientId, redirectUri, options }
-    : { clientId, redirectUri, options, launch };
+  return {
+    clientId,
+    redirectUri,
+    options,
+    ...(launch === undefined ? {} : { launch }),
+    ...(issuedAt === undefined ? {} : { issuedAt }),
+  };
 }

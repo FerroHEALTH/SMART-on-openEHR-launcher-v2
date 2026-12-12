@@ -135,6 +135,11 @@ profiles it.
   or `interaction_required` when a screen would be needed (OpenID Connect
   Core 1.0 §3.1.2.6), and `request` and `request_uri` answer
   `request_not_supported` and `request_uri_not_supported`.
+- When the launch options skip sign-in, the user signed in when the options
+  were issued, and `auth_time` is that moment on every token of the launch.
+  `prompt=login`, `max_age=0` and a `max_age` that has passed since then
+  answer `login_required`, since no sign-in page can be shown (OpenID
+  Connect Core 1.0 §3.1.2.1).
 - A bad client, a bad or unregistered `redirect_uri`, or a `launch` value
   that does not decode shows a launcher page and never redirects (RFC 6749
   §4.1.2.1).

@@ -22,7 +22,7 @@ import { type Issuer, plainIssuer, simCodeSchema, simIssuer } from "../discovery
 import { ArtefactError } from "../jose/artefact-error";
 import { verifyJwt } from "../jose/jwt";
 import type { SealingKeys, SigningKeys } from "../keys/key-ring";
-import { decodeOptionsCode } from "../launch/codec";
+import { openOptionsCode } from "../launch/codec";
 import { simulatedDescription, simulates } from "../launch/simulated";
 import { REMOTE_PICKER_MAX_BYTES } from "../pickers/remote";
 import {
@@ -75,17 +75,25 @@ export interface AuthorizeContext {
 /** The path of the simulated sign-in, consent and picker pages under an issuer. */
 export const STEPS_PATH = "/auth/steps";
 
+/** The issuer of a request, the launch options it governs with and when they were sealed. */
+export interface ResolvedIssuer {
+  readonly issuer: Issuer;
+  readonly options: LaunchOptions;
+  /** The `iat` of the launch options code; absent for the plain issuer, which has none. */
+  readonly issuedAt?: number;
+}
+
 /** Resolves the issuer of a request and the launch options it governs with. */
 export async function resolveIssuer(
   path: AuthorizePath,
   context: AuthorizeContext,
-): Promise<Result<{ issuer: Issuer; options: LaunchOptions }, AuthorizeOutcome>> {
+): Promise<Result<ResolvedIssuer, AuthorizeOutcome>> {
   if (path.kind === "plain") {
     return ok({ issuer: plainIssuer(context.origin), options: DEFAULT_STANDALONE_OPTIONS });
   }
   const shape = simCodeSchema.safeParse(path.code);
   const decoded = shape.success
-    ? await decodeOptionsCode(context.sealing, shape.data, context.clock)
+    ? await openOptionsCode(context.sealing, shape.data, context.clock)
     : undefined;
   if (!shape.success || decoded === undefined) {
     return err(page(404, "issuer", "no issuer at this URL: the launch options code is malformed"));
@@ -99,7 +107,7 @@ export async function resolveIssuer(
       ? err(page(404, "issuer", `no issuer at this URL: ${decoded.error.description}`))
       : err(page(400, "options", decoded.error.description));
   }
-  return ok({ issuer: simIssuer(context.origin, shape.data), options: decoded.value });
+  return ok({ issuer: simIssuer(context.origin, shape.data), ...decoded.value });
 }
 
 /** Returns a refusal sent to the client's redirect URI with `error` and `state`. */
@@ -292,12 +300,7 @@ export async function prepareRequest(
   if (!resolved.ok) return resolved;
   const { issuer } = resolved.value;
   const parameters = collectParameters(search);
-  const trusted = await trustClient(
-    parameters,
-    resolved.value.options,
-    context.sealing,
-    context.clock,
-  );
+  const trusted = await trustClient(parameters, resolved.value, context.sealing, context.clock);
   if (!trusted.ok) return trusted;
   const client = trusted.value;
   const state = parameters.repeated.includes("state") ? undefined : parameters.values.state;
@@ -418,6 +421,7 @@ export async function authorize(
   const resolution = resolveInteraction(
     {
       options: client.options,
+      issuedAt: client.issuedAt,
       clientId: client.clientId,
       granted,
       ...(launchContext === undefined ? {} : { launchContext }),
@@ -427,6 +431,9 @@ export async function authorize(
     context.clock,
   );
 
+  if (resolution.kind === "refused") {
+    return redirectError(client, state, resolution.error, resolution.description);
+  }
   if (oidc?.none === true) {
     // NOTE: OpenID Connect Core 1.0 §3.1.2.1: with prompt=none the server "MUST NOT display any
     // authentication or consent user interface pages"; §3.1.2.6 names the errors.
