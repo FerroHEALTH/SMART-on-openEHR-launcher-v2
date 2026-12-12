@@ -98,10 +98,13 @@ function iconHtml(svg: string, size: number, opaque: boolean): string {
   return `<!doctype html><html><head><style>* { margin: 0; } body { width: ${size}px; height: ${size}px; ${fill} } svg { display: block; }</style></head><body>${svgSized}</body></html>`;
 }
 
-/** Strips the SPDX comment and the root size, so the favicon scales to the icon's size. */
+/** Drops the SPDX header and the root size, so the favicon scales to the icon's size. */
 function faviconSvg(path: string, opaque: boolean): string {
-  const svg = readFileSync(path, "utf8")
-    .replace(/<!--[\s\S]*?-->/g, "")
+  const text = readFileSync(path, "utf8");
+  const start = text.indexOf("<svg");
+  if (start < 0) throw new Error(`${path} holds no <svg> element`);
+  const svg = text
+    .slice(start)
     .trim()
     .replace(/^<svg[^>]*>/, (open) => open.replace(/ (width|height)="\d+"/g, ""));
   // Full bleed for an opaque icon: the rounded corner would show the page colour.
