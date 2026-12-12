@@ -329,8 +329,10 @@ run() {
   wait_for "the launcher behind its TLS front" "$origin/.well-known/smart-configuration" 120
   wait_for "the kit" "$kit_url" "${INFERNO_START_TIMEOUT:-2400}"
   echo "inferno-lane: the kit and the launcher answer after $(($(date +%s) - started)) s"
+  # NOTE: the comparison holds each result alone: the messages name the run's issuers, codes and
+  # session, which change on every run.
   "$docker" exec -w /kit inferno-lane-kit bundle exec inferno execute_script --allow-commands \
-    /lane/smart_stu2_2.yaml > "$LANE_DIR/execute.log" 2>&1 || status=$?
+    --no-compare-messages --no-compare-result-message /lane/smart_stu2_2.yaml > "$LANE_DIR/execute.log" 2>&1 || status=$?
   cat "$LANE_DIR/execute.log"
   session=$(grep -oE 'Session created: [A-Za-z0-9_-]+' "$LANE_DIR/execute.log" | head -1 | cut -d' ' -f3 || true)
   [[ -n "$session" ]] || session=$(grep -oE '/smart_stu2_2/[A-Za-z0-9_-]+' "$LANE_DIR/execute.log" | head -1 | cut -d/ -f3 || true)
