@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseHeader, setResponseStatus } from "@tanstack/react-start/server";
 import type { z } from "zod";
 import { ehrIdSchema, episodeIdSchema } from "../../lib/launch/ids";
 import type { CdrProblem, PickerPractitioner } from "../../lib/pickers/types";
@@ -15,6 +16,7 @@ import { browserRequest } from "../remote-cdr/request";
 import { getPickerLimiter, getRemoteContext } from "../remote-cdr/runtime";
 import { checkEhr, listEhrs, REMOTE_DISCOVERY_LIMIT } from "./ehrs";
 import { checkEpisode, listEpisodes } from "./episodes";
+import { getConfiguredPickerLimiter } from "./rate-limit";
 import { remoteProblem } from "./remote";
 import { type PickerSource, pickerCdrSchema, pickerSource } from "./source";
 
@@ -48,8 +50,17 @@ async function withSource<T extends { ok: boolean; problem?: CdrProblem }>(
     request,
     launcherOrigin: getLauncherOrigin(),
     limiter: await getPickerLimiter(),
+    configuredLimiter: getConfiguredPickerLimiter(),
   });
-  if (!source.ok) return logProblem(read, requestId, { ok: false, problem: source.error });
+  if (!source.ok) {
+    const { retryAfterSeconds, ...problem } = source.error;
+    if (retryAfterSeconds !== undefined) {
+      // NOTE: RFC 9110 §10.2.3: Retry-After says how many seconds to wait (#248, R24).
+      setResponseStatus(429);
+      setResponseHeader("Retry-After", String(retryAfterSeconds));
+    }
+    return logProblem(read, requestId, { ok: false, problem });
+  }
   const result = await run(source.value);
   const remote = source.value.remote;
   return logProblem(

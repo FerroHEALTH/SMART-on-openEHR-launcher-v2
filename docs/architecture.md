@@ -56,7 +56,9 @@ and `aql grammar` the ANTLR files beside it under `grammar/`; `ASVS 5.0
 1.3.6` is requirement 1.3.6 of OWASP ASVS 5.0.0, read in its chapter file
 under
 [`docs/specs/owasp-asvs/5.0/en/`](specs/owasp-asvs/5.0/en/), and
-`scripts/checks/asvs-citations.sh` refuses an id that text does not define.
+`scripts/checks/asvs-citations.sh` refuses an id that text does not define;
+`W3C Fetch Metadata §2.3` is section 2.3 of
+[`docs/specs/w3c-fetch-metadata/`](specs/w3c-fetch-metadata/WD-fetch-metadata-20260921.html).
 A source that
 is not vendored yet is cited by its official URL, and section 2 lists it.
 
@@ -594,8 +596,14 @@ switch happens without a page.
     the user signed in on this request, the user who consented, the chosen
     EHR and episode. It is bound to the SHA-256 of the authorize parameters
     and to the random `__Host-launcher-csrf` cookie (`Secure`, `HttpOnly`,
-    `SameSite=Lax`), and a post whose `Sec-Fetch-Site` is not
-    `same-origin` or whose `Origin` is another origin is refused. A token
+    `SameSite=Lax`). A post whose `Sec-Fetch-Site` is `same-site` or
+    `cross-site`, or whose `Origin` is another origin, is refused before the
+    token is read. Two values pass: `Sec-Fetch-Site: none`, which a browser
+    sends for a reload or another action the user starts (W3C Fetch Metadata
+    §4.3), and `Origin: null`, which these pages' own `no-referrer` policy
+    makes a browser send on a form post. The step token bound to the
+    `__Host-launcher-csrf` cookie guards both, so a post from another site
+    still fails that check (decided on #248). A token
     that does not open or is bound to another request or cookie changes
     nothing: the page shows the step again with a 403 and says why; a token
     for a step already done answers 409 with the step needed now.
@@ -1245,16 +1253,30 @@ refusal still carries `X-Robots-Tag: noindex`. The check reads
 `Sec-Fetch-Site` first and admits only `same-origin`; a request without it
 must carry an `Origin`, or else a `Referer`, of `LAUNCHER_ORIGIN`, never the
 origin of the request URL, which Caddy in front of the server changes. A
-request with none of the three is refused, because every browser the
-launcher serves sends `Sec-Fetch-Site` to a `https` or loopback origin. The
+request with none of the three is refused. Current browsers send
+`Sec-Fetch-Site` to a `https` or loopback origin; one that does not, such as
+Safari before 16.4, still sends the launcher's `Origin` on a `POST` and its
+`Referer` on a `GET`, because no page that calls a server function sends
+`Referrer-Policy: no-referrer`. The flow and step pages that do send it run
+no script (their CSP has `default-src 'none'` and no `script-src`), so they
+call no server function, and a unit test pins that rule. The
 refusal is a 403 with a plain-text body that names the header that decided
-it (ASVS 5.0 3.5.1, 3.5.3; W3C Fetch Metadata Request Headers). A server
+it (ASVS 5.0 3.5.1, 3.5.3; W3C Fetch Metadata Request Headers §2.3), and
+one `serverfn.csrf-refused` log line with the request id, the deciding
+header (`decidedBy`: `sec-fetch-site`, `origin`, `referer` or `none`) and
+the `Sec-Fetch-Site` value only when it is one of the four the
+specification defines; the line never holds an `Origin` or `Referer` value
+or a cookie (ASVS 5.0 16.3.3, L1). A server
 function a loader calls during server rendering runs in the server process
 without an HTTP request, so the check never sees it. The middleware covers
 the launch encoder (`POST`) and every picker read (`GET`), and the checks
 of R11, R15 and R22 stay as a second layer. Page and server-route requests
 pass it untouched; the step pages keep their own `Sec-Fetch-Site` check
-(section 3.4). Decided on #242 (M2).
+(section 3.4). Decided on #242 (M2). The check stops another site's page in
+a browser; it is no access control, because a script outside a browser
+sets `Sec-Fetch-Site` as it likes. So every picker read of the configured
+CDR counts against a limit of 600 a minute per client address, and a read
+past it answers 429 with `Retry-After` and reads nothing (R24, #248).
 
 ### 3.10 The proxy
 
@@ -2343,7 +2365,8 @@ asserted negative test.
 | a remote CDR address that breaks an SSRF rule, a CDR that fails the contract | refused with the rule named | OWASP; ASVS 5.0; our own design | 3.12 |
 | a remote CDR credential in a launch code | refused | `rfc9700 §4.3`; ASVS 5.0 14.2.1 | 3.12 |
 | a method a route or page does not support; a method RFC 9110 does not define | 405 with `Allow`; 501 | `rfc9110 §9.1`, `§15.5.6`, `§15.6.2` | 3.9 |
-| a server function call whose `Sec-Fetch-Site` is not `same-origin`, or, without one, whose `Origin` or `Referer` is not the launcher's, or that carries none of the three | 403, plain text naming the header | ASVS 5.0 3.5.1, 3.5.3; W3C Fetch Metadata; M2 | 3.9 |
+| a server function call whose `Sec-Fetch-Site` is not `same-origin`, or, without one, whose `Origin` or `Referer` is not the launcher's, or that carries none of the three | 403, plain text naming the header, and one `serverfn.csrf-refused` log line | ASVS 5.0 3.5.1, 3.5.3, 16.3.3; W3C Fetch Metadata §2.3; M2 | 3.9 |
+| a picker read past 600 a minute from one client address (configured CDR), or past `REMOTE_CDR_REQUESTS_PER_MINUTE` (remote CDR) | 429 with `Retry-After` and the problem `rate-limited`; the CDR is not read | `rfc9110 §10.2.3`; R18, R24 | 3.9 |
 | a missing or invalid configuration value or key | the server does not start | fail loud | 4 |
 
 ## 7. Open points and upstream reports
@@ -2458,9 +2481,9 @@ corrected D6, S4 and S7 and changed P1.
 | C2: with `CDR_AUTH=basic`, an `http` `CDR_BASE_URL` is taken only for a loopback literal (`127.0.0.0/8`, `[::1]`) or `localhost`, which reach any address, and for another single-label name (a Compose service such as `ferroehr`), whose lookup admits only loopback, `10/8`, `172.16/12`, `192.168/16` and `fc00::/7` and refuses any other address before a byte is sent, so a search domain cannot carry the password to a public host; every other `http` host is refused at start and by `pnpm configure` | `rfc7617 §4` (Basic is cleartext); `rfc9700 §2.6` by analogy only (it recommends end-to-end TLS for OAuth traffic, not for the CDR login); for the exception, no specification governs this: our own design | decided on #150 (security review of #191) |
 | C3: when `CDR_ITS_REST_VERSION` is unset, discovery reads the release from the configured CDR's `OPTIONS /` with its own 2 s bound, keeps a release once read, and holds a failed or unsupported answer for 60 s before it asks again, so unauthenticated discovery requests cannot make the launcher send its credential on each one; `documentation` names the release discovery reports, else 1.1.0 | `soe master04`, "Services" (`version` optional); for the bounds, no specification governs this: our own design | decided on #153 (security review of #191) |
 | C4: `CDR_MAX_RESPONSE_BYTES` also caps every picker read of the configured CDR and the `OPTIONS /` read of C3; past it the picker says the answer is too large | no specification governs this: our own design | decided on #191 |
-| L1: the server logs through one logger of our own, with no dependency: JSON Lines on standard error, one event type per line from a closed union whose fields are ids, statuses, closed kinds and a remote host; the proxy, the token endpoint, the pickers and the unexpected-error middleware make a random request id per request; the level and the message are fixed by the event; refused tokens, refused clients and unexpected errors are logged, an unexpected error answered with a plain 500 | ASVS 5.0 16.2.1, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.4.1, 16.5.1; no specification governs the format: our own design | decided on #145 (owner delegated), 2026-12-11 |
+| L1: the server logs through one logger of our own, with no dependency: JSON Lines on standard error, one event type per line from a closed union whose fields are ids, statuses, closed kinds and a remote host; the proxy, the token endpoint, the pickers and the unexpected-error middleware make a random request id per request; the level and the message are fixed by the event; refused tokens, refused clients, refused server function calls (`serverfn.csrf-refused`, by the deciding header alone, #248) and unexpected errors are logged, an unexpected error answered with a plain 500 | ASVS 5.0 16.2.1, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.3, 16.4.1, 16.5.1; no specification governs the format: our own design | decided on #145 (owner delegated), 2026-12-11 |
 | M1: a method RFC 9110 Table 4 defines gets 405 with `Allow` where the route or page does not support it, an unrecognised method gets 501; a page allows `GET`, `HEAD` and `OPTIONS`; a path no route serves stays 404 | `rfc9110 §9.1`, `§10.2.1`, `§15.5.6`, `§15.6.2` | decided 2026-12-11 on #87 |
-| M2: every server function call passes TanStack Start's `createCsrfMiddleware`, last of the global request middleware after the unexpected-error middleware and the robots tag: `Sec-Fetch-Site: same-origin`, or with no `Sec-Fetch-Site` an `Origin`, else a `Referer`, of `LAUNCHER_ORIGIN`; a call with none of the three is refused; a refusal is a plain-text 403 that names the deciding header; the per-handler checks of R11, R15 and R22 stay | OWASP ASVS 5.0 3.5.1, 3.5.3; W3C Fetch Metadata Request Headers; our own design (#242) | none |
+| M2: every server function call passes TanStack Start's `createCsrfMiddleware`, last of the global request middleware after the unexpected-error middleware and the robots tag: `Sec-Fetch-Site: same-origin`, or with no `Sec-Fetch-Site` an `Origin`, else a `Referer`, of `LAUNCHER_ORIGIN`; a call with none of the three is refused; a refusal is a plain-text 403 that names the deciding header and writes one `serverfn.csrf-refused` log line; the per-handler checks of R11, R15 and R22 stay. A page that sends `Referrer-Policy: no-referrer` never calls a server function, because a browser without Fetch Metadata would then send `Origin: null` on a `POST` and no `Referer` on a `GET`; the flow and step pages send it and run no script, and `tests/unit/no-referrer-pages.test.ts` pins the rule. Accepted residual of ASVS 5.0 3.5.3: only `Sec-Fetch-Site` is read, never `Sec-Fetch-Mode` or `Sec-Fetch-Dest`, because the question is which site started the request, and the only content served from the launcher's origin that another party writes, a CDR body the proxy relays, runs under `Content-Security-Policy: sandbox`, an opaque origin whose requests are not `same-origin` | OWASP ASVS 5.0 3.5.1, 3.5.3, 16.3.3; W3C Fetch Metadata Request Headers §2.3; our own design (#242, #248) | none |
 | R1: a remote CDR credential is held for the browser session in a sealed cookie, never in a launch code or URL, and needs a registered client with exact redirect URIs | `rfc9700 §4.3`; ASVS 5.0 14.2.1; `rfc9068 §6`; RFC 7516; the model is our own design | none |
 | R2: the public instance runs `REMOTE_CDR_MODE=off` until #42's negative tests and a security review pass, then `session` | owner decision 2026-12-10 | the owner switches the mode |
 | R3: the public instance holds a secret-grade key for the remote CDR credential | owner decision 2026-12-10 | none |
@@ -2484,6 +2507,7 @@ corrected D6, S4 and S7 and changed P1.
 | R21: the access token of a remote launch names the CDR choice (`cdr_choice`, the login kind and the sealed descriptor), so the proxy of the plain issuer serves an EHR launch's remote CDR; a token whose choice differs from its sim issuer's launch is `invalid_token` | `rfc9068 §2.2.2` (private claims); our own design (#168) | none |
 | R22: a picker read of a remote CDR is a GET server function that uses the sealed credential of the `__Host-cdr` cookie; the launcher accepts a GET there because the read changes nothing, and holds it to the launcher's `Origin` or `Sec-Fetch-Site: same-origin`, so a page on another site cannot spend the credential; the CSRF middleware of M2 refuses such a call before this check runs | OWASP ASVS 5.0 3.5.3; `rfc9110 §9.2.1`; our own design (#171, #242) | none |
 | R23: proxy calls to a remote CDR count per CDR origin (300 a minute, the host without a trailing dot), which protects the CDR, and within it per client and origin at a fifth of that (60, keyed like R17 with its /48 or /24 tier at 240), so one client cannot spend an origin's whole limit and tokens minted in bulk add no keys; a call the origin refuses gives the client's count back, but a call the scope check later refuses with 403, or one refused for a bad body, still spends the client's own share. Accepted residual: five addresses in two networks can still spend one origin's 300 calls a minute, and no limiter keyed by IP address prevents that; the public instance keeps `REMOTE_CDR_MODE=off` until the owner switches it (R2) | SSRF R15; no specification governs this: our own design (#171, B1) | none |
+| R24: a picker read of the configured CDR counts against 600 a minute per client address (keyed like R17, with its /48 or /24 tier at 2400), a fixed number with no variable; a read past it reads nothing and answers 429 with `Retry-After` and the problem `rate-limited`, as a remote picker read past its R18 limit now does too. The number is twice the remote default of 300 because the launcher's own CDR is local and cheap and a server render of the launch form counts one read; the pickers cache each answer for 60 s and debounce typing, so a person browsing makes a few reads a minute. Accepted residual: behind a proxy without `REMOTE_CDR_TRUST_PROXY=true` every client shares the proxy's address and so the one limit | `rfc9110 §10.2.3`; no specification governs this: our own design (#248, owner delegated) | none |
 | The launcher targets openEHR ITS-REST Release 1.1.0 and AQL from QUERY Release 1.1.0 | the release ships SMART on openEHR; owner decision 2026-12-10 (#8) | none |
 | The launcher is licensed Apache-2.0, copyright Cadasto B.V., a developer tool in the FerroHEALTH organisation and not a family product | owner decision 2026-12-10 | none |
 | The mock authorization server uses no FerroHEALTH product, FerroSMART included | owner decision 2026-12-10 | none |

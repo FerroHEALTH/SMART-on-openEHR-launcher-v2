@@ -81,6 +81,12 @@ SPDX-FileCopyrightText = "2023 The OpenID Foundation"
 SPDX-License-Identifier = "LicenseRef-OpenID-Foundation-Notice"
 
 [[annotations]]
+path = "docs/specs/w3c-fetch-metadata/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 World Wide Web Consortium"
+SPDX-License-Identifier = "LicenseRef-W3C-Software-and-Document-License-2023"
+
+[[annotations]]
 path = "docs/specs/oidf-conformance-suite/**"
 precedence = "override"
 SPDX-FileCopyrightText = [

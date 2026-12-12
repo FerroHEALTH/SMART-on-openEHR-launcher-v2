@@ -28,8 +28,9 @@ import { fixedClock } from "../clock";
 import { launchFixtureSchema } from "../fixture/schema";
 import type { RemoteContext } from "../remote-cdr/context";
 import { CREDENTIAL_COOKIE } from "../remote-cdr/credential";
-import { createRateLimiter } from "../remote-cdr/rate-limit";
+import { createAddressLimiter, createRateLimiter } from "../remote-cdr/rate-limit";
 import { checkEhr, listEhrs, REMOTE_DISCOVERY_LIMIT } from "./ehrs";
+import { CONFIGURED_PICKER_READS_PER_MINUTE } from "./rate-limit";
 import { remoteProblem, remoteStepDirectory } from "./remote";
 import { type PickerSourceContext, pickerSource } from "./source";
 
@@ -83,6 +84,7 @@ function context(overrides: Partial<PickerSourceContext> = {}): PickerSourceCont
     request: { origin: undefined, fetchSite: "same-origin", clientAddress: ip("203.0.113.9") },
     launcherOrigin: "https://launch.example.org",
     limiter: createRateLimiter(300, clock),
+    configuredLimiter: createAddressLimiter(CONFIGURED_PICKER_READS_PER_MINUTE, clock),
     ...overrides,
   };
 }
@@ -149,8 +151,88 @@ describe("pickerSource (docs/architecture.md 3.12)", () => {
     const limiter = createRateLimiter(1, clock);
     expect((await pickerSource(choice(), context({ limiter }))).ok).toBe(true);
     const second = await pickerSource(choice(), context({ limiter }));
-    expect(second).toMatchObject({ ok: false, error: { kind: "remote-cdr" } });
+    expect(second).toMatchObject({
+      ok: false,
+      error: { kind: "rate-limited", retryAfterSeconds: 60 },
+    });
     expect(second.ok ? "" : second.error.message).toContain("Too many reads");
+  });
+
+  it("counts a remote read against the remote limiter only", async () => {
+    const configuredLimiter = createAddressLimiter(1, clock);
+    expect((await pickerSource(choice(), context({ configuredLimiter }))).ok).toBe(true);
+    expect((await pickerSource(choice(), context({ configuredLimiter }))).ok).toBe(true);
+  });
+
+  // NOTE: no specification governs this: our own design (#248, R24).
+  describe("the rate limit of configured-CDR reads", () => {
+    const client = createCdrClient(CONFIG, () => Promise.reject(new Error("not called")));
+    const local = (limit: number, at = clock) =>
+      context({
+        configured: async () => client,
+        configuredLimiter: createAddressLimiter(limit, at),
+        limiter: createRateLimiter(1, at),
+      });
+
+    it("allows 600 reads a minute per client address", () => {
+      expect(CONFIGURED_PICKER_READS_PER_MINUTE).toBe(600);
+    });
+
+    it("reads the configured CDR up to the limit, then refuses with the seconds to wait", async () => {
+      const ctx = local(2);
+      expect((await pickerSource({}, ctx)).ok).toBe(true);
+      expect((await pickerSource({}, ctx)).ok).toBe(true);
+      expect(await pickerSource({}, ctx)).toEqual({
+        ok: false,
+        error: {
+          kind: "rate-limited",
+          message: "Too many reads of the CDR from this address; try again in 60 s.",
+          retryAfterSeconds: 60,
+        },
+      });
+    });
+
+    it("never asks for the configured client once the limit refuses", async () => {
+      let asked = 0;
+      const ctx = {
+        ...local(1),
+        configured: async () => {
+          asked += 1;
+          return client;
+        },
+      };
+      await pickerSource({}, ctx);
+      await pickerSource({}, ctx);
+      expect(asked).toBe(1);
+    });
+
+    it("counts each client address apart", async () => {
+      const ctx = local(1);
+      expect((await pickerSource({}, ctx)).ok).toBe(true);
+      const other = {
+        ...ctx,
+        request: { ...ctx.request, clientAddress: ip("198.51.100.7") },
+      };
+      expect((await pickerSource({}, other)).ok).toBe(true);
+      expect((await pickerSource({}, ctx)).ok).toBe(false);
+    });
+
+    it("counts a configured read whatever its origin headers, which a script can spoof", async () => {
+      const ctx = local(1);
+      const spoofed = {
+        ...ctx,
+        request: { ...ctx.request, origin: "https://launch.example.org", fetchSite: "same-origin" },
+      };
+      expect((await pickerSource({}, spoofed)).ok).toBe(true);
+      expect((await pickerSource({}, spoofed)).ok).toBe(false);
+    });
+
+    it("does not spend the remote limit on a configured read", async () => {
+      const ctx = local(5);
+      await pickerSource({}, ctx);
+      await pickerSource({}, ctx);
+      expect((await pickerSource(choice(), ctx)).ok).toBe(true);
+    });
   });
 
   it("lists a remote CDR's EHRs by AQL alone, without EHR_STATUS and without fixture patients", async () => {

@@ -26,6 +26,7 @@ published edition then.
 | OpenID Connect Core 1.0 | incorporating errata set 2 (2023-12-15) | `docs/specs/openid-connect-core/PROVENANCE.md` |
 | OpenID Connect Discovery 1.0 | incorporating errata set 2 (2023-12-15) | `docs/specs/openid-connect-discovery/PROVENANCE.md` |
 | OWASP ASVS | 5.0.0 (May 2025, the newest release of the standard; cited by requirement id, `scripts/checks/asvs-citations.sh` checks each id against the vendored text) | `docs/specs/owasp-asvs/PROVENANCE.md` |
+| W3C Fetch Metadata Request Headers | W3C Working Draft of 2026-09-21 (the publication `https://www.w3.org/TR/fetch-metadata/` served on 2026-12-12; cited by section for `Sec-Fetch-Site`) | `docs/specs/w3c-fetch-metadata/PROVENANCE.md` |
 
 ## Corpora
 
@@ -45,6 +46,7 @@ vendored bytes again, and `scripts/checks/versions.sh` runs every `--check`.
 | OpenID Connect Core 1.0 document | `openid-connect-core-1_0-errata2.html` sha256 `4d016752a645e8a3c259baa4173b5a90cb6c82898ce868fc8444adde262a5aed` (the edition `openid-connect-core-1_0.html` serves) | `scripts/vendor/openid-connect.sh`, `docs/specs/openid-connect-core/PROVENANCE.md` |
 | OpenID Connect Discovery 1.0 document | `openid-connect-discovery-1_0-errata2.html` sha256 `0401a07b35de50e914e195aa2c3c64cc4f6542464381c885d24a2623fbf75ec2` (the edition `openid-connect-discovery-1_0.html` serves) | `scripts/vendor/openid-connect.sh`, `docs/specs/openid-connect-discovery/PROVENANCE.md` |
 | OWASP ASVS source | `OWASP/ASVS` tag `v5.0.0_release` commit `5cf9b032440be53ce345ab3c130fda46ba1ce7a2` (the 5.0.0 release; path `5.0/en` and `LICENSE.md`; CC BY-SA 4.0) | `scripts/vendor/owasp-asvs.sh`, `docs/specs/owasp-asvs/PROVENANCE.md` |
+| W3C Fetch Metadata Request Headers document | `https://www.w3.org/TR/2026/WD-fetch-metadata-20260921/` sha256 `4849a4cd48035165d5336315ba8461cf8640364878073766e2cb56b37d9d63f3` (the dated publication the undated `/TR/fetch-metadata/` serves; W3C Software and Document License 2023) | `scripts/vendor/w3c-fetch-metadata.sh`, `docs/specs/w3c-fetch-metadata/PROVENANCE.md` |
 | OpenID Foundation conformance suite runner | `openid/conformance-suite` (GitLab) tag `release-v5.3.5` commit `246b2c14b8562012b02d0ac462d667fe49e1a937` (released 2026-11-24, the latest release on 2026-12-12; `scripts/run-test-plan.py`, the `conformance.py` and `test_plan_parser.py` it imports, and `LICENSE.txt`; MIT) | `scripts/vendor/oidf-conformance-suite.sh`, `docs/specs/oidf-conformance-suite/PROVENANCE.md` |
 
 ## Conformance tools

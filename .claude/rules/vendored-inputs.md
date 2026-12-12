@@ -24,7 +24,8 @@ tree with a `PROVENANCE.md`.
   material keeps its upstream terms (Apache-2.0 for the openEHR
   specifications, CC BY 4.0 for SMART App Launch, CC BY-SA 4.0 for OWASP
   ASVS, the IETF Trust Legal Provisions for the RFCs, the OpenID
-  Foundation's notice for the OpenID Connect documents, and each vendor
+  Foundation's notice for the OpenID Connect documents, the W3C Software
+  and Document License for the W3C Fetch Metadata draft, and each vendor
   document's own grant as its `PROVENANCE.md` quotes it).
 - **A source whose licence forbids redistribution, or states none, is
   cache only**: its script pins the URL and sha256 (mode `cache`), fetches it into the git-ignored `.vendor-cache/`, and
