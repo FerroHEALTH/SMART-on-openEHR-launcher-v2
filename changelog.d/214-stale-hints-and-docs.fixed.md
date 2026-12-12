@@ -1,2 +1,0 @@
-- A launcher that refuses its configuration inside the image now names the container's environment and its secret files as the fix, instead of `pnpm configure` and `.env`, which the image does not hold; the image sets the new `LAUNCHER_RUNTIME=image` for this, and any other value of it stops the server.
-- The documentation site describes v0.3.0 as built (the public instance, the proxy and every `CDR_*` variable), the sample app states why it asks for `user/aql-*.rs`, and `LAUNCHER_REVISION` is documented as the 64-digit SHA-256 commit id that `/version` reports.

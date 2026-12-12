@@ -1,2 +1,0 @@
-- The "CDR asks for a login" message no longer tells you to run `pnpm configure`, which the image does not hold; it names `CDR_AUTH`, `CDR_USERNAME` and `CDR_PASSWORD` or `CDR_PASSWORD_FILE`.
-- The README shows a live status badge for the public instance in place of "coming soon".

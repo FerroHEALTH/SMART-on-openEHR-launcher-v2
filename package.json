@@ -1,6 +1,6 @@
 {
   "name": "smart-on-openehr-launcher",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "A developer sandbox for SMART on openEHR apps, with a mock authorization server and an openEHR proxy",
   "license": "Apache-2.0",
