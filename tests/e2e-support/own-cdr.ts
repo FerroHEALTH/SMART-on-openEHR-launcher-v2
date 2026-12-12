@@ -26,6 +26,14 @@ interface OwnLauncher {
   readonly url: string;
   /** Gives the stub CDR a fresh state, with no failure armed, and returns it. */
   fresh(): StubCdr;
+  /** Returns what the launcher has written to stdout and stderr so far. */
+  output(): string;
+}
+
+/** What the worker's launcher writes while one journey runs, read when the journey asks. */
+export interface LauncherLog {
+  /** Returns the launcher's output since the journey started. */
+  read(): string;
 }
 
 async function waitForOk(url: string, launcher: ChildProcess, timeoutMs: number) {
@@ -52,7 +60,10 @@ async function waitForOk(url: string, launcher: ChildProcess, timeoutMs: number)
  * by that journey's requests, whatever runs in the other workers. `baseURL` names the worker's
  * launcher.
  */
-export const test = base.extend<{ cdr: StubCdr }, { ownLauncher: OwnLauncher }>({
+export const test = base.extend<
+  { cdr: StubCdr; launcherLog: LauncherLog },
+  { ownLauncher: OwnLauncher }
+>({
   ownLauncher: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from its first parameter.
     async ({}, use) => {
@@ -90,8 +101,8 @@ export const test = base.extend<{ cdr: StubCdr }, { ownLauncher: OwnLauncher }>(
         },
         stdio: ["ignore", "pipe", "pipe"],
       });
-      // The worker's launcher logs every failure a journey arms; its output is shown only when it
-      // does not start.
+      // The worker's launcher logs every failure a journey arms; its output is shown when it does
+      // not start, and a journey reads it through `launcherLog`.
       const output: string[] = [];
       launcher.stdout?.on("data", (chunk: Buffer) => output.push(chunk.toString("utf8")));
       launcher.stderr?.on("data", (chunk: Buffer) => output.push(chunk.toString("utf8")));
@@ -105,6 +116,7 @@ export const test = base.extend<{ cdr: StubCdr }, { ownLauncher: OwnLauncher }>(
             stub = createStubCdr(AUTHORIZATION, BASE);
             return delegate;
           },
+          output: () => output.join(""),
         });
       } finally {
         launcher.kill();
@@ -116,6 +128,10 @@ export const test = base.extend<{ cdr: StubCdr }, { ownLauncher: OwnLauncher }>(
   ],
   baseURL: async ({ ownLauncher }, use) => {
     await use(ownLauncher.url);
+  },
+  launcherLog: async ({ ownLauncher }, use) => {
+    const start = ownLauncher.output().length;
+    await use({ read: () => ownLauncher.output().slice(start) });
   },
   cdr: async ({ ownLauncher }, use) => {
     await use(ownLauncher.fresh());

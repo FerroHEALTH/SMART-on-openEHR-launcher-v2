@@ -12,7 +12,10 @@
 # to main when the change touches the authorization server or the lane (its
 # `scope` job holds the paths), so `conclusion` waits for it; it also runs
 # every Monday on main and by hand. The caller's concurrency group cancels a
-# superseded run, so this workflow sets none of its own.
+# superseded run, so this workflow sets none of its own. The lane leaves no
+# file that holds the run's client secret or a token (scripts/oidf/lane.sh
+# scrubs its directory and fails when one does), so the artifact below
+# uploads only scrubbed files.
 name: OpenID Foundation conformance
 
 on:

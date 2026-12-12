@@ -7,10 +7,15 @@ import { createLauncherCsrfMiddleware } from "./server/http/csrf";
 import { logCsrfRefusal } from "./server/http/csrf-log";
 import { robotsTagMiddleware } from "./server/http/robots-tag";
 import { answerUnexpected } from "./server/http/unexpected-error";
+import { answerUnknownServerFn } from "./server/http/unknown-server-fn";
 
-/** Answers every unexpected error of a request with a plain 500 and one log line. */
-const unexpectedErrorMiddleware = createMiddleware().server(({ request, next }) =>
-  answerUnexpected(next, request.signal),
+/**
+ * Answers a call to a server function id the launcher does not serve with a plain 404, and every
+ * other unexpected error of a request with a plain 500 and one log line.
+ */
+const unexpectedErrorMiddleware = createMiddleware().server(
+  ({ request, pathname, handlerType, next }) =>
+    answerUnexpected(() => answerUnknownServerFn(handlerType, pathname, next), request.signal),
 );
 
 /** Refuses a server function call that does not come from the launcher's own origin, and logs it. */
