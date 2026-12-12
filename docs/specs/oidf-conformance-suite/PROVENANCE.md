@@ -29,9 +29,12 @@ a file here: change the pin in docs/VERSIONS.md and re-run the script.
 each module and collects the results; it imports `conformance.py`, the
 client of the suite's API, and `test_plan_parser.py`, the parser of the
 plan and variant syntax. They need the Python packages the suite's
-`scripts/requirements.txt` names (`httpx`, `pyparsing`). The files are
-run unmodified and never read as a specification. The suite runs from the
-image docs/VERSIONS.md pins at the same release.
+`scripts/requirements.txt` names (`httpx`, `pyparsing`) without a
+version; `oidf/requirements.txt` pins those and the packages they depend
+on by the sha256 of each wheel, and the lane installs them with
+`pip install --require-hashes --no-deps`. The files are run unmodified and
+never read as a specification. The suite runs from the image
+docs/VERSIONS.md pins at the same release.
 
 ## Refresh
 

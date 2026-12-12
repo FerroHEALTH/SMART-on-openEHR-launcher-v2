@@ -8,7 +8,10 @@
 # runs the Basic OP certification plan and the configuration plan against a
 # `/sim/{code}` issuer that registers the suite as a confidential client, and
 # oidf/expected.tsv holds every module to its result: a difference in either
-# direction fails the lane. After scripts/oidf/lane.sh of FerroHEALTH/FerroSMART,
+# direction fails the lane. The launcher's TLS front adds the `aud` and the
+# PKCE that SMART App Launch 2.2 requires and the suite does not send
+# (oidf/nginx-launcher.js), and a module in REVIEW must hold the launcher's
+# page. After scripts/oidf/lane.sh of FerroHEALTH/FerroSMART,
 # relicensed Apache-2.0 by its owner. No specification governs the lane itself:
 # our own design.
 #
@@ -161,8 +164,9 @@ stop() {
 }
 
 # The run's TLS certificate for the suite's host name, which both TLS fronts
-# serve, the launcher's sandbox keys, and the suite's client secret: made for
-# this run and never kept.
+# serve, the launcher's sandbox keys, the suite's client secret and the PKCE
+# verifier the launcher's TLS front sends for the suite: made for this run and
+# never kept.
 make_keys() {
   openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$host" \
     -addext "subjectAltName=DNS:$host" -keyout "$LANE_DIR/host.key" -out "$LANE_DIR/host.crt" 2> /dev/null
@@ -173,6 +177,8 @@ make_keys() {
   chmod 0755 "$LANE_DIR/keys"
   chmod 0644 "$LANE_DIR/keys"/*
   openssl rand -hex 24 > "$LANE_DIR/client-secret"
+  # NOTE: RFC 7636 section 4.1: 64 hexadecimal digits are 64 unreserved characters, within 43 to 128.
+  openssl rand -hex 32 > "$LANE_DIR/pkce-verifier"
 }
 
 # The suite: its database, its server and its TLS front, as the suite's
@@ -194,9 +200,12 @@ start_suite() {
     -v "$LANE_DIR/host.crt:/etc/ssl/certs/nginx-selfsigned.crt:ro" \
     -v "$LANE_DIR/host.key:/etc/ssl/private/nginx-selfsigned.key:ro" \
     "$nginx" > /dev/null
-  # The launcher's TLS front: the same image with the lane's configuration.
+  # The launcher's TLS front: the same image with the lane's configuration and
+  # its njs handlers, which add the `aud` and the PKCE the suite does not send.
   "$docker" run -d --name oidf-lane-launcher-tls --network host \
+    -e "OIDF_PKCE_VERIFIER=$(cat "$LANE_DIR/pkce-verifier")" \
     -v "$lane/nginx-launcher.conf:/etc/nginx/nginx.conf:ro" \
+    -v "$lane/nginx-launcher.js:/etc/nginx/njs/nginx-launcher.js:ro" \
     -v "$LANE_DIR/host.crt:/etc/ssl/certs/nginx-selfsigned.crt:ro" \
     -v "$LANE_DIR/host.key:/etc/ssl/private/nginx-selfsigned.key:ro" \
     "$nginx" > /dev/null
@@ -253,6 +262,32 @@ run_plan() {
   done < <(jq -r '.modules[] | [.testModule, (.instances[-1] // "")] | @tsv' "$LANE_DIR/plan-$plan.json")
 }
 
+# Every module the suite holds in REVIEW of the plan SPEC carries the
+# launcher's page and leaves no placeholder open: a PNG in the suite's images
+# of the module, or the page source the suite's scripted browser writes into
+# the REVIEW entry of its log (update-image-placeholder, oidf/op.json). After
+# screenshots() of FerroSMART's lane.
+screenshots() {
+  local plan=${1%%\[*} module instance result images log failures=0
+  while IFS=$'\t' read -r module instance; do
+    result=$(awk -F'\t' -v p="$plan" -v m="$module" '$1 == p && $2 == m { print $3 }' "$LANE_DIR/actual.tsv")
+    [[ "$result" = REVIEW ]] || continue
+    images=$(get "$suite/api/log/$instance/images")
+    log=$(get "$suite/api/log/$instance")
+    if ! jq -e 'any(.[]; (.img // "") | startswith("data:image/png;base64,")) and all(.[]; has("upload") | not)' \
+      <<< "$images" > /dev/null 2>&1 &&
+      ! jq -e 'any(.[]; .result == "REVIEW" and ((.page_source // "") | length > 0)) and all(.[]; has("upload") | not)' \
+        <<< "$log" > /dev/null 2>&1; then
+      echo "oidf-lane: $plan $module is in REVIEW without the launcher's page" >&2
+      jq -c '[.[] | select(.result == "REVIEW") | {msg, upload, img: ((.img // "") | .[0:40]), page_source: ((.page_source // "") | .[0:40])}]' \
+        <<< "$log" >&2 || true
+      failures=$((failures + 1))
+    fi
+  done < <(jq -r '.modules[] | [.testModule, (.instances[-1] // "")] | @tsv' "$LANE_DIR/plan-$plan.json")
+  [[ "$failures" -eq 0 ]] || return 1
+  echo "oidf-lane: every $plan module in REVIEW carries the launcher's page"
+}
+
 # Every module's result against expected.tsv, in the log and the job summary;
 # any difference fails the lane.
 compare() {
@@ -288,7 +323,7 @@ compare() {
 
 run() {
   : "${LANE_DIR:?the lane directory}" "${OIDF_PYTHON:?the Python of the runner}"
-  local spec started
+  local spec started status=0
   started=$(date +%s)
   # NOTE: run-test-plan.py reads the suite's base URL here, and in development mode asks for no
   # token and does not check the suite's certificate, which is the run's own.
@@ -310,8 +345,13 @@ run() {
   for spec in "${plans[@]}"; do
     run_plan "$spec"
   done
-  compare
+  compare || status=1
+  # A module the suite holds in REVIEW waits on the screenshot of the launcher's error page.
+  for spec in "${plans[@]}"; do
+    screenshots "$spec" || status=1
+  done
   echo "oidf-lane: the lane ran in $(($(date +%s) - started)) s"
+  return "$status"
 }
 
 case "${1:-}" in
