@@ -2074,6 +2074,67 @@ design.
   and claims no compliance. No specification ties the EHDS to SMART on
   openEHR, so no specification governs this: our own design.
 
+**The reworked launch page (#266, design on #267).** An outside review of
+v0.7.0 (2026-12-12) found the page hard to configure: the reviewer could
+not tell whether the data came from FerroEHR or a mock, could not find the
+values their app needed, and read the helper text as slogans. The page is
+being rebuilt to the design below (U1 to U4); until each part ships, the
+two tabs above stay. No specification governs the layout or the wording:
+our own design.
+
+- **One page: a strip and four steps (U1).** The tabs go. Under the title and the
+  one-sentence sandbox statement, the page reads top to bottom:
+  0. *What your app connects to:* a strip with the authorization server
+     (this launcher, simulated sign-in and consent), its issuer and
+     discovery URL, the openEHR API base URL of the proxy, and the CDR the
+     proxy forwards to. Each URL has a copy button.
+  1. *Your app:* the preset choice, the launch type, the app's launch URL
+     (an EHR launch only), the client mode, and in registered mode the
+     client type, client id, redirect URIs, allowed scopes, secret or keys
+     and the assertion audience, shown in place under the mode, never on
+     another tab. PKCE sits with the client.
+  2. *Patient and user:* the EHR, the practitioners and the episode.
+  3. *Simulation:* the sign-in and consent skips, the EHR frame and its
+     banner, and the simulated error; a "More options" fold keeps the token
+     lifetime and the choice of CDR.
+  4. *Launch:* "Configure your app with these values" (U3), the Launch and
+     sample-app buttons, the status line and the Details sheet.
+  Each step is a `section` with an `h2`; the steps lay their fields out in
+  two columns from the `md` breakpoint and one below it. The `tab` search
+  param is still read, so an old shared link opens, and is dropped from the
+  URL.
+- **The wording (U2).** One table, used by the page, the head description,
+  the link preview, the manifest, the README and the docs:
+
+  | Part | The page calls it | Never |
+  |---|---|---|
+  | The OAuth side of the launcher | "the simulated authorization server", or "sign-in and consent, simulated by this launcher" | "mock" on its own |
+  | `/openehr/rest/v1` | "the openEHR API, through the launcher's proxy" | "fake API" |
+  | The configured CDR | its `solution` and `solution_version` from `OPTIONS /` (`its-rest operations/options.yaml`), and "the sandbox CDR" on the public instance | a hard-coded product name |
+  | The demo data | "synthetic demo data in a real openEHR CDR" | "mock data" |
+
+  The sandbox statement is one sentence, once per page, in the header:
+  "Sandbox: synthetic data, tokens signed with sandbox keys; never use it
+  with real patient data." The footer keeps the links and the version and
+  drops its repeat of the warning.
+- **What the app needs, in one block (U3).** Step 4 lists, for the chosen
+  launch type and client, every value the app is configured with: for an
+  EHR launch, the launch URL the launcher opens and the `iss` and `launch`
+  it sends; for a standalone launch, the `iss` to enter in the app, the
+  discovery URL and the scopes to request; for a backend service, the token
+  URL, the client id and the assertion audience; and for every launch, the
+  client id rule, the redirect URI rule and PKCE. Each row has a copy
+  button. A value that cannot be computed yet names what is missing. The
+  Details sheet keeps the encoded `launch` value and the full launch URL.
+  The table of rows per launch type lives in one module that cites
+  `sal app-launch` and `sal conformance` for each row.
+- **Text (U4).** A field gets a helper sentence only when it says what the
+  label does not: a format, a rule of the specification, or a consequence.
+  A preset is applied by a button that names the action ("Apply Person
+  access (EHDS)"), and a status line always says which preset the form
+  holds, or "No preset applied.", so the page never shows a preset the
+  form does not hold (#271).
+
 **The sample app (#28).** Three pages under `/sample-app`: `launch` takes
 `iss` and, in an EHR launch, `launch`; `callback` is its redirect URI; the
 index shows the result. It is an open client with `client_id` `sample-app`.
@@ -2536,5 +2597,9 @@ corrected D6, S4 and S7 and changed P1.
 | The public instance runs at `launch.ferrohealth.eu` on the FerroEHR sandbox box, never GitHub Pages | owner decision 2026-12-10 | the box side is FerroHEALTH/FerroEHR#7452 |
 | The CDR hop of the public instance runs on `ferroehr-launcher-cdr`, an internal network of the launcher and the CDR alone, as `ferroehr-cdr`; the launcher stays on `ferroehr-sandbox-shared` only for Caddy, drops every capability and runs with `no-new-privileges` | RFC 7617 §4; no specification governs the network: our own design, the option that needs least of FerroEHR (section 5.1) | decided on #192 (owner delegated), 2026-12-11; the box side is FerroHEALTH/FerroEHR#7522 |
 | A stable release deploys itself: the `deploy` job in the `hosted` environment sends only `deploy <digest>` to a key restricted to `deploy.sh`, which writes its own copy of `compose.yml` (the job first checks its sha256 against the tag's file), runs docker under `env -i`, and checks the secret files and the CDR network, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
+| U1: the launch page is one page: a strip saying what the app connects to, then four steps (your app, patient and user, simulation, launch), with no tabs; the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review |
+| U2: one wording table for the simulated authorization server, the proxy, the CDR and the demo data; "mock" is never used on its own, the CDR is named from its `OPTIONS /` answer, and the sandbox statement appears once per page | `its-rest operations/options.yaml`; the wording is our own design | decided on #267 (owner delegated), 2026-12-12 |
+| U3: one block lists every value the app is configured with, per launch type and client, each copyable; the Details sheet keeps only the encoded values | `sal app-launch`, `sal conformance`; the layout is our own design | decided on #267 (owner delegated), 2026-12-12 |
+| U4: a helper sentence must say what its label does not; a preset is applied by a button that names the action, and a status line always says which preset the form holds | WCAG 2.2 SC 2.4.6, SC 4.1.2; our own design | decided on #267 (owner delegated), 2026-12-12 |
 | The plan lives on milestones and the tracker only, with no project board | owner decision 2026-12-10 | none |
 | The sandbox is strict: it refuses what the specifications refuse, and a tolerance outside a specification is recorded here with the owner's decision | owner decision 2026-12-10; section 6 lists each refusal with its ground | none |
