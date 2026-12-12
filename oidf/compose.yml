@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The launcher of the OpenID Foundation lane (scripts/oidf/lane.sh), on top of
+# docker/compose.yml: the same image and hardening, behind the lane's TLS front
+# at OIDF_ORIGIN, because the suite's discovery checks refuse an endpoint that
+# is not https. The keys are the run's own, written by the lane into
+# LAUNCHER_KEYS_DIR before the start, so it can seal the launch options with
+# the same key. The OpenID Connect flow under test reads no CDR, so the CDR is
+# a name that resolves nowhere and needs no login, as in the image lane of
+# .github/workflows/ci.yml.
+
+services:
+  keys:
+    command:
+      - /scripts/generate-sandbox-keys.mjs
+      - /keys
+      - --keep
+
+  launcher:
+    environment:
+      LAUNCHER_ORIGIN: ${OIDF_ORIGIN:?run the launcher through scripts/oidf/lane.sh}
+      CDR_BASE_URL: http://cdr.example.test/rest/openehr/v1
+      CDR_AUTH: none

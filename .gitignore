@@ -177,5 +177,8 @@ blob-report/
 .keys.env
 # The credentials and keys of an integration run (scripts/integration/stack.ts)
 .integration/
+# The keys, logs and Python of an OpenID Foundation lane run (scripts/oidf/lane.sh)
+.oidf-lane/
+.oidf-python/
 # The keys and the CDR password of a self-hosted instance run from a checkout
 deploy/self-hosted/secrets/

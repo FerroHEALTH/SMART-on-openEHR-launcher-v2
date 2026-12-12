@@ -48,3 +48,6 @@ changelog.d
 CHANGELOG.md
 scripts
 .vendor-cache
+oidf
+.oidf-lane
+.oidf-python
