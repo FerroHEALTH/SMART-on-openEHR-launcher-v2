@@ -2005,6 +2005,15 @@ design.
   first fixture EHR the CDR holds, so the empty form launches. A standalone
   launch offers "Open the sample app" with its issuer. No specification
   governs these: our own design.
+- **The Person access (EHDS) preset (#236).** A button above the launch
+  type sets a patient standalone launch of a registered public client with
+  PKCE `S256`, the allowed scopes `launch/patient openid profile
+  patient/composition-*.rs patient/aql-*.rs`, both screens shown and no
+  simulated error, and keeps every other field. A status says when the
+  values hold the preset, and "Undo preset" puts back the values it replaced.
+  It maps a person's right of access in Regulation (EU) 2025/327, Article 3,
+  and claims no compliance. No specification ties the EHDS to SMART on
+  openEHR, so no specification governs this: our own design.
 
 **The sample app (#28).** Three pages under `/sample-app`: `launch` takes
 `iss` and, in an EHR launch, `launch`; `callback` is its redirect URI; the

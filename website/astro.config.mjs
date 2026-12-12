@@ -58,6 +58,7 @@ export default defineConfig({
             "guides/launch-your-app",
             "guides/scopes-and-proxy",
             "guides/simulated-errors",
+            "guides/ehds-person-access",
             "guides/sandbox-limits",
           ],
         },
