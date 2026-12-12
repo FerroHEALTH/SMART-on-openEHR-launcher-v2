@@ -135,6 +135,13 @@ as an `iss` your apps refuse.
 `[::1]`, with no path and no trailing slash. For a trial on your own machine,
 `http://localhost:8080` works without a proxy.
 
+Behind a proxy, set `REMOTE_CDR_TRUST_PROXY: "true"` once the proxy replaces
+`X-Forwarded-For` with the address it saw (Caddy and nginx can). The rate
+limits on the pickers and on a CDR of your own are kept per client address.
+Without this setting every visitor arrives from the proxy's address and
+shares one limit. Never set it without such a proxy, because a client could
+then name any address it likes.
+
 Run one replica. The store of spent codes, client assertion ids and refresh
 tokens is in the process, and a second replica would not see it.
 
