@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The launcher of the Inferno lane (scripts/inferno/lane.sh), on top of
+# docker/compose.yml: the same image and hardening, behind the lane's TLS front
+# at INFERNO_ORIGIN, so the kit's TLS tests of the authorize and token
+# endpoints meet a real TLS server. The keys are the run's own, written by the
+# lane into LAUNCHER_KEYS_DIR before the start, so it can seal the launch
+# options with the same key. The SMART App Launch tests read no CDR, so the CDR
+# is a name that resolves nowhere and needs no login, as in the OpenID
+# Foundation lane (oidf/compose.yml).
+
+services:
+  keys:
+    command:
+      - /scripts/generate-sandbox-keys.mjs
+      - /keys
+      - --keep
+
+  launcher:
+    environment:
+      LAUNCHER_ORIGIN: ${INFERNO_ORIGIN:?run the launcher through scripts/inferno/lane.sh}
+      CDR_BASE_URL: http://cdr.example.test/rest/openehr/v1
+      CDR_AUTH: none

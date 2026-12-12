@@ -56,12 +56,15 @@ OpenID Foundation conformance suite and the Inferno SMART App Launch test
 kit. Each is pinned here by an immutable reference (an image index digest,
 a commit, a gem checksum) and read from this table by the lane that runs
 it. `scripts/vendor/oidf-conformance-suite.sh --check` refuses a suite image
-row that names another release than the runner row above.
+row that names another release than the runner row above. The Inferno lane
+(`scripts/inferno/lane.sh`) runs the kit in the Ruby image and Redis below,
+and puts the launcher behind the suite's TLS front image.
 `scripts/checks/pin-freshness.sh`, run weekly by
 `.github/workflows/pin-freshness.yml`, compares each pin with the tool's
 latest release and the digest the registry serves for the pinned tag, and
-files an issue for a pin that is behind. Each pin was read at its registry
-on 2026-12-12.
+files an issue for a pin that is behind: the Ruby image with the Ruby the
+kit names, and Redis with the newest patch release of its 7.4 series. Each
+pin was read at its registry on 2026-12-12.
 
 | Item | Pin | Repeated in |
 |---|---|---|
@@ -70,6 +73,8 @@ on 2026-12-12.
 | OpenID Foundation conformance suite database image | `mongo:6.0.13@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070` (the MongoDB the suite's `docker-compose-prebuilt.yml` names at the release the runner row pins; it moves with the suite, never on its own) | this row |
 | OpenID Foundation conformance suite runner's Python packages | `httpx` 0.29.0 and `pyparsing` 3.3.3, the two the suite's `scripts/requirements.txt` names without a version, with what they depend on: `anyio` 4.16.0, `certifi` 2026.11.20, `h11` 0.16.0, `httpcore` 1.0.9, `idna` 3.22 and `typing_extensions` 4.16.0; each the newest release on PyPI on 2026-12-12, pinned by the sha256 of its wheel and installed with `pip install --require-hashes --no-deps` | `oidf/requirements.txt` |
 | Inferno SMART App Launch test kit | `inferno-framework/smart-app-launch-test-kit` tag `v1.0.3` commit `980e54e4ed632b28267d797013399a8588772174` (released 2026-09-03, the latest release on 2026-12-12; the gem `smart_app_launch_test_kit` 1.0.3, sha256 `b5dc0e587d18c6d79ed68c9c3d2c2bc88ce704be9cad1727ab659d37e6351b03` on rubygems.org; its `Gemfile.lock` locks `inferno_core` 1.4.3 and `tls_test_kit` 1.0.2, and its `.ruby-version` names Ruby 3.3.6; Apache-2.0) | `scripts/checks/pin-freshness.sh` |
+| Inferno runtime image | `ruby:3.3.6@sha256:347edd0c70ee08d87de9f01b99de2f14a64cedb5d1bfb38457dfe8cd0bf113c5` (the Docker Official Image index of the Ruby the kit's `.ruby-version` names at the pinned commit; the lane installs the gems the kit's `Gemfile.lock` locks into it) | `scripts/checks/pin-freshness.sh` |
+| Inferno Redis image | `redis:7.4.12@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738` (the Docker Official Image index of the newest Redis 7.4 patch release, the queue of the kit's worker; the kit's own `docker-compose.background.yml` names `redis` without a tag) | `scripts/checks/pin-freshness.sh` |
 
 ### The RFCs
 

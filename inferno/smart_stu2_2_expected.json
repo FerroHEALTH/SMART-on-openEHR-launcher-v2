@@ -1,0 +1,410 @@
+[
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_discovery_stu2_2-well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_discovery_stu2_2-well_known_capabilities_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_discovery_stu2_2-smart_cors_well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_discovery_stu2_2-smart_cors_metadata_request",
+    "result": "fail"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-standalone_auth_tls",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-smart_app_redirect_stu2",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_standalone_launch-smart_discovery_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-smart_code_received",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-standalone_token_tls",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-smart_token_exchange_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-smart_token_response_body_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-smart_token_response_headers",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2-smart_cors_token_exchange",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_launch_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_openid_decode_id_token",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_openid_retrieve_configuration",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_openid_required_configuration_fields",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_openid_retrieve_jwks",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_openid_token_header",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_openid_token_payload",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_openid_fhir_user_claim",
+    "result": "skip"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2-smart_cors_openid_fhir_user_claim",
+    "result": "skip"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_standalone_launch-smart_openid_connect_stu2_2",
+    "result": "skip"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_without_scopes-smart_token_refresh_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_without_scopes-smart_token_refresh_body",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_without_scopes-smart_token_response_headers",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_without_scopes",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_with_scopes-smart_token_refresh_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_with_scopes-smart_token_refresh_body",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_with_scopes-smart_token_response_headers",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_standalone_launch-smart_standalone_refresh_with_scopes",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_standalone_launch",
+    "result": "skip"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_discovery_stu2_2-well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_discovery_stu2_2-well_known_capabilities_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_discovery_stu2_2-smart_cors_well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_discovery_stu2_2-smart_cors_metadata_request",
+    "result": "fail"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_app_launch",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_launch_received",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-ehr_auth_tls",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_app_redirect_stu2",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_ehr_launch-smart_discovery_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_code_received",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-ehr_token_tls",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_token_exchange_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_token_response_body_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_token_response_headers",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2-smart_cors_token_exchange",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_launch_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_openid_decode_id_token",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_openid_retrieve_configuration",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_openid_required_configuration_fields",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_openid_retrieve_jwks",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_openid_token_header",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_openid_token_payload",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_openid_fhir_user_claim",
+    "result": "skip"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2-smart_cors_openid_fhir_user_claim",
+    "result": "skip"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_ehr_launch-smart_openid_connect_stu2_2",
+    "result": "skip"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_without_scopes-smart_token_refresh_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_without_scopes-smart_token_refresh_body",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_without_scopes-smart_token_response_headers",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_without_scopes",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_with_scopes-smart_token_refresh_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_with_scopes-smart_token_refresh_body",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_with_scopes-smart_token_response_headers",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_ehr_launch-smart_ehr_refresh_with_scopes",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_full_ehr_launch",
+    "result": "skip"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-smart_discovery_stu2_2-well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-smart_discovery_stu2_2-well_known_capabilities_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-smart_discovery_stu2_2-smart_cors_well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-smart_discovery_stu2_2-smart_cors_metadata_request",
+    "result": "fail"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_backend_services-smart_discovery_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-backend_services_authorization-smart_backend_services_token_tls_version",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-backend_services_authorization-smart_backend_services_invalid_grant_type",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-backend_services_authorization-smart_backend_services_invalid_client_assertion",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-backend_services_authorization-smart_backend_services_invalid_jwt",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-backend_services_authorization-smart_backend_services_auth_request_success",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_backend_services-backend_services_authorization-smart_backend_services_auth_response_body",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_backend_services-backend_services_authorization",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_backend_services",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_discovery_stu2_2-well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_discovery_stu2_2-well_known_capabilities_stu2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_discovery_stu2_2-smart_cors_well_known_endpoint",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_discovery_stu2_2-smart_cors_metadata_request",
+    "result": "fail"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-standalone_auth_tls",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-smart_app_redirect_stu2",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_discovery_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-smart_code_received",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-standalone_token_tls",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-smart_token_exchange_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-smart_token_response_body_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-smart_token_response_headers",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2-smart_cors_token_exchange",
+    "result": "omit"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2-smart_standalone_launch_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_access_token_group_stu2_2",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_request_group-Test01",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_request_group-Test02",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_request_group",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_response_group-Test01",
+    "result": "pass"
+  },
+  {
+    "test_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_response_group-Test02",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_token_introspection_stu2_2-smart_token_introspection_response_group",
+    "result": "pass"
+  },
+  {
+    "test_suite_id": "smart_stu2_2",
+    "result": "skip"
+  },
+  {
+    "test_group_id": "smart_stu2_2-smart_token_introspection_stu2_2",
+    "result": "pass"
+  }
+]
