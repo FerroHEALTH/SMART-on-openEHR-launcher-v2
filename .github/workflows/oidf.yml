@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# The OpenID Foundation conformance suite lane (no specification governs the
+# lane: our own design, after the lane of FerroHEALTH/FerroSMART).
+#
+# The suite's published image, pinned in docs/VERSIONS.md, runs its Basic OP
+# certification plan and its configuration plan against the launcher's mock
+# authorization server, and scripts/oidf/lane.sh holds every module to
+# oidf/expected.tsv: a module that does worse or better than recorded fails
+# the run. It runs on a pull request that changes the authorization server or
+# the lane, every Monday on main, and by hand.
+name: OpenID Foundation conformance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/server/**
+      - src/lib/**
+      - docker/**
+      - oidf/**
+      - scripts/oidf/**
+      - scripts/ci/pull-image.sh
+      - docs/specs/oidf-conformance-suite/**
+      - docs/VERSIONS.md
+      - .github/workflows/oidf.yml
+  schedule:
+    # Monday morning, off the hour, after the pin freshness run.
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: oidf-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  provider:
+    name: OpenID Provider plans
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      IMAGE: smart-on-openehr-launcher:oidf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: The expected results are well formed and every failure cites its reason
+        run: bash scripts/oidf/lane.sh check
+      - name: Install the runner's Python packages by hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oidf-python"
+          "$RUNNER_TEMP/oidf-python/bin/python" -m pip install --quiet --require-hashes --no-deps -r oidf/requirements.txt
+      - name: Resolve the suite's host name to the loopback interface
+        # The suite's development setup names localhost.emobix.co.uk; the
+        # runner does not depend on its public DNS record.
+        run: echo "127.0.0.1 localhost.emobix.co.uk" | sudo tee -a /etc/hosts
+      - name: Pull the base images
+        run: bash scripts/ci/pull-image.sh --dockerfile docker/Dockerfile
+      - name: Build the launcher image
+        env:
+          REVISION: ${{ github.sha }}
+        run: |
+          docker build -f docker/Dockerfile -t "$IMAGE" \
+            --build-arg VERSION=ci --build-arg "REVISION=${REVISION}" .
+      - name: Run both plans and compare every module with oidf/expected.tsv
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+          LANE_DIR: ${{ runner.temp }}/oidf-lane
+          OIDF_PYTHON: ${{ runner.temp }}/oidf-python/bin/python
+        run: bash scripts/oidf/lane.sh run
+      - name: Keep the lane's logs and the suite's results
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oidf-lane
+          path: |
+            ${{ runner.temp }}/oidf-lane/*.log
+            ${{ runner.temp }}/oidf-lane/*.tsv
+            ${{ runner.temp }}/oidf-lane/plan-*.json
+            ${{ runner.temp }}/oidf-lane/log-*.json
+          if-no-files-found: ignore
+          retention-days: 14
