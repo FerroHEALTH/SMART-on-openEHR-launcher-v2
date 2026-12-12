@@ -54,3 +54,13 @@
 .sl-markdown-content a:not(:where(.not-content *)) {
   text-decoration: underline;
 }
+
+/* On a narrow screen the search and menu buttons leave the title too little room on one line, and
+   Starlight clips it; there it wraps to two lines at the body size so the whole name shows. */
+@media (max-width: 50rem) {
+  .site-title {
+    white-space: normal;
+    font-size: var(--sl-text-base);
+    line-height: 1.2;
+  }
+}
