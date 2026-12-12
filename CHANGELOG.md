@@ -10,6 +10,20 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+### Added
+
+- User guides under `docs/guides/`, linked from a new quick start in the README: launching your own app (EHR, standalone and backend service launches, client types, PKCE, redirect URIs, the `launch` parameter and the launch context), the scopes and what each lets you call through the proxy, the simulated errors with their exact answers, the limits of the sandbox, and running your own instance (#35).
+- `deploy/self-hosted/compose.yml` runs the released image against your own CDR, with the keys and the CDR password as compose secrets; its README and the self-hosting guide show how to make the signing and sealing keys (#35).
+
+### Fixed
+
+- A launcher that refuses its configuration inside the image now names the container's environment and its secret files as the fix, instead of `pnpm configure` and `.env`, which the image does not hold; the image sets the new `LAUNCHER_RUNTIME=image` for this, and any other value of it stops the server (#214).
+- The documentation site describes v0.3.0 as built (the public instance, the proxy and every `CDR_*` variable), the sample app states why it asks for `user/aql-*.rs`, and `LAUNCHER_REVISION` is documented as the 64-digit SHA-256 commit id that `/version` reports (#214).
+- The "CDR asks for a login" message no longer tells you to run `pnpm configure`, which the image does not hold; it names `CDR_AUTH`, `CDR_USERNAME` and `CDR_PASSWORD` or `CDR_PASSWORD_FILE` (#216).
+- The README shows a live status badge for the public instance in place of "coming soon" (#216).
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
@@ -129,6 +143,7 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 - Every server route answers a method it does not support with 405 and an `Allow` header, and a method HTTP does not define with 501, instead of the launcher's HTML page with 200; `HEAD` answers as `GET` without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS preflight on discovery, the key set, the style document and the token endpoint (RFC 9110 §9.1, §9.3.2, §9.3.7, §15.5.6).
   A `GET` of the token endpoint gets the same plain-text 405 as every other route, in place of a JSON body (#87).
 
-[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/releases/tag/v0.2.0
