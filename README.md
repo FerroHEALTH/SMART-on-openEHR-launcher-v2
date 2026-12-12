@@ -7,7 +7,8 @@
 
 **A developer sandbox for SMART on openEHR apps: launch your app against a mock authorization server and an openEHR CDR with demo data.**
 
-[Public instance (coming soon)](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) ·
+[Public instance](https://launch.ferrohealth.eu) ·
+[Guides](#guides) ·
 [Documentation](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/) ·
 [Architecture](docs/architecture.md) ·
 [Run it locally](#run-it-locally) ·
@@ -93,8 +94,7 @@ flowchart LR
 
 The launcher is under active development. The
 [milestones](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestones)
-are the build order, and each feature below names the milestone that
-delivers it.
+are the build order.
 
 | Feature | Status |
 |---|---|
@@ -108,41 +108,66 @@ delivers it.
 | Backend services (client credentials), introspection and UserInfo | built |
 | Simulated sign-in, consent and context pickers in the authorize flow | built |
 | Simulated errors in the authorize and token steps | built |
-| The launch form and the EHR, practitioner and episode pickers | built; finishing the form (episode mode, one picker page) is planned for [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
-| Proxy ITS-REST and AQL calls to the CDR, enforcing the token's scopes and the EHR in context | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
-| The simulated EHR frame and a sample app | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
-| Launch against a CDR you name | planned, [v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3) |
+| The launch form and the EHR, practitioner and episode pickers | built |
+| Proxy ITS-REST and AQL calls to the CDR, enforcing the token's scopes and the EHR in context | built |
+| The simulated EHR frame and a sample app | built |
+| Launch against a CDR you name | built; off on the public instance |
 | The [documentation site](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/) on GitHub Pages | built |
 | The OCI image and the release pipeline | built |
-| The public instance at launch.ferrohealth.eu | planned, [v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4) |
+| The public instance at launch.ferrohealth.eu | deployed from v0.3.0; the end-to-end check against its CDR is [#34](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/issues/34) |
 
-## Use the public instance
+## Quick start
 
-The public instance at `https://launch.ferrohealth.eu` goes live with
-[v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4),
-and proxies to the FerroEHR sandbox CDR. Once it is live, you open the
-launcher, choose the launch options and launch your app from there. For an
-embedded launch the launcher opens your app with `iss` and `launch`. For a
-standalone launch you give your app an issuer: the launcher's origin for
-the default options, or a `/sim/{code}` issuer that carries the options you
-chose.
+1. Open <https://launch.ferrohealth.eu>. The home page is the launch form,
+   set to a practitioner EHR launch of the first demo EHR the CDR holds.
+2. Press **Launch the sample app**. The bundled sample app opens in a new
+   tab with `iss` and `launch`, as an EHR would open your app.
+3. Sign in as one of the synthetic practitioners, then allow the requested
+   scopes on the consent screen. Each of these screens says it is a
+   simulation.
+4. The sample app shows what the launch handed it: the token response, the
+   launch context (`ehrId`, `episodeId`), the access token and `id_token`
+   decoded and checked against the key set, and its calls through the proxy
+   to the CDR (the EHR in context, a stored query and ad-hoc AQL), with any
+   RFC 6750 challenge.
+
+To launch your own app, enter its launch URL in the launch bar and press
+**Launch**, or pick a standalone launch type and copy the issuer the bar
+shows. Every issuer serves its discovery document at
+`{iss}/.well-known/smart-configuration`.
+
+The sandbox holds synthetic demo data only, and its tokens are signed with
+sandbox keys. Never use it with real patient data or as the authorization
+server of a production app.
+
+## Guides
+
+- [Launch your own app](docs/guides/launch-your-app.md): EHR, standalone and
+  backend service launches, client types, PKCE, redirect URIs, the `launch`
+  parameter, the launch context and discovery.
+- [Scopes and the proxy](docs/guides/scopes-and-proxy.md): the scope syntax,
+  which ITS-REST and AQL call each scope allows, and the 401 and 403 answers.
+- [Simulated errors](docs/guides/simulated-errors.md): each option on the
+  launch form and the exact error it produces.
+- [Limits of a sandbox](docs/guides/sandbox-limits.md): synthetic data,
+  sandbox keys, no persistence, lifetimes and size limits.
+- [Run your own instance](docs/guides/self-hosting.md): the released image
+  and [`deploy/self-hosted/compose.yml`](deploy/self-hosted/compose.yml)
+  against your own CDR.
 
 Every issuer serves these endpoints
 ([architecture, sections 3.2 to 3.10](docs/architecture.md#32-the-discovery-documents)):
 
-| Endpoint | Path under `{iss}` | Status |
-|---|---|---|
-| SMART configuration | `/.well-known/smart-configuration` | built |
-| OpenID Connect configuration | `/.well-known/openid-configuration` | built |
-| Key set (JWKS) | `/.well-known/jwks.json` | built |
-| Authorize | `/auth/authorize` | built |
-| Token | `/auth/token` | built |
-| Introspection | `/auth/introspect` | built |
-| UserInfo | `/auth/userinfo` | built |
-| openEHR REST API (the proxy, the `org.openehr.rest` service) | `/openehr/rest/v1` | planned |
-
-Tokens are signed with sandbox keys. Never use the sandbox with real patient
-data or as the authorization server of a production app.
+| Endpoint | Path under `{iss}` |
+|---|---|
+| SMART configuration | `/.well-known/smart-configuration` |
+| OpenID Connect configuration | `/.well-known/openid-configuration` |
+| Key set (JWKS) | `/.well-known/jwks.json` |
+| Authorize | `/auth/authorize` |
+| Token | `/auth/token` |
+| Introspection | `/auth/introspect` |
+| UserInfo | `/auth/userinfo` |
+| openEHR REST API (the proxy, the `org.openehr.rest` service) | `/openehr/rest/v1` |
 
 ## Specifications
 
