@@ -2100,9 +2100,10 @@ our own design.
   4. *Launch:* "Configure your app with these values" (U3), the Launch and
      sample-app buttons, the status line and the Details sheet.
   Each step is a `section` with an `h2`; the steps lay their fields out in
-  two columns from the `md` breakpoint and one below it. The `tab` search
-  param is still read, so an old shared link opens, and is dropped from the
-  URL.
+  two columns from the `md` breakpoint and one below it. The page is
+  rebuilt with no compatibility layer: the `tab` search param and every
+  tab-era component go, and a link made for the tabbed page is not kept
+  working (owner decision, 2026-12-12).
 - **The wording (U2).** One table, used by the page, the head description,
   the link preview, the manifest, the README and the docs:
 
@@ -2597,7 +2598,7 @@ corrected D6, S4 and S7 and changed P1.
 | The public instance runs at `launch.ferrohealth.eu` on the FerroEHR sandbox box, never GitHub Pages | owner decision 2026-12-10 | the box side is FerroHEALTH/FerroEHR#7452 |
 | The CDR hop of the public instance runs on `ferroehr-launcher-cdr`, an internal network of the launcher and the CDR alone, as `ferroehr-cdr`; the launcher stays on `ferroehr-sandbox-shared` only for Caddy, drops every capability and runs with `no-new-privileges` | RFC 7617 §4; no specification governs the network: our own design, the option that needs least of FerroEHR (section 5.1) | decided on #192 (owner delegated), 2026-12-11; the box side is FerroHEALTH/FerroEHR#7522 |
 | A stable release deploys itself: the `deploy` job in the `hosted` environment sends only `deploy <digest>` to a key restricted to `deploy.sh`, which writes its own copy of `compose.yml` (the job first checks its sha256 against the tag's file), runs docker under `env -i`, and checks the secret files and the CDR network, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
-| U1: the launch page is one page: a strip saying what the app connects to, then four steps (your app, patient and user, simulation, launch), with no tabs; the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review |
+| U1: the launch page is one page: a strip saying what the app connects to, then four steps (your app, patient and user, simulation, launch), with no tabs and no compatibility layer for the tabbed page's links; the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review |
 | U2: one wording table for the simulated authorization server, the proxy, the CDR and the demo data; "mock" is never used on its own, the CDR is named from its `OPTIONS /` answer, and the sandbox statement appears once per page | `its-rest operations/options.yaml`; the wording is our own design | decided on #267 (owner delegated), 2026-12-12 |
 | U3: one block lists every value the app is configured with, per launch type and client, each copyable; the Details sheet keeps only the encoded values | `sal app-launch`, `sal conformance`; the layout is our own design | decided on #267 (owner delegated), 2026-12-12 |
 | U4: a helper sentence must say what its label does not; a preset is applied by a button that names the action, and a status line always says which preset the form holds | WCAG 2.2 SC 2.4.6, SC 4.1.2; our own design | decided on #267 (owner delegated), 2026-12-12 |
