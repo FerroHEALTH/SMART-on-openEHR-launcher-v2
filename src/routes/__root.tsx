@@ -37,8 +37,8 @@ declare module "@tanstack/react-router" {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  // Every router request passes the root, so no page can miss the method check and no path
-  // without a route answers 406.
+  // Every router request passes the root, so no page can miss the method check, no path without
+  // a route answers 406, and a page's 406 is the launcher's plain text.
   server: { middleware: [pageMethodMiddleware, unservedPathMiddleware] },
   head: ({ matches }) => ({
     meta: [

@@ -506,6 +506,7 @@ jobs:
           bash scripts/release/version.sh --self-test
           bash scripts/release/plan.sh --self-test
           bash scripts/inferno/lane.sh self-test
+          bash scripts/oidf/lane.sh self-test
           bash .claude/hooks/block_dangerous.sh --self-test
           bash .claude/hooks/env_guard.sh --self-test
           bash .claude/hooks/biome_check.sh --self-test
@@ -778,12 +779,15 @@ jobs:
             exit 0
           fi
           changed="$(git diff --name-only "$base" HEAD)"
-          # The paths of the authorization server and the image both lanes test, and of this file.
-          shared='^(src/server/|src/lib/|docker/|scripts/ci/pull-image\.sh$|docs/VERSIONS\.md$|\.github/workflows/ci\.yml$)'
+          # Every path that can change what the authorization server answers or the image both
+          # lanes test: the whole app (its routes, the Start entry, the pages the suites' browsers
+          # drive), its dependencies and build, the lanes' shared helpers and this file. A path
+          # too many costs a run; a path too few hides a regression.
+          shared='^(src/|docker/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.npmrc$|vite\.config\.ts$|tsconfig\.json$|scripts/ci/pull-image\.sh$|scripts/dev/generate-sandbox-keys\.mjs$|\.github/actions/setup-node-pnpm/|docs/VERSIONS\.md$|\.github/workflows/ci\.yml$)'
           for lane in oidf inferno; do
             case "$lane" in
               oidf) own='^(oidf/|scripts/oidf/|docs/specs/oidf-conformance-suite/|\.github/workflows/oidf\.yml$)' ;;
-              inferno) own='^(inferno/|scripts/inferno/|scripts/dev/generate-sandbox-keys\.mjs$|\.github/workflows/inferno\.yml$)' ;;
+              inferno) own='^(inferno/|scripts/inferno/|\.github/workflows/inferno\.yml$)' ;;
             esac
             if grep -qE -e "$shared" -e "$own" <<<"$changed"; then
               echo "the change touches what the ${lane} lane checks: it runs"

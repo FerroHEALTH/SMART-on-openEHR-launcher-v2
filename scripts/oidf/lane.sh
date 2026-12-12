@@ -21,6 +21,17 @@
 #                                citation or a tracked issue
 #   scripts/oidf/lane.sh run     start the suite and the launcher, run both plans
 #                                and compare each module with oidf/expected.tsv
+#   scripts/oidf/lane.sh self-test  the scrub below removes and redacts the
+#                                run's secrets, and its check fails on a file
+#                                that still holds one
+#
+# When `run` ends, however it ends, it scrubs LANE_DIR: it removes the files
+# that hold the run's secrets in the clear or unseal them (the client's secret,
+# the suite's configuration that carries it, the PKCE verifier, the TLS key and
+# the launcher's keys), redacts the secret, its HTTP Basic form, the verifier
+# and every compact JWS or JWE in the files it keeps, and fails when a file
+# outside the runner's copy still holds one. What the lane prints from the
+# suite's logs is redacted the same way before it reaches the job's log.
 #
 # `run` needs docker with the compose plugin, node with the repository's
 # dependencies installed, openssl, jq and curl; OIDF_PYTHON, a Python with the
@@ -57,6 +68,14 @@ fail() {
   echo "oidf-lane: $*" >&2
   exit 1
 }
+
+# The client the suite registers as (oidf/op.json), whose HTTP Basic credential the scrub redacts.
+client_id=$(jq -r '.client.client_id' "$lane/op.json")
+# The run's client secret, its HTTP Basic credential and the PKCE verifier, once load_secrets
+# has read them.
+run_secret=""
+run_basic=""
+run_verifier=""
 
 # The image the row ITEM of docs/VERSIONS.md pins, as name@digest: the tag is
 # dropped, since the digest alone names the image and every runtime takes it.
@@ -163,6 +182,95 @@ stop() {
   done
 }
 
+# A compact JWS (three parts) or JWE (five parts) whose header is JSON: the launcher's codes,
+# access, refresh and ID tokens and its sealed `/sim/{code}` issuer all have this form.
+readonly jose_re='eyJ[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*){2,4}'
+
+# Reads the run's secrets from DIR, keeping what an earlier call read when a file is gone.
+load_secrets() {
+  local dir=$1
+  if [[ -s "$dir/client-secret" ]]; then
+    run_secret=$(tr -d '\n' < "$dir/client-secret")
+    # NOTE: RFC 6749 §2.3.1: the client's id and secret are form-encoded before Basic, which a
+    # hex secret and this client id leave unchanged.
+    run_basic=$(printf '%s:%s' "$client_id" "$run_secret" | openssl base64 -A)
+  fi
+  [[ ! -s "$dir/pkce-verifier" ]] || run_verifier=$(tr -d '\n' < "$dir/pkce-verifier")
+}
+
+# Copies stdin to stdout with the run's secret, its HTTP Basic credential, the PKCE verifier and
+# every compact JWS or JWE replaced.
+redact_stream() {
+  SCRUB_SECRET=$run_secret SCRUB_BASIC=$run_basic SCRUB_VERIFIER=$run_verifier perl -pe '
+    for my $k (qw(SCRUB_SECRET SCRUB_BASIC SCRUB_VERIFIER)) {
+      s/\Q$ENV{$k}\E/[redacted secret]/g if length $ENV{$k};
+    }
+    s/eyJ[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*){2,4}/[redacted token]/g'
+}
+
+# Redacts FILE in place, as redact_stream does; a missing file is left alone.
+redact() {
+  [[ -f "$1" ]] || return 0
+  redact_stream < "$1" > "$1.redacted"
+  mv -- "$1.redacted" "$1"
+}
+
+# The files under DIR outside the runner's copy that hold the run's secret, its HTTP Basic
+# credential, the PKCE verifier or a compact JWS or JWE, one per line; exit 2 when a file
+# cannot be read.
+leaked_files() {
+  local dir=$1 found="" more rc v
+  local -a fixed=()
+  for v in "$run_secret" "$run_basic" "$run_verifier"; do
+    [[ -z "$v" ]] || fixed+=(-e "$v")
+  done
+  if [[ "${#fixed[@]}" -gt 0 ]]; then
+    rc=0
+    found=$(grep -rlF --exclude-dir=runner "${fixed[@]}" "$dir") || rc=$?
+    [[ "$rc" -le 1 ]] || return 2
+  fi
+  rc=0
+  more=$(grep -rlE --exclude-dir=runner "$jose_re" "$dir") || rc=$?
+  [[ "$rc" -le 1 ]] || return 2
+  printf '%s\n%s\n' "$found" "$more" | grep -v '^$' | sort -u || true
+}
+
+# Removes from DIR what holds the run's secrets in the clear or unseals them (the client's
+# secret, the suite's configuration, the PKCE verifier, the TLS key, the launcher's keys),
+# redacts the secrets and every compact JWS or JWE in the files it keeps, and fails when a file
+# still holds one.
+scrub() {
+  local dir=$1 file leaked status=0
+  [[ -d "$dir" ]] || return 0
+  load_secrets "$dir"
+  rm -f -- "$dir/client-secret" "$dir/pkce-verifier" "$dir/op.json" "$dir/host.key"
+  [[ ! -d "$dir/keys" ]] || rm -r -- "$dir/keys"
+  leaked=$(leaked_files "$dir") || status=$?
+  while IFS= read -r file; do
+    [[ -z "$file" ]] || redact "$file"
+  done <<< "$leaked"
+  status=0
+  leaked=$(leaked_files "$dir") || status=$?
+  if [[ "$status" -gt 1 ]]; then
+    echo "oidf-lane: a file in $dir cannot be read, so the lane cannot show that it holds no secret" >&2
+    return 1
+  fi
+  if [[ -n "$leaked" ]]; then
+    echo "oidf-lane: these files still hold the run's client secret or a token:" >&2
+    while IFS= read -r file; do echo "  $file" >&2; done <<< "$leaked"
+    return 1
+  fi
+  echo "oidf-lane: no file the lane leaves in $dir holds the run's client secret or a token"
+}
+
+# Stops the lane's containers and scrubs its directory; a scrub that fails fails the run.
+finish() {
+  local status=$?
+  stop
+  scrub "$LANE_DIR" || status=1
+  exit "$status"
+}
+
 # The run's TLS certificate for the suite's host name, which both TLS fronts
 # serve, the launcher's sandbox keys, the suite's client secret and the PKCE
 # verifier the launcher's TLS front sends for the suite: made for this run and
@@ -214,11 +322,10 @@ start_suite() {
 # The launcher of oidf/compose.yml, and the issuer the suite tests: a
 # `/sim/{code}` whose options register the suite's client (scripts/oidf/issuer.ts).
 start_launcher() {
-  local build=--build issuer client
+  local build=--build issuer
   [[ -z "${LAUNCHER_IMAGE:-}" ]] || build=--no-build
   compose up -d --wait --wait-timeout 300 "$build"
-  client=$(jq -r '.client.client_id' "$lane/op.json")
-  issuer=$(OIDF_SEAL_KEY_FILE="$LANE_DIR/keys/seal-key" OIDF_ORIGIN="$origin" OIDF_CLIENT_ID="$client" \
+  issuer=$(OIDF_SEAL_KEY_FILE="$LANE_DIR/keys/seal-key" OIDF_ORIGIN="$origin" OIDF_CLIENT_ID="$client_id" \
     OIDF_CLIENT_SECRET="$(cat "$LANE_DIR/client-secret")" \
     OIDF_REDIRECT_URI="$suite/test/a/$(jq -r '.alias' "$lane/op.json")/callback" \
     node "$root/scripts/oidf/issuer.ts")
@@ -239,10 +346,12 @@ run_plan() {
     > "$LANE_DIR/run-$plan.log" 2>&1 || true
   id=$(sed -n 's/.*Created test plan, new id: //p' "$LANE_DIR/run-$plan.log" | head -1)
   [[ -n "$id" ]] || {
-    tail -20 "$LANE_DIR/run-$plan.log" >&2
+    tail -20 "$LANE_DIR/run-$plan.log" | redact_stream >&2
     fail "the suite created no plan $plan"
   }
   get "$suite/api/plan/$id" > "$LANE_DIR/plan-$plan.json"
+  # The plan carries the suite's configuration, the client's secret among it.
+  redact "$LANE_DIR/plan-$plan.json"
   while IFS=$'\t' read -r module instance; do
     result=NOT-RUN
     if [[ -n "$instance" ]]; then
@@ -251,6 +360,8 @@ run_plan() {
         jq -r 'if (.result // "UNKNOWN") == "UNKNOWN" then .status else .result end')
       if [[ "$result" != PASSED ]]; then
         get "$suite/api/log/$instance" > "$LANE_DIR/log-$plan-$module.json" || true
+        # The job's log is public, so the module's log is redacted before the lane prints from it.
+        redact "$LANE_DIR/log-$plan-$module.json"
         # Each condition of the module that did not succeed, in the job's log.
         jq -r --arg module "$module" '.[] | select(.result == "FAILURE" or .result == "WARNING"
             or .result == "SKIPPED" or .result == "REVIEW")
@@ -280,7 +391,7 @@ screenshots() {
         <<< "$log" > /dev/null 2>&1; then
       echo "oidf-lane: $plan $module is in REVIEW without the launcher's page" >&2
       jq -c '[.[] | select(.result == "REVIEW") | {msg, upload, img: ((.img // "") | .[0:40]), page_source: ((.page_source // "") | .[0:40])}]' \
-        <<< "$log" >&2 || true
+        <<< "$log" | redact_stream >&2 || true
       failures=$((failures + 1))
     fi
   done < <(jq -r '.modules[] | [.testModule, (.instances[-1] // "")] | @tsv' "$LANE_DIR/plan-$plan.json")
@@ -337,8 +448,9 @@ run() {
   # configuration of this lane names, so it runs from a copy beside an empty one.
   cp "$runner"/*.py "$LANE_DIR/runner/"
   : > "$LANE_DIR/actual.tsv"
-  trap stop EXIT
+  trap finish EXIT
   make_keys
+  load_secrets "$LANE_DIR"
   start_suite
   start_launcher
   wait_for "the conformance suite" "$suite/api/runner/available"
@@ -354,11 +466,79 @@ run() {
   return "$status"
 }
 
+# The scrub on a lane directory made up for the test: what it must remove, redact and keep, and
+# a check that fails on a file it could not clean.
+self_test() {
+  local work secret verifier token basic out
+  work=$(mktemp -d)
+  trap 'rm -r -- "$work"' RETURN
+  secret=$(openssl rand -hex 24)
+  verifier=$(openssl rand -hex 32)
+  basic=$(printf '%s:%s' "$client_id" "$secret" | openssl base64 -A)
+  token='eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln'
+  st_fail() {
+    echo "oidf-lane: self-test failed: $1" >&2
+    exit 1
+  }
+  mkdir -p "$work/lane/keys" "$work/lane/runner"
+  printf '%s\n' "$secret" > "$work/lane/client-secret"
+  printf '%s\n' "$verifier" > "$work/lane/pkce-verifier"
+  printf '{"client":{"client_secret":"%s"}}\n' "$secret" > "$work/lane/op.json"
+  echo 'host key' > "$work/lane/host.key"
+  echo 'seal key' > "$work/lane/keys/seal-key"
+  printf '{"config":{"client":{"client_secret":"%s"}}}\n' "$secret" > "$work/lane/plan-p.json"
+  printf '[{"msg":"token %s","authorization":"Basic %s","code_verifier":"%s"}]\n' \
+    "$token" "$basic" "$verifier" > "$work/lane/log-p-m.json"
+  printf 'GET /sim/%s.eyJ.x.y.z/auth/authorize\nkept line\n' "$token" > "$work/lane/oidf-lane-launcher-tls.log"
+  printf 'secret %s\n' "$secret" > "$work/lane/run-p.log"
+  printf 'p\tm\tPASSED\n' > "$work/lane/actual.tsv"
+  printf 'x = "eyJhbGciOiJub25lIn0.eyJ9."\n' > "$work/lane/runner/conformance.py"
+
+  scrub "$work/lane" > "$work/out" 2>&1 || st_fail "a directory it can clean failed: $(cat "$work/out")"
+  for out in client-secret pkce-verifier op.json host.key keys; do
+    [[ ! -e "$work/lane/$out" ]] || st_fail "the scrub kept $out"
+  done
+  if grep -rqF --exclude-dir=runner -e "$secret" -e "$basic" -e "$verifier" -e 'eyJhbGciOiJSUzI1NiJ9' "$work/lane"; then
+    st_fail "a kept file still holds the secret, the verifier or a token"
+  fi
+  for out in plan-p.json log-p-m.json oidf-lane-launcher-tls.log run-p.log actual.tsv; do
+    [[ -s "$work/lane/$out" ]] || st_fail "the scrub lost $out"
+  done
+  grep -qxF 'kept line' "$work/lane/oidf-lane-launcher-tls.log" || st_fail "the scrub lost a line without a secret"
+  grep -qxF "$(printf 'p\tm\tPASSED')" "$work/lane/actual.tsv" || st_fail "the scrub changed a file without a secret"
+  grep -qF 'eyJhbGciOiJub25lIn0' "$work/lane/runner/conformance.py" || st_fail "the scrub changed the runner's copy"
+  [[ "$(redact_stream <<< "verifier $verifier")" == 'verifier [redacted secret]' ]] ||
+    st_fail "what the lane prints is not redacted"
+
+  printf 'secret %s\n' "$secret" > "$work/lane/unreadable.log"
+  chmod 000 "$work/lane/unreadable.log"
+  if [[ -r "$work/lane/unreadable.log" ]]; then
+    rm "$work/lane/unreadable.log"
+  elif scrub "$work/lane" > "$work/out" 2>&1; then
+    st_fail "a file the scrub cannot read passed"
+  else
+    grep -qF 'cannot be read' "$work/out" || st_fail "the refusal of an unreadable file names no reason"
+    chmod 600 "$work/lane/unreadable.log"
+    rm "$work/lane/unreadable.log"
+  fi
+
+  # The last check stands alone: with a redaction that cleans nothing, the scrub fails.
+  printf 'secret %s\n' "$secret" > "$work/lane/missed.log"
+  redact() { :; }
+  if scrub "$work/lane" > "$work/out" 2>&1; then
+    st_fail "a file that still holds the secret passed"
+  fi
+  grep -qF 'missed.log' "$work/out" || st_fail "the refusal does not name the file that holds the secret"
+  rm "$work/lane/missed.log"
+  echo "oidf-lane: self-test passed."
+}
+
 case "${1:-}" in
   check) check ;;
   run) run ;;
+  self-test) self_test ;;
   *)
-    echo "usage: scripts/oidf/lane.sh check|run" >&2
+    echo "usage: scripts/oidf/lane.sh check|run|self-test" >&2
     exit 2
     ;;
 esac

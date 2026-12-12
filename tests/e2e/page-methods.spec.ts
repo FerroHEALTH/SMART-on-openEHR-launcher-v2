@@ -44,6 +44,24 @@ for (const route of PAGE_ROUTES) {
       expect((await head.body()).byteLength).toBe(0);
     });
 
+    for (const accept of ["application/json", "application/fhir+json"]) {
+      test(`answers GET with Accept: ${accept} with the launcher's plain-text 406 (RFC 9110 §15.5.7)`, async ({
+        request,
+      }) => {
+        const response = await request.get(route.path, {
+          headers: { Accept: accept },
+          maxRedirects: 0,
+        });
+        expect(response.status()).toBe(406);
+        expect(response.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+        expect(response.headers()["cache-control"]).toBe("no-store");
+        expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+        expect(await response.text()).toBe(
+          "Not Acceptable: this page is available as text/html only; send an Accept header that allows it.\n",
+        );
+      });
+    }
+
     test(`answers OPTIONS with 204 and Allow: ${PAGE_ALLOW}, granting no CORS preflight (RFC 9110 §9.3.7)`, async ({
       request,
     }) => {
@@ -103,11 +121,11 @@ test("leaves a server function call to Start, never to the page method check", a
   request,
 }) => {
   // NOTE: Start serves server functions under /_serverFn/ before the router, so the root route's
-  // middleware never sees them; an unknown function id fails in Start, never with a page's 405.
+  // middleware never sees them; an unknown function id is a 404, never a page's 405.
   const response = await request.post("/_serverFn/not-a-server-function", {
     headers: { Origin: baseURL ?? "", "Sec-Fetch-Site": "same-origin" },
   });
-  expect([405, 501]).not.toContain(response.status());
+  expect(response.status()).toBe(404);
   expect(response.headers()["allow"]).toBeUndefined();
 });
 
