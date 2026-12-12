@@ -10,6 +10,39 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- The README shows two conformance badges, "OpenID Connect OP" and "Inferno SMART 2.2", each with the modules or tests that pass and the deviations, computed from the expected results the conformance lanes enforce and captioned "Self-tested; not a certification". A new documentation page, Conformance self-tests, explains every deviation with the specification behind it and what it means for your app, and `docs/conformance.md` shows contributors how to run each lane locally and how to record a deviation (#235).
+- The launch form offers a Person access (EHDS) preset under Launch settings: a patient
+  standalone launch of a registered public client with PKCE and the read-only scopes
+  `launch/patient openid profile patient/composition-*.rs patient/aql-*.rs`, which Undo
+  preset reverses. A new documentation page maps it to Regulation (EU) 2025/327, Articles 3
+  and 5, and lists what the sandbox does not cover; no specification ties the EHDS to SMART
+  on openEHR, and the preset claims no compliance (#236).
+
+### Changed
+
+- Every server function now refuses a call from another site with a plain-text 403 that names
+  the header that decided it: the call needs `Sec-Fetch-Site: same-origin` or, from a browser
+  that sends no Fetch Metadata, an `Origin` or `Referer` of the launcher (OWASP ASVS 5.0 3.5.1
+  and 3.5.3). The launch form, the pickers and the remote CDR check work as before (#242).
+- A picker read of the configured CDR now counts against 600 reads a minute per client address,
+  and a picker read past that limit, or past the remote CDR limit, answers 429 with `Retry-After`
+  and the problem `rate-limited` without reading the CDR. A refused server function call writes
+  one `serverfn.csrf-refused` log line that names the deciding header, never an `Origin`,
+  `Referer` or cookie value (OWASP ASVS 5.0 16.3.3) (#248).
+- The self-hosting guide tells you to set `REMOTE_CDR_TRUST_PROXY` behind a reverse proxy that replaces `X-Forwarded-For`, so the picker and remote-CDR rate limits count each visitor and not the proxy (#248).
+
+### Fixed
+
+- The launch bar offers the sample app only when authorize would accept its client: with a registered client whose client id, redirect URIs or client type differ from the sample app's, it says why and offers "Use the sample app's client", which sets client id `sample-app`, a public client and the sample app's redirect URI and keeps your scopes.
+  The sample app launch no longer ends in "client_id is not the client registered in the launch options" (#241).
+- A launch that skips sign-in now signs its user in once, when the launch options are issued, so `auth_time` stays the same on every token of the launch and `prompt=none` answers with a code when consent is skipped too. With a skipped sign-in, `prompt=login`, `max_age=0` and a `max_age` that has passed since then answer `login_required` (OpenID Connect Core 1.0 §2, §3.1.2.1, §3.1.2.6) (#252).
+- A path the launcher does not serve, such as `{iss}/metadata`, now answers 404 whatever the `Accept` header asks for; a request that accepted no HTML, such as a FHIR client's `Accept: application/fhir+json`, used to get 406 (RFC 9110 §15.5.5) (#258).
+- A call to a server function id the launcher does not serve answers a plain-text 404 instead of a 500, and a page asked for anything but HTML answers a plain-text 406 that names `text/html` instead of a JSON body, both with `Cache-Control: no-store` (RFC 9110 §15.5.5, §15.5.7) (#261).
+
 ## [0.6.0] - 2026-12-12
 
 ### Added
@@ -165,7 +198,8 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 - Every server route answers a method it does not support with 405 and an `Allow` header, and a method HTTP does not define with 501, instead of the launcher's HTML page with 200; `HEAD` answers as `GET` without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS preflight on discovery, the key set, the style document and the token endpoint (RFC 9110 §9.1, §9.3.2, §9.3.7, §15.5.6).
   A `GET` of the token endpoint gets the same plain-text 405 as every other route, in place of a JSON body (#87).
 
-[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.3.0...v0.4.0

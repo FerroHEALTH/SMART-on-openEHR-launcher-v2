@@ -1,1 +1,0 @@
-- A path the launcher does not serve, such as `{iss}/metadata`, now answers 404 whatever the `Accept` header asks for; a request that accepted no HTML, such as a FHIR client's `Accept: application/fhir+json`, used to get 406 (RFC 9110 §15.5.5).
