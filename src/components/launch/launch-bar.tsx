@@ -14,14 +14,13 @@ import {
   RocketIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useRef } from "react";
+import { type ReactNode, Suspense, useEffect } from "react";
 import { withForm } from "@/components/form/app-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useStickyBottomInset } from "@/hooks/use-sticky-bottom-inset";
 import { type LaunchFormIssue, toLaunchRequest } from "@/lib/launch/form-request";
 import { DEFAULT_LAUNCH_FORM_VALUES, type LaunchFormValues } from "@/lib/launch/form-values";
 import { cn } from "@/lib/utils";
@@ -168,8 +167,6 @@ export const LaunchBar = withForm({
   render: function LaunchBarRender({ form, settled, onRefusal, onFocusField }) {
     const values = useStore(form.store, (state) => state.values);
     const hydrated = useHydrated();
-    const barRef = useRef<HTMLElement>(null);
-    useStickyBottomInset(barRef);
     const request = toLaunchRequest(values);
     const settledRequest = toLaunchRequest(settled);
     const ehr = values.launchType === "ehr";
@@ -196,9 +193,8 @@ export const LaunchBar = withForm({
 
     return (
       <section
-        ref={barRef}
         aria-labelledby="launch-bar-heading"
-        className="flex flex-col gap-3 rounded-lg border bg-muted p-4 md:sticky md:bottom-0 md:z-10"
+        className="flex flex-col gap-3 rounded-lg border bg-muted p-4"
       >
         <h2 id="launch-bar-heading" className="sr-only">
           Launch

@@ -1985,8 +1985,9 @@ design.
   app's launch URL and "Launch" opens it in a new tab; the other types show
   the `/sim/{code}` issuer and "Copy" copies it. "Details" opens a sheet with
   the launch URL, `iss`, the decoded launch context, the client id, the
-  discovery URL and the `launch` value, each with a copy button. The bar is
-  sticky from the `md` breakpoint.
+  discovery URL and the `launch` value, each with a copy button. The bar
+  sits in the page flow at the end of the form and never floats over it, so
+  it hides none of the options (owner decision, 2026-12-12).
 - **The output.** An EHR launch takes exactly one EHR id, which becomes the
   `ehrId` of the `launch` value; `iss` is the plain issuer, since the sealed
   `launch` value carries the options (section 3.4). The app's launch URL must
