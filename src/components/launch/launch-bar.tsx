@@ -23,11 +23,14 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type LaunchFormIssue, toLaunchRequest } from "@/lib/launch/form-request";
 import { DEFAULT_LAUNCH_FORM_VALUES, type LaunchFormValues } from "@/lib/launch/form-values";
+import { sampleAppMisfits } from "@/lib/launch/sample-app-client";
 import { cn } from "@/lib/utils";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
+import { siteQueries } from "@/server/site/queries";
 import { FIELD_NAMES, launchKindLabel, launchKindOf, SIMULATED_ERROR_LABELS } from "./choices";
 import { DetailsSheet } from "./details-sheet";
 import { launchFormOptions, SAMPLE_APP } from "./launch-form-options";
+import { SampleAppClientNote } from "./sample-app-client-note";
 
 /** Receives the encoder's refusal, so the form can show it next to its field. */
 export type RefusalHandler = (issue: LaunchFormIssue | undefined) => void;
@@ -154,7 +157,8 @@ function StatusLine({
 
 /**
  * The launch bar at the end of the form: the app's launch URL joined to Launch and the sample
- * app beside them for an EHR launch, or the issuer joined to Copy for the others; then the status
+ * app beside them for an EHR launch, or the issuer joined to Copy for the others; the sample app
+ * only when its client fits the options, a note that offers to fit it otherwise; then the status
  * line and the details.
  */
 export const LaunchBar = withForm({
@@ -167,6 +171,10 @@ export const LaunchBar = withForm({
   render: function LaunchBarRender({ form, settled, onRefusal, onFocusField }) {
     const values = useStore(form.store, (state) => state.values);
     const hydrated = useHydrated();
+    const { data: site } = useSuspenseQuery(siteQueries.origin());
+    // NOTE: no specification governs this: our own design (#241); the sample app is offered only
+    // when authorize would accept its client_id and redirect_uri for these options.
+    const sampleAppFits = sampleAppMisfits(values, site.origin).length === 0;
     const request = toLaunchRequest(values);
     const settledRequest = toLaunchRequest(settled);
     const ehr = values.launchType === "ehr";
@@ -224,17 +232,19 @@ export const LaunchBar = withForm({
                   </form.AppForm>
                 }
                 aside={
-                  <form.AppForm>
-                    <form.SubmitButton
-                      variant="outline"
-                      className={ASIDE_BUTTON}
-                      meta={SAMPLE_APP}
-                      describedBy={STATUS_ID}
-                    >
-                      <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
-                      Launch the sample app
-                    </form.SubmitButton>
-                  </form.AppForm>
+                  sampleAppFits ? (
+                    <form.AppForm>
+                      <form.SubmitButton
+                        variant="outline"
+                        className={ASIDE_BUTTON}
+                        meta={SAMPLE_APP}
+                        describedBy={STATUS_ID}
+                      >
+                        <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
+                        Launch the sample app
+                      </form.SubmitButton>
+                    </form.AppForm>
+                  ) : undefined
                 }
               />
             )}
@@ -258,7 +268,7 @@ export const LaunchBar = withForm({
                   </form.SubmitButton>
                 </form.AppForm>
               </ButtonGroup>
-              {values.launchType === "standalone"
+              {values.launchType === "standalone" && sampleAppFits
                 ? encode(
                     (output) =>
                       output.kind === "standalone" ? <SampleAppLink iss={output.iss} /> : null,
@@ -267,6 +277,9 @@ export const LaunchBar = withForm({
                 : null}
             </div>
           </Field>
+        )}
+        {values.launchType === "backend-service" ? null : (
+          <SampleAppClientNote form={form} origin={site.origin} />
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p id={STATUS_ID} role="status" className="min-w-0 flex-[1_1_16rem] text-sm">

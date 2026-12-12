@@ -1,0 +1,2 @@
+- The launch bar offers the sample app only when authorize would accept its client: with a registered client whose client id, redirect URIs or client type differ from the sample app's, it says why and offers "Use the sample app's client", which sets client id `sample-app`, a public client and the sample app's redirect URI and keeps your scopes.
+  The sample app launch no longer ends in "client_id is not the client registered in the launch options".
