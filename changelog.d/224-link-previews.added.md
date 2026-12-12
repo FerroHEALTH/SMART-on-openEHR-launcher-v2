@@ -1,2 +1,0 @@
-- A link to the launcher or its documentation shows a preview with an image when you share it: the home page carries a canonical URL, Open Graph tags and an X card built from `LAUNCHER_ORIGIN`, and both sites have a theme colour, an apple-touch icon and a web app manifest.
-- The launcher serves `/robots.txt` and `/sitemap.xml` from `LAUNCHER_ORIGIN`, and every answer but the home page carries `X-Robots-Tag: noindex`, so the authorize steps, `/sim/*`, the sample app, the proxy and the OAuth endpoints stay out of search results.

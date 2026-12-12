@@ -1,1 +1,0 @@
-- The documentation site uses the launcher's FerroHEALTH colours in light and dark: the slate greys, the slate-blue accent and the `#3f6070` theme colour, so the docs look like the launcher they describe.
