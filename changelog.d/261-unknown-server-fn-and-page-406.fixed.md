@@ -1,1 +1,0 @@
-- A call to a server function id the launcher does not serve answers a plain-text 404 instead of a 500, and a page asked for anything but HTML answers a plain-text 406 that names `text/html` instead of a JSON body, both with `Cache-Control: no-store` (RFC 9110 §15.5.5, §15.5.7).
