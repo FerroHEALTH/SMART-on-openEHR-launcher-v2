@@ -31,6 +31,7 @@ import {
 } from "./context-pickers";
 import { FormSection } from "./form-section";
 import { launchFormOptions } from "./launch-form-options";
+import { PresetPicker } from "./preset-picker";
 
 const KIND_HELP = new Map(
   LAUNCH_KIND_CHOICES.flatMap((group) => group.choices).map((c) => [c.value, c.description]),
@@ -89,6 +90,7 @@ export const LaunchTab = withForm({
       <div className="grid gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-10 xl:grid-cols-3 xl:grid-rows-1 xl:gap-x-12">
         <FormSection title="Launch settings" className="max-w-2xl md:col-start-1 md:row-start-1">
           <FieldGroup className="gap-6">
+            <PresetPicker form={form} />
             <form.AppField name="launchType">
               {(field) => (
                 <field.SelectField<LaunchKind>
