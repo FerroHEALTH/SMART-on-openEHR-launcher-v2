@@ -38,6 +38,7 @@ const NOT_MESSAGES: ReadonlyArray<readonly [string, string, string]> = [
   ["src/lib/json/strict-parse.ts", '"', "the JSON string delimiter the scanner reads"],
   ["src/lib/json/strict-parse.ts", "\\", "the JSON escape character the scanner reads"],
   ["src/lib/page-title.ts", " · ", "the separator of the browser tab title"],
+  ["src/lib/launch/sample-app-client.ts", "\n", "the line break between redirect URIs in the form"],
   [
     "src/lib/sample-app/proxy-call.ts",
     '"',
