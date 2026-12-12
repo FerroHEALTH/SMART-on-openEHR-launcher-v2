@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Your own instance of the launcher, from a released image, against your own
+# CDR. docs/guides/self-hosting.md walks through it; README.md beside this
+# file is the short form.
+#
+# Put this file in a directory of its own with:
+#   .env      the non-secret values below (LAUNCHER_IMAGE, LAUNCHER_ORIGIN,
+#             CDR_BASE_URL, CDR_USERNAME), read for interpolation only
+#   secrets/  signing-key.pem, seal-key and cdr-password, readable by the
+#             image's user 65532
+# then run
+#   docker compose up -d --wait
+#
+# Every secret reaches the container as a compose secret, a file under
+# /run/secrets, never as an environment value. The launcher listens on the
+# loopback interface only; put a reverse proxy that serves https in front of
+# it and set LAUNCHER_ORIGIN to the origin it serves.
+
+name: smart-launcher
+
+services:
+  launcher:
+    image: ${LAUNCHER_IMAGE:?set LAUNCHER_IMAGE to ghcr.io/ferrohealth/smart-on-openehr-launcher@sha256:<digest> from the release notes}
+    restart: unless-stopped
+    # The configuration model of docs/architecture.md section 4. The server
+    # checks every value at start and stops, listing every problem, when one
+    # is missing or wrong.
+    environment:
+      LAUNCHER_ORIGIN: ${LAUNCHER_ORIGIN:?set LAUNCHER_ORIGIN to the external origin, such as https://launch.example.org}
+      LAUNCHER_SIGNING_KEY_FILE: /run/secrets/signing-key
+      LAUNCHER_SEAL_KEY_FILE: /run/secrets/seal-key
+      CDR_BASE_URL: ${CDR_BASE_URL:?set CDR_BASE_URL to the ITS-REST root of your CDR, ending in /v1}
+      CDR_AUTH: basic
+      CDR_USERNAME: ${CDR_USERNAME:?set CDR_USERNAME to the CDR user of the launcher}
+      CDR_PASSWORD_FILE: /run/secrets/cdr-password
+      # Optional. Uncomment a line to set it; unset, each takes the default
+      # docs/architecture.md section 4 names.
+      # CDR_PUBLIC_BASE_URL: https://cdr.example.org/rest/openehr/v1
+      # With a private CA, also add a `cdr-ca` secret below.
+      # CDR_CA_FILE: /run/secrets/cdr-ca
+      # CDR_CONNECT_TIMEOUT_MS: "2000"
+      # CDR_REQUEST_TIMEOUT_MS: "30000"
+      # CDR_MAX_RESPONSE_BYTES: "16777216"
+      # CDR_MAX_REQUEST_BYTES: "4194304"
+      # CDR_ADL2_TEMPLATES: "true"
+      # CDR_STORED_QUERIES: "true"
+      # CDR_ITS_REST_VERSION: "1.1.0"
+      # Each file below also needs a secret (or a read-only volume) of its own.
+      # LAUNCHER_FIXTURE_FILE: /run/secrets/launch-fixture
+      # LAUNCHER_SIGNING_KEY_PREVIOUS_FILE: /run/secrets/signing-key-previous
+      # LAUNCHER_SEAL_KEY_PREVIOUS_FILE: /run/secrets/seal-key-previous
+      # REMOTE_CDR_MODE: "off"
+      # Behind a reverse proxy that replaces X-Forwarded-For with the address
+      # it saw; otherwise a client names its own address.
+      # REMOTE_CDR_TRUST_PROXY: "true"
+    secrets:
+      - signing-key
+      - seal-key
+      - cdr-password
+    ports:
+      - "127.0.0.1:${LAUNCHER_PORT:-8080}:8080"
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test:
+        - CMD
+        - /usr/local/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+# A compose file secret outside Swarm is a bind mount that keeps the owner and
+# mode the file has on the host, so each file must be readable by 65532.
+secrets:
+  signing-key:
+    file: ./secrets/signing-key.pem
+  seal-key:
+    file: ./secrets/seal-key
+  cdr-password:
+    file: ./secrets/cdr-password
