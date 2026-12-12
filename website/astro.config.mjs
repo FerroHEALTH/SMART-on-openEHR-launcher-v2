@@ -32,7 +32,8 @@ export default defineConfig({
       head: [
         // A `head` entry is written as given, so the site's base is added here by hand.
         { tag: "script", attrs: { src: `${base}/search-label.js`, defer: true } },
-        { tag: "meta", attrs: { name: "theme-color", content: "#171717" } },
+        // The launcher's accent, its THEME_COLOUR (src/lib/link-preview.ts).
+        { tag: "meta", attrs: { name: "theme-color", content: "#3f6070" } },
         { tag: "link", attrs: { rel: "apple-touch-icon", href: `${base}/apple-touch-icon.png` } },
         { tag: "link", attrs: { rel: "manifest", href: `${base}/manifest.webmanifest` } },
         { tag: "meta", attrs: { property: "og:image", content: previewImage } },

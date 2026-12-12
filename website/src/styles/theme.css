@@ -1,36 +1,53 @@
 /* SPDX-FileCopyrightText: Cadasto B.V. */
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The launcher's shadcn neutral theme (src/styles/app.css) mapped onto Starlight's colour
-   variables: the same oklch greys, Geist as the type face, and the near-black primary as the
-   accent. Starlight's dark theme is :root; its light theme is [data-theme="light"]. */
+/* The launcher's FerroHEALTH palette (src/styles/app.css, copied by value from FerroUI 0.6.11)
+   mapped onto Starlight's colour variables, with Geist as the type face: the slate neutrals are
+   the grey scale, the slate-blue accent (#3f6070 light, #93b4c4 dark) is the accent, and the
+   page, text and accent-ink tokens set Starlight's text and background roles. Starlight's dark
+   theme is :root; its light theme is [data-theme="light"]. A change to app.css is copied here
+   by hand, and every text pair is checked against WCAG 2.2 AA (4.5:1) when it changes. */
 :root {
   --sl-font: "Geist Variable", system-ui, sans-serif;
-  --sl-color-accent-low: oklch(0.269 0 0);
-  --sl-color-accent: oklch(0.922 0 0);
-  --sl-color-accent-high: oklch(0.985 0 0);
-  --sl-color-white: oklch(0.985 0 0);
-  --sl-color-gray-1: oklch(0.922 0 0);
-  --sl-color-gray-2: oklch(0.87 0 0);
-  --sl-color-gray-3: oklch(0.708 0 0);
-  --sl-color-gray-4: oklch(0.556 0 0);
-  --sl-color-gray-5: oklch(0.371 0 0);
-  --sl-color-gray-6: oklch(0.205 0 0);
-  --sl-color-black: oklch(0.145 0 0);
+  --sl-color-accent-low: #1b2434; /* accent-tint over the page */
+  --sl-color-accent: #93b4c4; /* accent */
+  --sl-color-accent-high: #b8cfda; /* accent-hover */
+  --sl-color-white: #f8fafc; /* headings */
+  --sl-color-gray-1: #f1f5f9; /* foreground */
+  --sl-color-gray-2: #e2e8f0;
+  --sl-color-gray-3: #94a3b8; /* muted-foreground */
+  --sl-color-gray-4: #748297; /* input: a control's edge */
+  --sl-color-gray-5: #334155; /* border-strong */
+  --sl-color-gray-6: #1e293b; /* secondary, border */
+  --sl-color-black: #0b1020; /* background */
+  --sl-color-text: #f1f5f9; /* foreground */
+  --sl-color-text-accent: #93b4c4; /* primary */
+  --sl-color-text-invert: #0f172a; /* primary-foreground */
+  --sl-color-bg: #0b1020; /* background */
+  --sl-color-bg-nav: #0f172a; /* card */
+  --sl-color-bg-sidebar: #0f172a; /* card */
+  --sl-color-bg-accent: #93b4c4; /* primary */
 }
 
 :root[data-theme="light"] {
-  --sl-color-accent-low: oklch(0.97 0 0);
-  --sl-color-accent: oklch(0.205 0 0);
-  --sl-color-accent-high: oklch(0.145 0 0);
-  --sl-color-white: oklch(0.145 0 0);
-  --sl-color-gray-1: oklch(0.205 0 0);
-  --sl-color-gray-2: oklch(0.269 0 0);
-  --sl-color-gray-3: oklch(0.439 0 0);
-  --sl-color-gray-4: oklch(0.556 0 0);
-  --sl-color-gray-5: oklch(0.708 0 0);
-  --sl-color-gray-6: oklch(0.922 0 0);
-  --sl-color-gray-7: oklch(0.97 0 0);
-  --sl-color-black: oklch(1 0 0);
+  --sl-color-accent-low: #e6ebee; /* accent-tint over the page */
+  --sl-color-accent: #3f6070; /* accent */
+  --sl-color-accent-high: #2f4a57; /* accent-hover */
+  --sl-color-white: #0f172a; /* headings: ink */
+  --sl-color-gray-1: #1e293b;
+  --sl-color-gray-2: #334155;
+  --sl-color-gray-3: #526073; /* muted-foreground */
+  --sl-color-gray-4: #64748b; /* input: a control's edge */
+  --sl-color-gray-5: #cbd5e1; /* border-strong */
+  --sl-color-gray-6: #e2e8f0; /* border */
+  --sl-color-gray-7: #f1f5f9; /* secondary, muted */
+  --sl-color-black: #ffffff; /* card */
+  --sl-color-text: #0f172a; /* foreground */
+  --sl-color-text-accent: #3f6070; /* primary */
+  --sl-color-text-invert: #ffffff; /* primary-foreground */
+  --sl-color-bg: #f8fafc; /* background */
+  --sl-color-bg-nav: #f1f5f9; /* secondary: the white menu and search buttons stand out on it */
+  --sl-color-bg-sidebar: #f8fafc; /* background */
+  --sl-color-bg-accent: #3f6070; /* primary */
 }
 
 /* Links in running text stay underlined, so they never rely on colour alone (WCAG 1.4.1). */
