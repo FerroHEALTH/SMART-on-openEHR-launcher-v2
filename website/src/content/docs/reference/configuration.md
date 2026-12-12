@@ -40,7 +40,7 @@ only a developer's local `.env` holds them as values.
 | Variable | Required | Meaning |
 |---|---|---|
 | `PORT` | no | the listening port: 3000 for `pnpm dev` and `pnpm start`, 8080 in the image; `LAUNCHER_ORIGIN` must match it |
-| `LAUNCHER_ORIGIN` | yes | the external origin, the base of every `iss`, such as `https://launch.example.org`; `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`; no path or trailing slash; never taken from a request header |
+| `LAUNCHER_ORIGIN` | yes | the external origin, the base of every `iss` and of the home page's canonical and preview URLs, `/robots.txt` and `/sitemap.xml`, such as `https://launch.example.org`; `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`; no path or trailing slash; never taken from a request header |
 | `LAUNCHER_SEAL_KEY` or `LAUNCHER_SEAL_KEY_FILE` | one of them | the 256-bit key that seals the launch options, codes and sessions, as one line of unpadded base64url, or a file that holds it; secret |
 | `LAUNCHER_SEAL_KEY_PREVIOUS` or `LAUNCHER_SEAL_KEY_PREVIOUS_FILE` | no | the previous sealing key, used to open only, so artefacts sealed before a rotation still open until they expire |
 | `LAUNCHER_SIGNING_KEY_FILE` | no | the RSA signing key, PKCS #8 PEM, at least 2048 bits; unset, the server generates one at each start |

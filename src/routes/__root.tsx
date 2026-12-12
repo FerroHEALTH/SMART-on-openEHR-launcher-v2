@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { NotFound, RouteError } from "@/components/layout/status-pages";
 import { Toaster } from "@/components/ui/sonner";
+import { THEME_COLOUR } from "@/lib/link-preview";
 import { matchedPageTitle } from "@/lib/page-title";
 import { buildInfoQueryOptions } from "@/server/build-info/queries";
 import { pageMethodMiddleware } from "@/server/http/page-methods";
@@ -46,12 +47,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: "A developer sandbox for SMART on openEHR apps, with synthetic demo data only.",
       },
       { title: matchedPageTitle(matches) },
+      { name: "theme-color", content: THEME_COLOUR },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       // The plain sandbox icon from public/; the ICO also answers the browser's own /favicon.ico.
       { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
     ],
   }),
   loader: ({ context }) => context.queryClient.ensureQueryData(buildInfoQueryOptions()),

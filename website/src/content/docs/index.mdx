@@ -3,6 +3,12 @@ title: SMART on openEHR launcher
 description: A developer sandbox for SMART on openEHR apps, with a mock authorization server and an openEHR proxy over synthetic demo data.
 template: splash
 editUrl: false
+head:
+  # The site's front page, not an article (https://ogp.me/#types).
+  - tag: meta
+    attrs:
+      property: og:type
+      content: website
 hero:
   tagline: Launch your SMART on openEHR app against a mock authorization server and an openEHR CDR with synthetic demo data, and find its bugs before a real EHR does.
   actions:

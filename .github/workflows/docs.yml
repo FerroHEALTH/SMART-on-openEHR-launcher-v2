@@ -58,6 +58,8 @@ jobs:
           cache: ${{ github.event_name == 'pull_request' }}
       - name: Build the site
         run: pnpm --filter @smart-on-openehr-launcher/website build
+      - name: Every page carries its link preview
+        run: pnpm --filter @smart-on-openehr-launcher/website check:previews
       - name: Install the pinned lychee
         run: bash website/scripts/install-lychee.sh "$RUNNER_TEMP/lychee"
       - name: Every link and anchor inside the site resolves

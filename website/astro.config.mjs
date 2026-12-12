@@ -9,10 +9,16 @@ import { defineConfig } from "astro/config";
 import { rehypeFocusableTables } from "./src/plugins/rehype-focusable-tables.ts";
 
 const repository = "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2";
+const site = "https://ferrohealth.github.io";
 const base = "/SMART-on-openEHR-launcher-v2";
+// The preview image of every page, rendered by scripts/brand/link-previews.ts; a crawler reads
+// absolute URLs only (https://ogp.me).
+const previewImage = `${site}${base}/og-image.png`;
+const previewAlt =
+  "SMART on openEHR launcher documentation: guides and reference for launches, scopes, the proxy and running your own launcher.";
 
 export default defineConfig({
-  site: "https://ferrohealth.github.io",
+  site,
   base,
   trailingSlash: "always",
   markdown: { processor: unified({ rehypePlugins: [rehypeFocusableTables] }) },
@@ -27,6 +33,15 @@ export default defineConfig({
         // A `head` entry is written as given, so the site's base is added here by hand.
         { tag: "script", attrs: { src: `${base}/search-label.js`, defer: true } },
         { tag: "meta", attrs: { name: "theme-color", content: "#171717" } },
+        { tag: "link", attrs: { rel: "apple-touch-icon", href: `${base}/apple-touch-icon.png` } },
+        { tag: "link", attrs: { rel: "manifest", href: `${base}/manifest.webmanifest` } },
+        { tag: "meta", attrs: { property: "og:image", content: previewImage } },
+        { tag: "meta", attrs: { property: "og:image:type", content: "image/png" } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
+        { tag: "meta", attrs: { property: "og:image:alt", content: previewAlt } },
+        { tag: "meta", attrs: { name: "twitter:image", content: previewImage } },
+        { tag: "meta", attrs: { name: "twitter:image:alt", content: previewAlt } },
       ],
       social: [{ icon: "github", label: "GitHub", href: repository }],
       editLink: { baseUrl: `${repository}/edit/main/website/` },

@@ -5,6 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { IssuerForm, LaunchStarter } from "@/components/sample-app/launch-start";
 import { SampleAppPage } from "@/components/sample-app/sample-app-page";
+import { NOINDEX_META } from "@/lib/link-preview";
 import { matchedPageTitle } from "@/lib/page-title";
 
 // The launch URL is untrusted input: a value that is not text is dropped, and the flow checks
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/sample-app/launch")({
   staticData: { siteFooter: false },
   validateSearch: z.object({ iss: optionalText, launch: optionalText }),
   head: ({ matches }) => ({
-    meta: [{ title: matchedPageTitle(matches, "Launch: sample app") }],
+    meta: [{ title: matchedPageTitle(matches, "Launch: sample app") }, NOINDEX_META],
   }),
   component: SampleLaunchPage,
 });

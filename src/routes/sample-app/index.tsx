@@ -14,6 +14,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { NOINDEX_META } from "@/lib/link-preview";
 import { matchedPageTitle } from "@/lib/page-title";
 import { DEFAULT_PAGE, pageTitleOf, sampleAppSearchSchema } from "@/lib/sample-app/pages";
 import { clearSession, readSession, type SampleSession } from "@/lib/sample-app/storage";
@@ -35,6 +36,7 @@ export const Route = createFileRoute("/sample-app/")({
             : `${pageTitleOf(match.search.page)}: sample app`,
         ),
       },
+      NOINDEX_META,
     ],
   }),
   component: SampleAppHome,

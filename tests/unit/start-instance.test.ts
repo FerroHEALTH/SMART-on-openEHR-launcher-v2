@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { robotsTagMiddleware } from "../../src/server/http/robots-tag";
 import { startInstance } from "../../src/start";
 import { captureStderr } from "../fixtures/log-capture";
 
@@ -19,10 +20,15 @@ function isServerStep(value: unknown): value is ServerStep {
 }
 
 describe("the Start instance", () => {
-  it("answers a route that throws a secret with the plain 500 of its one request middleware", async () => {
+  it("runs the unexpected-error middleware first, then the robots tag", async () => {
+    const options = await startInstance.getOptions();
+    expect(options.requestMiddleware).toEqual([expect.anything(), robotsTagMiddleware]);
+  });
+
+  it("answers a route that throws a secret with the plain 500 of its first request middleware", async () => {
     const options = await startInstance.getOptions();
     const middleware = options.requestMiddleware ?? [];
-    expect(middleware).toHaveLength(1);
+    expect(middleware).toHaveLength(2);
     const server: unknown = Reflect.get(Reflect.get(middleware[0] ?? {}, "options"), "server");
     if (!isServerStep(server)) throw new Error("the request middleware has no server step");
     const stderr = captureStderr();
