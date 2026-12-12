@@ -54,7 +54,7 @@ function collectErrors(page: Page): string[] {
 
 test.describe("the launcher pages on every screen width (#185)", () => {
   for (const width of WIDTHS) {
-    test(`the launch page and client registration lay out at ${width} px`, async ({ page }) => {
+    test(`the launch page and a registered client lay out at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/");
       const heading = await box(page.getByRole("heading", { level: 1 }));
@@ -68,22 +68,23 @@ test.describe("the launcher pages on every screen width (#185)", () => {
       if (width >= 1920) expect(edges.right - edges.left).toBeGreaterThan(MAX_CONTENT - 1);
 
       const launchType = await box(page.getByRole("combobox", { name: "Launch type" }));
+      const launchUrl = await box(page.getByRole("textbox", { name: "Your app's launch URL" }));
       const practitioners = await box(page.getByRole("combobox", { name: "Practitioners" }));
-      const options = await box(page.getByText("Options", { exact: true }));
-      if (width >= 1280) {
-        // Three columns from xl: the launch, who and what, the options, side by side.
-        expect(launchType.x).toBeLessThan(practitioners.x);
-        expect(practitioners.x).toBeLessThan(options.x);
-      } else if (width >= 768) {
-        expect(launchType.x).toBeLessThan(practitioners.x);
-        expect(Math.abs(options.x - launchType.x)).toBeLessThanOrEqual(1);
+      const simulatedError = await box(page.getByRole("combobox", { name: "Simulated error" }));
+      if (width >= 768) {
+        // Two columns from md, the same two in every step.
+        expect(launchType.x).toBeLessThan(launchUrl.x);
+        expect(Math.abs(practitioners.x - launchUrl.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(simulatedError.x - launchUrl.x)).toBeLessThanOrEqual(1);
       } else {
-        expect(Math.abs(practitioners.x - launchType.x)).toBeLessThanOrEqual(1);
+        // One column below md.
+        for (const field of [launchUrl, practitioners, simulatedError]) {
+          expect(Math.abs(field.x - launchType.x)).toBeLessThanOrEqual(1);
+        }
       }
       await expectNoPageScroll(page);
       await expectNoAxeViolations(page);
 
-      await page.getByRole("tab", { name: "Client registration" }).click();
       await page.getByRole("radio", { name: "Registered client" }).click();
       await expect(page.getByRole("textbox", { name: "Client id" })).toBeVisible();
       await expectNoPageScroll(page);
@@ -112,7 +113,7 @@ test.describe("the launcher pages on every screen width (#185)", () => {
 test.describe("a page load logs no console error, a hydration warning included (#183)", () => {
   for (const path of [
     "/",
-    "/?tab=client",
+    "/?clientMode=registered",
     `/?launchUrl=${encodeURIComponent("https://app.example.test/launch")}`,
     "/?launchType=standalone",
     "/?launchType=backend-service",

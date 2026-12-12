@@ -4,7 +4,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
-import { z } from "zod";
 import { onlyEhrId } from "@/components/launch/context-pickers";
 import { LaunchForm } from "@/components/launch/launch-form";
 import { PAGE_WIDTH } from "@/components/layout/page-width";
@@ -16,7 +15,6 @@ import { toLaunchRequest } from "@/lib/launch/form-request";
 import {
   DEFAULT_LAUNCH_SEARCH,
   formValuesOf,
-  type LaunchSearch,
   launchSearchSchema,
   pickerCdrOf,
 } from "@/lib/launch/form-values";
@@ -33,20 +31,11 @@ const DOCS_URL = "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/";
 const HOME_DESCRIPTION =
   "Launch your SMART on openEHR app against a mock authorization server and an openEHR proxy, with synthetic demo data and tokens signed with sandbox keys.";
 
-const pageSearchSchema = launchSearchSchema.extend({
-  tab: z.enum(["launch", "client"]).catch("launch").default("launch"),
-});
-
-function valuesOf(search: LaunchSearch & { tab?: unknown }) {
-  const { tab: _tab, ...launch } = search;
-  return formValuesOf(launch);
-}
-
 export const Route = createFileRoute("/")({
-  validateSearch: pageSearchSchema,
+  validateSearch: launchSearchSchema,
   // The page URL carries only what differs from an empty form, so a shared link stays short.
-  search: { middlewares: [stripSearchParams({ ...DEFAULT_LAUNCH_SEARCH, tab: "launch" })] },
-  loaderDeps: ({ search }) => valuesOf(search),
+  search: { middlewares: [stripSearchParams(DEFAULT_LAUNCH_SEARCH)] },
+  loaderDeps: ({ search }) => formValuesOf(search),
   loader: async ({ context: { queryClient }, deps }) => {
     const cdr = pickerCdrOf(deps);
     const [ehrs, site] = await Promise.all([
@@ -87,7 +76,8 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const search = Route.useSearch();
-  const { data: ehrs } = useSuspenseQuery(pickerQueries.ehrList(pickerCdrOf(valuesOf(search))));
+  const values = formValuesOf(search);
+  const { data: ehrs } = useSuspenseQuery(pickerQueries.ehrList(pickerCdrOf(values)));
   return (
     <div className={cn(PAGE_WIDTH, "flex flex-col gap-6 py-8")}>
       <header className="flex flex-col gap-2">
@@ -121,7 +111,8 @@ function Home() {
         </p>
       </header>
       <main id="main">
-        <LaunchForm initialValues={withDefaultEhr(valuesOf(search), ehrs)} tab={search.tab} />
+        {/* TODO(#268): the "What your app connects to" strip goes here, above step 1. */}
+        <LaunchForm initialValues={withDefaultEhr(values, ehrs)} />
       </main>
     </div>
   );

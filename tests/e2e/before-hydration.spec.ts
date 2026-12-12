@@ -8,7 +8,7 @@ import { expect, HYDRATED_ATTRIBUTE, test, waitForHydration } from "../e2e-suppo
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const SECRET = "sandbox-secret-Zq7wX2";
-const CLIENT_TAB = "/?tab=client&clientMode=registered&clientType=confidential-symmetric";
+const REGISTERED_SECRET_CLIENT = "/?clientMode=registered&clientType=confidential-symmetric";
 
 /** Holds every script of the launcher until the returned function releases them. */
 async function holdScripts(page: Page): Promise<() => void> {
@@ -84,7 +84,7 @@ test.describe("the launch form without JavaScript (#178)", () => {
   test("never sends the client secret to the page URL when Enter submits the form natively", async ({
     page,
   }) => {
-    await page.goto(CLIENT_TAB);
+    await page.goto(REGISTERED_SECRET_CLIENT);
     const secret = page.getByRole("textbox", { name: "Client secret" });
     await secret.fill(SECRET);
     await secret.press("Enter");

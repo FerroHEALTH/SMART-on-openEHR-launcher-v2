@@ -29,11 +29,8 @@ test.describe("the radio groups of the launch form (WCAG 2.2 SC 1.3.1, 4.1.2)", 
   test("names each radio group of the client registration once, with its description", async ({
     page,
   }) => {
-    await page.goto("/?tab=client&clientMode=registered&clientType=confidential-asymmetric");
-    await expect(page.getByRole("tab", { name: "Client registration" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    await page.goto("/?clientMode=registered&clientType=confidential-asymmetric");
+    await expect(page.getByRole("textbox", { name: "Client id" })).toBeVisible();
 
     await expectOneRadioGroup(page, "Client mode", "");
     await expectOneRadioGroup(page, "Client type", "");

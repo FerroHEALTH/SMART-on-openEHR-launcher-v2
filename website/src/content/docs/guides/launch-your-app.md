@@ -17,22 +17,24 @@ The design of record behind every rule here is
 
 ## The launch form
 
-Open the launcher. The home page is the launch form, with two tabs:
+Open the launcher. The home page is the launch form, one page in four steps:
 
-- **Launch:** the launch type, the simulated error, the EHR, the
-  practitioners, the episode and the options: the simulated EHR frame,
-  skipping the sign-in or the consent screen, and under "More options" the
-  "Access token lifetime in seconds" and the CDR.
-- **Client registration:** the client mode (open or registered), the client
-  type, the client id, the redirect URIs, the allowed scopes, the credential
-  and the PKCE rule.
+1. **Your app:** the preset, the launch type, your app's launch URL (an EHR
+   launch only), the client mode (open or registered) and the PKCE rule. A
+   registered client's type, client id, redirect URIs, allowed scopes and
+   credential open in place under the client mode.
+2. **Patient and user:** the EHR, the practitioners and the episode.
+3. **Simulation:** the simulated EHR frame, skipping the sign-in or the
+   consent screen, the simulated error, and under "More options" the
+   "Access token lifetime in seconds" and the CDR.
+4. **Launch:** the launch buttons, the status line and **Details**.
 
 Every value except a client secret is kept in the page URL, so you can
 bookmark or share a launch setup. The client secret never enters the URL; you
 type it again after a reload.
 
-The launch bar under the form says "Ready." or lists each problem as a button
-that takes you to the field. A chosen simulated error shows as a warning
+Step 4, Launch, says "Ready." or lists each problem as a button that takes
+you to the field. A chosen simulated error shows as a warning
 badge. **Details** shows, each with a copy button:
 
 - for an EHR launch, the launch URL, the EHR frame URL when the frame is on,
@@ -54,7 +56,7 @@ The "Launch type" select names the launch and who signs in:
 
 ### EHR launch (embedded)
 
-1. Enter your app's launch URL in the launch bar. It must be `https`, or
+1. Enter your app's launch URL in step 1. It must be `https`, or
    `http` on `localhost`, `127.0.0.1` or `[::1]`.
 2. Pick exactly one EHR. An EHR launch always has one EHR in context.
 3. Press **Launch**. The launcher opens
@@ -79,7 +81,7 @@ Your app must:
 
 ### Standalone launch
 
-The launch bar shows an issuer of the form
+Step 4, Launch, shows an issuer of the form
 `https://launch.ferrohealth.eu/sim/<code>` with a **Copy** button. The code
 is sealed and carries the options you chose. Configure your app with that
 issuer. A standalone app asks for its context with scopes:
@@ -100,13 +102,13 @@ endpoint under it answer 404, and you copy a new issuer from the form.
 ### Backend services
 
 A backend service has no user and no redirect. Choose "Backend service", then
-on the Client registration tab:
+in step 1:
 
 - enter the client id;
 - enter the allowed scopes, which must be `system/` scopes;
 - give the public key as a JWKS URL (an `https` URL) or an inline JWKS.
 
-Copy the `/sim/<code>` issuer from the launch bar. Your service then posts to
+Copy the `/sim/<code>` issuer from step 4, Launch. Your service then posts to
 `{iss}/auth/token` with `grant_type=client_credentials`, `scope`, and a
 `private_key_jwt` client assertion (`client_assertion_type` and
 `client_assertion`). The answer holds `access_token`, `token_type`,
@@ -115,7 +117,7 @@ grant works only under the `/sim/<code>` issuer of a backend-service launch.
 
 ## Client types
 
-Under "Client registration" choose **Open client** or **Registered client**.
+In step 1, under "Client mode", choose **Open client** or **Registered client**.
 
 **Open client.** The launcher accepts any `client_id` as a public client. It
 binds the `redirect_uri` your app sends into the code, and the token endpoint

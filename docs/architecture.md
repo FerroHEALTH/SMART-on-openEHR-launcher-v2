@@ -2009,16 +2009,16 @@ refused, and an embedded launch whose options choose `none` carries no
 left out at its default `ask`. The pickers have no page of their own; they
 live in the launch form.
 
-**The launch form (#25).** The home page is the launch form, laid out to
-the design on #25: two tabs, "Launch" and "Client registration", and a
-launch bar under them. No specification governs these choices: our own
-design.
+**The launch form (#25).** The home page is the launch form: one page in
+four numbered steps, "Your app", "Patient and user", "Simulation" and
+"Launch" (U1, below; built on #275). No specification governs these
+choices: our own design.
 
 - **The URL is the state.** Every form value but the client secret is a
   search param, written 300 ms after the last change with defaults left out,
-  so a reload or a shared link restores the launch (WCAG 2.2 SC 3.3.7). The
-  open tab is the `tab` param. A param that does not parse opens the form at
-  its default; the form's checks then run on the values. The client secret
+  so a reload or a shared link restores the launch (WCAG 2.2 SC 3.3.7). A
+  param that does not parse opens the form at its default; the form's
+  checks then run on the values. The client secret
   never enters the URL, so a shared link cannot leak it; it is entered again
   after a reload. The router reads a search value as JSON only when it is a
   scalar; an object or an array stays the text it was typed as, so a JWKS
@@ -2026,9 +2026,18 @@ design.
   repeated member is refused with its name.
 - **The icon.** `/favicon.ico` and `/favicon.svg` serve a plain flask icon
   drawn for the launcher, so no page logs a missing icon.
-- **Both tabs are one form.** Both panels stay mounted, so a field on the
-  hidden tab keeps its value and its error, and a tab with a problem shows an
-  icon and the text "has problems" to a screen reader.
+- **Four steps, one form.** Each step is a `section` named by its `h2`
+  ("1 Your app" to "4 Launch"), so a screen reader can jump between steps,
+  and lays its fields out in two columns from the `md` breakpoint and one
+  below it. Step 1 holds the preset, the launch type, the app's launch URL
+  (an EHR launch only), the client mode and PKCE; in registered mode, and
+  always for a backend service, the client type, client id, allowed scopes,
+  redirect URIs, secret or keys and the assertion audience open in place
+  under the client mode. Step 2 holds the EHR, the practitioners and the
+  episode; for a backend service it says there is no user to pick. Step 3
+  holds the EHR frame and its banner, the sign-in and consent skips and the
+  simulated error, with the token lifetime and the CDR in a "More options"
+  fold that opens by itself while one of them holds a value or a problem.
 - **One launch type select** names the launch type and who signs in in one
   choice (practitioner or patient, EHR or standalone, or a backend service),
   and the form shows only the fields that launch type uses.
@@ -2038,15 +2047,17 @@ design.
   with each message on the field it concerns. Problems show next to their
   fields after the first press of the submit button; the encoder's size
   refusal shows at once on the JWKS field.
-- **The launch bar** holds the submit button, which is never disabled, and a
-  status line (`role="status"`) that says "Ready." or lists each problem as a
-  button that opens its tab and focuses its field. An EHR launch takes the
-  app's launch URL and "Launch" opens it in a new tab; the other types show
-  the `/sim/{code}` issuer and "Copy" copies it. "Details" opens a sheet with
-  the launch URL, `iss`, the decoded launch context, the client id, the
-  discovery URL and the `launch` value, each with a copy button. The bar
-  sits in the page flow at the end of the form and never floats over it, so
-  it hides none of the options (owner decision, 2026-12-12).
+- **Step 4, Launch** holds the submit button, which is never disabled, and
+  a status line (`role="status"`) that says "Ready." or lists each problem,
+  in page order, as a button that focuses its field; a refused submit
+  focuses the first of them. For an EHR launch "Launch" opens the app's
+  launch URL from step 1 in a new tab, with "Launch the sample app" beside
+  it; the other types show the `/sim/{code}` issuer and "Copy" copies it.
+  "Details" opens a sheet with the launch URL, `iss`, the decoded launch
+  context, the client id, the discovery URL and the `launch` value, each
+  with a copy button. The step sits in the page flow at the end of the
+  form and never floats over it, so it hides none of the options (owner
+  decision, 2026-12-12).
 - **The output.** An EHR launch takes exactly one EHR id, which becomes the
   `ehrId` of the `launch` value; `iss` is the plain issuer, since the sealed
   `launch` value carries the options (section 3.4). The app's launch URL must
@@ -2064,8 +2075,8 @@ design.
   first fixture EHR the CDR holds, so the empty form launches. A standalone
   launch offers "Open the sample app" with its issuer. No specification
   governs these: our own design.
-- **The Person access (EHDS) preset (#236).** A button above the launch
-  type sets a patient standalone launch of a registered public client with
+- **The Person access (EHDS) preset (#236).** A button at the top of step
+  1 sets a patient standalone launch of a registered public client with
   PKCE `S256`, the allowed scopes `launch/patient openid profile
   patient/composition-*.rs patient/aql-*.rs`, both screens shown and no
   simulated error, and keeps every other field. A status says when the
@@ -2077,12 +2088,15 @@ design.
 **The reworked launch page (#266, design on #267).** An outside review of
 v0.7.0 (2026-12-12) found the page hard to configure: the reviewer could
 not tell whether the data came from FerroEHR or a mock, could not find the
-values their app needed, and read the helper text as slogans. The page is
-being rebuilt to the design below (U1 to U4); until each part ships, the
-two tabs above stay. No specification governs the layout or the wording:
-our own design.
+values their app needed, and read the helper text as slogans. The page
+follows the design below (U1 to U4). The layout of U1 is built (#275): the
+four steps described under the launch form above. Still to come are the
+"What your app connects to" strip and the U2 wording (#268), the
+"Configure your app with these values" block of step 4 (U3, #269) and the
+helper text of U4 (#270). No specification governs the layout or the
+wording: our own design.
 
-- **One page: a strip and four steps (U1).** The tabs go. Under the title and the
+- **One page: a strip and four steps (U1).** Under the title and the
   one-sentence sandbox statement, the page reads top to bottom:
   0. *What your app connects to:* a strip with the authorization server
      (this launcher, simulated sign-in and consent), its issuer and
@@ -2091,8 +2105,8 @@ our own design.
   1. *Your app:* the preset choice, the launch type, the app's launch URL
      (an EHR launch only), the client mode, and in registered mode the
      client type, client id, redirect URIs, allowed scopes, secret or keys
-     and the assertion audience, shown in place under the mode, never on
-     another tab. PKCE sits with the client.
+     and the assertion audience, shown in place under the mode. PKCE sits
+     with the client.
   2. *Patient and user:* the EHR, the practitioners and the episode.
   3. *Simulation:* the sign-in and consent skips, the EHR frame and its
      banner, and the simulated error; a "More options" fold keeps the token
@@ -2100,10 +2114,7 @@ our own design.
   4. *Launch:* "Configure your app with these values" (U3), the Launch and
      sample-app buttons, the status line and the Details sheet.
   Each step is a `section` with an `h2`; the steps lay their fields out in
-  two columns from the `md` breakpoint and one below it. The page is
-  rebuilt with no compatibility layer: the `tab` search param and every
-  tab-era component go, and a link made for the tabbed page is not kept
-  working (owner decision, 2026-12-12).
+  two columns from the `md` breakpoint and one below it.
 - **The wording (U2).** One table, used by the page, the head description,
   the link preview, the manifest, the README and the docs:
 
@@ -2598,7 +2609,7 @@ corrected D6, S4 and S7 and changed P1.
 | The public instance runs at `launch.ferrohealth.eu` on the FerroEHR sandbox box, never GitHub Pages | owner decision 2026-12-10 | the box side is FerroHEALTH/FerroEHR#7452 |
 | The CDR hop of the public instance runs on `ferroehr-launcher-cdr`, an internal network of the launcher and the CDR alone, as `ferroehr-cdr`; the launcher stays on `ferroehr-sandbox-shared` only for Caddy, drops every capability and runs with `no-new-privileges` | RFC 7617 §4; no specification governs the network: our own design, the option that needs least of FerroEHR (section 5.1) | decided on #192 (owner delegated), 2026-12-11; the box side is FerroHEALTH/FerroEHR#7522 |
 | A stable release deploys itself: the `deploy` job in the `hosted` environment sends only `deploy <digest>` to a key restricted to `deploy.sh`, which writes its own copy of `compose.yml` (the job first checks its sha256 against the tag's file), runs docker under `env -i`, and checks the secret files and the CDR network, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
-| U1: the launch page is one page: a strip saying what the app connects to, then four steps (your app, patient and user, simulation, launch), with no tabs and no compatibility layer for the tabbed page's links; the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review |
+| U1: the launch page is one page: a strip saying what the app connects to, then four steps (your app, patient and user, simulation, launch); the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review |
 | U2: one wording table for the simulated authorization server, the proxy, the CDR and the demo data; "mock" is never used on its own, the CDR is named from its `OPTIONS /` answer, and the sandbox statement appears once per page | `its-rest operations/options.yaml`; the wording is our own design | decided on #267 (owner delegated), 2026-12-12 |
 | U3: one block lists every value the app is configured with, per launch type and client, each copyable; the Details sheet keeps only the encoded values | `sal app-launch`, `sal conformance`; the layout is our own design | decided on #267 (owner delegated), 2026-12-12 |
 | U4: a helper sentence must say what its label does not; a preset is applied by a button that names the action, and a status line always says which preset the form holds | WCAG 2.2 SC 2.4.6, SC 4.1.2; our own design | decided on #267 (owner delegated), 2026-12-12 |

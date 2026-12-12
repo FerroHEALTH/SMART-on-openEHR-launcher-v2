@@ -69,7 +69,6 @@ test.describe("the Person access (EHDS) preset", () => {
     await expect(statusLine(page)).toContainText("2 problems: Client id, Redirect URIs.");
     await expectNoAxeViolations(page);
 
-    await page.getByRole("tab", { name: /^Client registration/ }).click();
     await expect(page.getByRole("radio", { name: /^Public/ })).toBeChecked();
     await expect(page.getByRole("textbox", { name: "Allowed scopes" })).toHaveValue(
       PERSON_ACCESS_SCOPE,
@@ -77,7 +76,6 @@ test.describe("the Person access (EHDS) preset", () => {
     await page.getByRole("textbox", { name: "Client id" }).fill("person-app");
     await page.getByRole("textbox", { name: "Redirect URIs" }).fill(REDIRECT_URI);
     await expectNoAxeViolations(page);
-    await page.getByRole("tab", { name: "Launch", exact: true }).click();
     await expect(statusLine(page)).toContainText("Ready. Patient standalone launch");
 
     const issuer = page.getByRole("textbox", { name: "Issuer URL (iss)" });

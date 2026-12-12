@@ -38,7 +38,7 @@ async function box(locator: Locator) {
   return found;
 }
 
-test.describe("the launch bar", () => {
+test.describe("the launch step", () => {
   test("with no launch URL, Launch is unavailable and says why; the sample app still launches", async ({
     page,
     context,
@@ -122,24 +122,29 @@ test.describe("the launch bar", () => {
   });
 
   for (const width of WIDTHS) {
-    test(`lines the launch URL up with Launch, the help under the row, at ${width} px`, async ({
+    test(`lays out the launch step after the options, in the page flow, at ${width} px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/");
-      const input = await box(launchUrlField(page));
+      // The launch URL is asked in step 1, with its help under it.
+      const yourApp = page.getByRole("region", { name: "1 Your app" });
+      const input = await box(yourApp.getByRole("textbox", { name: "Your app's launch URL" }));
+      const help = await box(yourApp.getByText(/^An absolute https URL/));
+      expect(help.y).toBeGreaterThanOrEqual(input.y + input.height);
       const launch = await box(launchButton(page));
       const sample = await box(sampleAppButton(page));
-      // One control: the same top and bottom edge, the button flush against the input.
-      expect(Math.abs(launch.y - input.y)).toBeLessThanOrEqual(1);
-      expect(Math.abs(launch.y + launch.height - (input.y + input.height))).toBeLessThanOrEqual(1);
-      expect(Math.abs(launch.x - (input.x + input.width))).toBeLessThanOrEqual(1);
-      // The sample app sits beside the pair, or under it on a narrow screen.
-      if (sample.y < input.y + input.height) {
-        expect(Math.abs(sample.y - input.y)).toBeLessThanOrEqual(1);
+      expect(launch.y).toBeGreaterThan(input.y);
+      // Launch and the sample app share a row, or stack at full width on a narrow screen.
+      if (width >= 640) {
+        expect(Math.abs(sample.y - launch.y)).toBeLessThanOrEqual(1);
+        expect(sample.x).toBeGreaterThan(launch.x);
+      } else {
+        expect(Math.abs(sample.x - launch.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(sample.width - launch.width)).toBeLessThanOrEqual(1);
       }
-      const help = await box(bar(page).getByText(/^An absolute https URL/));
-      expect(help.y).toBeGreaterThanOrEqual(Math.max(input.y + input.height, sample.y));
+      // The step scrolls with the page and never floats over it (owner decision).
+      await expect(bar(page)).toHaveCSS("position", "static");
       const status = await box(bar(page).getByRole("status"));
       const details = await box(bar(page).getByRole("button", { name: "Details" }));
       const region = await box(bar(page));

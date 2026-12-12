@@ -119,9 +119,9 @@ issuer or the `launch` value, so every launch setup is a link you can share.
 4. The sample app shows the token response, the launch context, the decoded
    tokens checked against the key set, and its calls through the proxy.
 
-To launch your own app, enter its launch URL in the launch bar and press
-**Launch**. For a standalone launch, pick a standalone launch type and copy
-the issuer the launch bar shows into your app. Every issuer serves its
+To launch your own app, enter its launch URL in step 1 of the launch form
+and press **Launch** in step 4. For a standalone launch, pick a standalone
+launch type and copy the issuer step 4 shows into your app. Every issuer serves its
 discovery document at `{iss}/.well-known/smart-configuration`.
 
 ## Documentation

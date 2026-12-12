@@ -60,30 +60,32 @@ async function ringColours(locator: Locator): Promise<string[]> {
 
 test.describe("the visual pass (#193)", () => {
   for (const scheme of ["light", "dark"] as const) {
-    test(`section headings are h2s in the primary colour, in order, in ${scheme} mode`, async ({
+    test(`step headings are h2s in the primary colour, in order, in ${scheme} mode`, async ({
       page,
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");
       const primary = await tokenColour(page, "--primary");
-      for (const name of ["Launch settings", "Who and what", "Options"]) {
+      const steps = ["1 Your app", "2 Patient and user", "3 Simulation", "4 Launch"];
+      const tops: number[] = [];
+      for (const name of steps) {
         const heading = page.getByRole("heading", { level: 2, name, exact: true });
         await expect(heading).toBeVisible();
         await expect(heading).toHaveCSS("color", primary);
+        tops.push((await heading.boundingBox())?.y ?? Number.NaN);
       }
+      // The steps read top to bottom in their order.
+      expect(tops).toEqual([...tops].sort((a, b) => a - b));
       // The field labels stay labels.
       await expect(page.getByRole("combobox", { name: "Launch type" })).toBeVisible();
-      await expect(page.getByRole("group", { name: "Options" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "3 Simulation" })).toBeVisible();
       expectLevelsInOrder(await headingLevels(page));
       await expectNoAxeViolations(page);
 
-      await page.getByRole("tab", { name: "Client registration" }).click();
+      // The registration opens in place in step 1 and adds no heading of its own.
       await page.getByRole("radio", { name: "Registered client" }).click();
-      for (const name of ["Client", "Registration"]) {
-        const heading = page.getByRole("heading", { level: 2, name, exact: true });
-        await expect(heading).toBeVisible();
-        await expect(heading).toHaveCSS("color", primary);
-      }
+      await expect(page.getByRole("textbox", { name: "Client id" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2 })).toHaveCount(steps.length);
       expectLevelsInOrder(await headingLevels(page));
       await expectNoAxeViolations(page);
     });
@@ -95,7 +97,6 @@ test.describe("the visual pass (#193)", () => {
     await page.goto("/?launchType=standalone");
     const ring = await tokenColour(page, "--ring");
     const controls = [
-      page.getByRole("tab", { name: "Launch", exact: true }),
       page.getByRole("combobox", { name: "Launch type" }),
       page.getByRole("button", { name: "Browse EHRs" }),
       page.getByRole("switch", { name: "Skip the consent screen" }),
@@ -106,7 +107,7 @@ test.describe("the visual pass (#193)", () => {
       await tabTo(page, control);
       await expect.poll(() => ringColours(control)).toContain(ring);
     }
-    await page.getByRole("tab", { name: "Client registration" }).click();
+    await page.getByRole("heading", { level: 1 }).click();
     const registered = page.getByRole("radio", { name: "Registered client" });
     await registered.click();
     const textControls = [
@@ -139,7 +140,7 @@ test.describe("the visual pass (#193)", () => {
     await expectNoAxeViolations(page);
   });
 
-  test("the launch bar's help line and status line say different things", async ({ page }) => {
+  test("the launch URL's help line and the status line say different things", async ({ page }) => {
     await page.goto("/");
     const field = page.getByRole("textbox", { name: "Your app's launch URL" });
     const help = "An absolute https URL, or an http URL on a loopback address.";

@@ -80,7 +80,7 @@ app stops after one retry.
 
 1. Open the launch form, choose "Practitioner standalone launch" and
    "Proxy: the access token has expired (invalid_token)".
-2. Copy the `/sim/<code>` issuer from the launch bar.
+2. Copy the `/sim/<code>` issuer from step 4, Launch.
 3. Run a standalone launch of your app against that issuer, or press
    "Launch the sample app".
 4. Call the proxy with the access token. Every call answers the 401 above.

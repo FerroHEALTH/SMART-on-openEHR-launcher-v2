@@ -20,7 +20,7 @@ const EHDS_DOCS_URL =
   "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/guides/ehds-person-access/";
 
 /**
- * The Person access (EHDS) preset in Launch settings: a button that sets the preset's fields, a
+ * The Person access (EHDS) preset in step 1, Your app: a button that sets the preset's fields, a
  * status that always says which preset the form holds, and Undo, which puts the earlier values
  * back.
  * No specification governs this: our own design (#236).
@@ -100,7 +100,7 @@ export const PresetPicker = withForm({
                 className="mr-1.5 inline size-4 align-text-bottom text-success"
               />
               The form holds the Person access (EHDS) preset. Enter your client id and redirect URIs
-              under Client registration.
+              under Registered client, below.
             </>
           ) : undone ? (
             "The preset is undone: the earlier launch settings are back."
