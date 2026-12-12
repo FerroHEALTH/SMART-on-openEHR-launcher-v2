@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { definePlugin } from "nitro";
 import bundledFixture from "../../../fixtures/ferroehr-sandbox.json";
 import { readDotenvFiles } from "../config/env-origin";
+import { type LauncherRuntime, parseLauncherRuntime } from "../config/launcher-runtime";
 import { type ConfigInputs, collectConfigProblems } from "../config/problems";
 import { errorNameOf, serverLog } from "../log/logger";
 
@@ -48,8 +49,14 @@ export async function checkConfigAtStartup(
   collect: CollectProblems = collectConfigProblems,
 ): Promise<void> {
   let problems: readonly string[];
+  let runtime: LauncherRuntime;
   try {
-    problems = await collect(await inputs);
+    const resolved = await inputs;
+    problems = await collect(resolved);
+    const parsed = parseLauncherRuntime(resolved.env);
+    // NOTE: no specification governs this: our own design; a refused LAUNCHER_RUNTIME is one
+    // of the problems, and its fix names the local setup, which leaves the variable unset.
+    runtime = parsed.ok ? parsed.value : "local";
   } catch (error) {
     // NOTE: no specification governs this: our own design. Nitro only logs a rejected plugin
     // promise, so a check that throws would leave the server running: fail closed instead,
@@ -60,7 +67,7 @@ export async function checkConfigAtStartup(
   if (problems.length > 0) {
     // NOTE: no specification governs this: our own design; each line names a variable and its
     // fix, never a secret's value.
-    serverLog.log({ event: "startup.refused", problems });
+    serverLog.log({ event: "startup.refused", problems, runtime });
     exit(1);
   }
 }

@@ -7,9 +7,8 @@ description: The synthetic EHRs, practitioners and episodes the launcher offers,
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 The sandbox holds **synthetic demo data only**. Never put real patient data
-into it. The fixture and the pickers that show the demo data are built;
-the proxy that lets your app read and write it is
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
+into it. The pickers show the demo data, and your app reads and writes it
+through the proxy ([The proxy](../proxy/)).
 The design is in
 [architecture, section 3.11](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#311-demo-data-and-fixtures).
 
@@ -98,6 +97,6 @@ From v0.3.0 the launch form can also take a CDR you name: an `https` ITS-REST
 base on a public host that passes a compatibility check. The launcher then
 shows only `ehr_id` and `time_created` for its EHRs, never a subject or
 demographic data, because it could be real. The proxy enforces the same
-checks for it. The public instance keeps this off until its security tests
-and review pass; a CDR on `localhost` or a private network needs your own
+checks for it. The public instance keeps this off
+(`REMOTE_CDR_MODE=off`); a CDR on `localhost` or a private network needs your own
 instance ([Run your own instance](../../run/self-hosting/)).

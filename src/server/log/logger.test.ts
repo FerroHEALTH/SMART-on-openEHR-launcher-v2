@@ -113,15 +113,34 @@ describe("createLogger", () => {
   it.each([
     [["CDR_BASE_URL is required"], "1 configuration problem;"],
     [["CDR_BASE_URL is required", "LAUNCHER_ORIGIN is required"], "2 configuration problems;"],
-  ])("counts the startup problems and names the fix (%j)", (problems, count) => {
-    const [line] = render({ event: "startup.refused", problems });
-    expect(line?.["msg"]).toContain(`the launcher cannot start: ${count}`);
-    expect(line?.["msg"]).toContain("run `pnpm configure`");
+  ])("counts the startup problems and names the local fix (%j)", (problems, count) => {
+    const [line] = render({ event: "startup.refused", problems, runtime: "local" });
+    expect(line?.["msg"]).toBe(
+      `the launcher cannot start: ${count} fix: run \`pnpm configure\` to write .env, or change the variable in .env or the environment`,
+    );
     expect(line?.["problems"]).toEqual(problems);
+    expect(line?.["runtime"]).toBe("local");
+  });
+
+  it("names the container's environment and secret files as the fix in the image, never pnpm or .env", () => {
+    const [line] = render({
+      event: "startup.refused",
+      problems: ["CDR_BASE_URL is required"],
+      runtime: "image",
+    });
+    expect(line?.["msg"]).toBe(
+      "the launcher cannot start: 1 configuration problem; fix: set the variable in the container's environment, or put a secret in the file its _FILE variable names (a compose secret), then restart the container",
+    );
+    expect(line?.["msg"]).not.toContain("pnpm");
+    expect(line?.["msg"]).not.toContain(".env");
   });
 
   it("escapes a line break in a value, so no value forges a second line", () => {
-    const [line] = render({ event: "startup.refused", problems: ['x\n{"event":"forged"}'] });
+    const [line] = render({
+      event: "startup.refused",
+      problems: ['x\n{"event":"forged"}'],
+      runtime: "local",
+    });
     expect(line?.["problems"]).toEqual(['x\n{"event":"forged"}']);
   });
 

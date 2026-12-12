@@ -6,9 +6,8 @@ description: The SMART on openEHR scope grammar as the launcher reads it, percen
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-The scope parser and matcher are built. They decide every grant at the
-authorize endpoint today, and the proxy uses the same matcher from
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
+The scope parser and matcher decide every grant at the authorize endpoint,
+and the proxy uses the same matcher for every call.
 The full grammar, in ABNF, is in
 [architecture, section 3.1](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#31-the-scope-grammar-and-matching).
 

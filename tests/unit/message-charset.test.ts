@@ -24,7 +24,7 @@ function outsideSet(text: string): string[] {
 // Literals that are protocol syntax, console layout or page copy, never a message an app reads:
 // `file`, the exact text, then why.
 const NOT_MESSAGES: ReadonlyArray<readonly [string, string, string]> = [
-  ["src/server/config/problems.ts", "\n    fix: run `", "the startup console layout"],
+  ["src/server/config/problems.ts", "\n    fix: ", "the startup console layout"],
   ["src/server/config/problems.ts", "\n", "the startup console layout"],
   ["src/server/health/health-response.ts", "ok\n", "the plain-text health body"],
   ["src/server/log/logger.ts", "\n", "the line end of a JSON Lines log line"],

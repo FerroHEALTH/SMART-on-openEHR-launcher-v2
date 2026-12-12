@@ -6,9 +6,8 @@ description: How the launcher's proxy checks your app's token and scopes and for
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-The proxy is planned for
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
-This page describes its design, from
+The proxy is built and runs on the public instance, where it forwards to the
+FerroEHR sandbox CDR. This page summarises it; the full design is
 [architecture, section 3.10](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md#310-the-proxy).
 
 The proxy is the `org.openehr.rest` service of every issuer, at
@@ -66,16 +65,20 @@ SELECT c FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c
 
 The root of `FROM` must be one `EHR` class expression with the predicate
 `ehr_id/value = X`, and `X` must be the context `ehrId` as a literal or a
-bound parameter. A query that fails is answered 403 with
-`scope="user/aql-*.s"` (or `user/aql-<name>.s` for a stored query) and an
-`error_description` that names the rule. A `WHERE e/ehr_id/value = '…'`
+bound parameter. A query that fails is answered 403 `insufficient_scope`
+with an `error_description` that names the rule and the `user/aql-*.s` scope
+(or `user/aql-<name>.s` for a stored query) a population query needs; the
+challenge's `scope` names `patient/aql-*.s` for a token with an `ehrId`, and
+`user/aql-*.s` for any other token. A `WHERE e/ehr_id/value = '…'`
 constraint is refused too, with a message that points to the `FROM` form.
 
 - Put `AND` or `OR` between containment expressions in parentheses after
   `CONTAINS`: `EHR e[ehr_id/value=$ehr_id] CONTAINS (COMPOSITION c AND
   COMPOSITION d)`.
-- Bind a parameter yourself: by its bare name on `GET`, in
-  `query_parameters` on `POST`. Use a parameter only as the value of a
+- Bind a parameter yourself: in `query_parameters` on `POST`, or on `GET`
+  by a bare name other than `ehr_id`, which is the ITS-REST context
+  parameter and binds no AQL parameter. So `$ehr_id` in a stored query is
+  bound only on `POST`. Use a parameter only as the value of a
   `WHERE` comparison or of the `ehr_id/value` predicate. Its value is a
   finite number (an integer within 2^53-1), a boolean, or a string of
   letters, digits, `.`, `_`, `:` and `-` without `--`. Bind only the

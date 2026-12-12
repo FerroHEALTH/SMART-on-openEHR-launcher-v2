@@ -6,12 +6,12 @@ import bundledFixture from "../../../fixtures/ferroehr-sandbox.json";
 import { memoryFiles, testSealText } from "../../../tests/fixtures/test-keys";
 import { KeyConfigError } from "../keys/key-config-error";
 import { ConfigError } from "./config-error";
+import { SETUP_COMMAND } from "./launcher-runtime";
 import {
   type ConfigInputs,
   collectConfigProblems,
   describeConfigProblems,
   problemsOf,
-  SETUP_COMMAND,
 } from "./problems";
 
 let seal: string;
@@ -69,6 +69,21 @@ describe("collectConfigProblems", () => {
     ]);
   });
 
+  it("accepts LAUNCHER_RUNTIME=image, the value the image sets", async () => {
+    expect(await collectConfigProblems(inputs({ ...valid(), LAUNCHER_RUNTIME: "image" }))).toEqual(
+      [],
+    );
+  });
+
+  it("names a refused LAUNCHER_RUNTIME", async () => {
+    const problems = await collectConfigProblems(
+      inputs({ ...valid(), LAUNCHER_RUNTIME: "docker" }),
+    );
+    expect(problems).toEqual([
+      "LAUNCHER_RUNTIME `docker` is not image: the launcher's image sets it to image, and a run outside the image leaves it unset",
+    ]);
+  });
+
   it("names a refused LAUNCHER_VERSION", async () => {
     const problems = await collectConfigProblems(inputs({ ...valid(), LAUNCHER_VERSION: "1.2" }));
     expect(problems).toEqual([expect.stringContaining("LAUNCHER_VERSION `1.2`")]);
@@ -115,7 +130,7 @@ describe("collectConfigProblems", () => {
   ])("never puts a secret's value in a problem or the startup output: %s", async (_, change) => {
     const problems = await collectConfigProblems(inputs({ ...valid(), ...change() }));
     expect(problems.length).toBeGreaterThan(0);
-    const text = `${problems.join("\n")}\n${describeConfigProblems(problems)}`;
+    const text = `${problems.join("\n")}\n${describeConfigProblems(problems, "local")}\n${describeConfigProblems(problems, "image")}`;
     for (const value of [MALFORMED, seal, PASSWORD]) expect(text).not.toContain(value);
   });
 
@@ -171,8 +186,11 @@ describe("problemsOf", () => {
 });
 
 describe("describeConfigProblems", () => {
-  it("prints each problem with the setup command that fixes it", () => {
-    const text = describeConfigProblems(["LAUNCHER_ORIGIN is required", "CDR_AUTH must be x"]);
+  it("prints each problem with the setup command that fixes it in a local run", () => {
+    const text = describeConfigProblems(
+      ["LAUNCHER_ORIGIN is required", "CDR_AUTH must be x"],
+      "local",
+    );
     expect(text.split("\n")).toEqual([
       "the launcher cannot start: 2 configuration problems",
       "  - LAUNCHER_ORIGIN is required",
@@ -182,8 +200,19 @@ describe("describeConfigProblems", () => {
     ]);
   });
 
+  it("names the container's environment and secret files, never pnpm or .env, in the image", () => {
+    const text = describeConfigProblems(["LAUNCHER_ORIGIN is required"], "image");
+    expect(text.split("\n")).toEqual([
+      "the launcher cannot start: 1 configuration problem",
+      "  - LAUNCHER_ORIGIN is required",
+      "    fix: set the variable in the container's environment, or put a secret in the file its _FILE variable names (a compose secret), then restart the container",
+    ]);
+    expect(text).not.toContain("pnpm");
+    expect(text).not.toContain(".env");
+  });
+
   it("counts one problem in the singular", () => {
-    expect(describeConfigProblems(["x"])).toMatch(
+    expect(describeConfigProblems(["x"], "local")).toMatch(
       /^the launcher cannot start: 1 configuration problem\n/,
     );
   });

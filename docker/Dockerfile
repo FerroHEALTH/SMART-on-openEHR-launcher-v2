@@ -88,9 +88,12 @@ COPY --from=build --chown=0:0 /src/.output /app/.output
 # Nitro's node server reads HOST and PORT. 8080 is the port of the box
 # contract (architecture §5). LAUNCHER_VERSION and LAUNCHER_REVISION carry the
 # build arguments to the server, whose footer names the build (architecture §4).
+# LAUNCHER_RUNTIME=image makes a refused configuration name the container's
+# environment and secret files as the fix: the image holds no pnpm and no .env.
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080 \
+    LAUNCHER_RUNTIME=image \
     LAUNCHER_VERSION=${VERSION} \
     LAUNCHER_REVISION=${REVISION}
 EXPOSE 8080/tcp

@@ -50,6 +50,10 @@ export const ENV_SECTIONS: readonly EnvSection[] = [
         description: "the commit the footer shows; unset takes git rev-parse HEAD at build time",
       },
       {
+        name: "LAUNCHER_RUNTIME",
+        description: "image only inside the launcher's image, which sets it; leave it unset here",
+      },
+      {
         name: "LAUNCHER_FIXTURE_FILE",
         description: "the display fixture of the pickers; unset takes the bundled one",
         fallback: "fixtures/ferroehr-sandbox.json",

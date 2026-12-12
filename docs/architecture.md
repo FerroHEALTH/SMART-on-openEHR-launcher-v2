@@ -2018,8 +2018,15 @@ context, and the access token and `id_token` decoded, each checked against
 the issuer's key set with `jose`. Through the proxy it reads the EHR in
 context, runs a stored query and runs ad-hoc AQL with `POST /query/aql`,
 showing each answer, its rows and any RFC 6750 challenge. It asks for
-`user/aql-*.rs`, because the proxy refuses `patient/` AQL until the AQL
-check of section 3.10 lands (#23). It launches only against the launcher
+`user/aql-*.rs`, so the stored query and the AQL a developer types run as
+written (#214). Under `patient/aql-*.rs` the AQL check of section 3.10 holds
+both calls: its default ad-hoc query, `FROM EHR e[ehr_id/value='…']` with the
+EHR in context as a literal, would pass, but the stored query call is
+`GET /query/{name}?ehr_id=…`, and under A4 that `ehr_id` binds no AQL
+parameter, so a stored query rooted at `$ehr_id` is 403, as is any
+population query a developer types. The `user/` scope also keeps the proxy's
+P6 refusal visible: a patient signed in as the user runs no AQL through it.
+No specification governs this choice: our own design. It launches only against the launcher
 that serves it: an `iss` or a discovered endpoint on another origin is
 refused, so a link cannot send a browser to another authorization server.
 No specification governs that rule: our own design.
@@ -2040,7 +2047,10 @@ over it; `pnpm configure` writes that `.env`, with every
 variable below, the optional ones commented out (`.env.example` shows the
 layout). A missing required value, a value that fails parsing or an
 unreadable file stops the server with every problem at once, each naming its
-variable and its fix; no value falls back to a guess. A secret other than the
+variable and its fix; no value falls back to a guess. The fix fits how the
+server runs: from a checkout it names `pnpm configure` and `.env`, and in the
+image, which holds neither, the container's environment and its secret files
+(`LAUNCHER_RUNTIME`). A secret other than the
 signing key comes from its variable or from the file its `_FILE` variable
 names, and both at once is refused (C1); the signing key, a multi-line PEM,
 comes from a file only. No specification governs the names: our own design.
@@ -2049,7 +2059,8 @@ comes from a file only. No specification governs the names: our own design.
 |---|---|---|---|
 | `PORT` | no, default `8080` in the image, `3000` outside it | `8080` | the listening port (the box contract); `pnpm dev` listens on it too |
 | `LAUNCHER_VERSION` | no | `0.2.0` | the version the footer shows; a release version (SemVer, no build metadata) links to its `v` tag; `0.0.0`, `dev`, `ci` or another build label shows `dev`; any other value stops the server; the image sets it from its `VERSION` build argument, and unset falls back to the `package.json` version of the build |
-| `LAUNCHER_REVISION` | no | `64374254…` (40 hex digits) | the full commit SHA the footer shows and links; `unknown` shows `unknown`, and any other value stops the server; the image sets it from its `REVISION` build argument, and unset falls back to `git rev-parse HEAD` at build time |
+| `LAUNCHER_REVISION` | no | `d17a32cf…` (64 hex digits) | the full commit id the footer shows and links, in lower-case hex: 64 digits for this repository, whose git object format is SHA-256, or 40 for a SHA-1 object id; `unknown` shows `unknown`, and any other value stops the server; the image sets it from its `REVISION` build argument, unset falls back to `git rev-parse HEAD` at build time, and `/version` reports it as `revision` |
+| `LAUNCHER_RUNTIME` | no; the image sets `image` | `image` | how the server runs, which decides the fix a refused configuration names: unset is a run from a checkout (`pnpm configure` and `.env`), `image` is the OCI image (the container's environment and its secret files); any other value stops the server |
 | `LAUNCHER_ORIGIN` | yes | `https://launch.ferrohealth.eu` | the external origin, the base of every `iss`; never taken from a request header |
 | `LAUNCHER_SIGNING_KEY_FILE` | no | `/run/secrets/signing-key.pem` | the RSA signing key; unset generates one at start (section 3.8) |
 | `LAUNCHER_SIGNING_KEY_PREVIOUS_FILE` | no | | the previous signing key, published until its tokens expire |

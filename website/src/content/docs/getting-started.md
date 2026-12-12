@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Use the public instance once it is live, or run the launcher on your own machine today.
+description: Use the public instance, or run the launcher on your own machine.
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
@@ -8,11 +8,22 @@ description: Use the public instance once it is live, or run the launcher on you
 
 ## The public instance
 
-The public instance at `https://launch.ferrohealth.eu` goes live with
-[v0.4.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/4)
-and proxies to the FerroEHR sandbox CDR. Once it is live, you open the
-launcher in a browser, choose the launch options and launch your app from
-there. Until then, run the launcher locally.
+The public instance at <https://launch.ferrohealth.eu> runs v0.3.0 and
+proxies to the FerroEHR sandbox CDR. Open it in a browser: the home page is
+the launch form, set to a practitioner EHR launch of the first demo EHR.
+
+1. Press **Launch the sample app**. The bundled sample app opens in a new
+   tab with `iss` and `launch`, as an EHR would open your app.
+2. Sign in as one of the synthetic practitioners and allow the requested
+   scopes. Each of these screens says it is a simulation.
+3. The sample app shows the token response, the launch context (`ehrId`,
+   `episodeId`), the access token and `id_token` decoded and checked
+   against the key set, and its calls through the proxy to the CDR.
+
+To launch your own app, enter its launch URL in the launch bar and press
+**Launch**, or pick a standalone launch type and copy the issuer the bar
+shows. The public instance holds synthetic demo data only, and other
+developers share it and its CDR.
 
 ## Run it locally
 
@@ -62,7 +73,7 @@ stops at start naming `CDR_USERNAME` and `CDR_PASSWORD`.
 `LAUNCHER_PORT=8090` picks another port, and
 `docker compose -f docker/compose.yml down -v` throws the keys away.
 
-## Try what is built
+## Try it
 
 Fetch the discovery document and the key set:
 
@@ -71,20 +82,15 @@ curl http://localhost:3000/.well-known/smart-configuration
 curl http://localhost:3000/.well-known/jwks.json
 ```
 
-The discovery document lists only what the launcher serves today, so it
-grows as the endpoints ship ([Endpoints](../reference/endpoints/)).
-
-Point your app at `http://localhost:3000` as its issuer for a standalone
-launch, as a public client. The launcher shows its simulated sign-in, the
-consent screen and the EHR and episode pickers, redirects back with a code,
-and the token endpoint exchanges it for an access token with the `ehrId`
-and `episodeId` you picked. UserInfo answers for the `openid` and `profile`
-scopes. The EHR, practitioner and episode pickers are also in the launch form
-at `/`.
-
-Calls to the openEHR REST API through the proxy, and the launch form that
-starts an embedded launch, arrive in
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
+Open `http://localhost:3000` for the launch form, which starts an embedded
+launch of your app or the sample app. Or point your app at
+`http://localhost:3000` as its issuer for a standalone launch, as a public
+client. The launcher shows its simulated sign-in, the consent screen and
+the EHR and episode pickers, redirects back with a code, and the token
+endpoint exchanges it for an access token with the `ehrId` and `episodeId`
+you picked. Your app then calls the openEHR REST API through the proxy at
+`services["org.openehr.rest"].baseUrl` from discovery
+([The proxy](../reference/proxy/)).
 
 ## Next
 

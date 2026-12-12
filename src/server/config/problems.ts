@@ -9,11 +9,14 @@ import { loadKeyRing } from "../keys/key-ring";
 import { loadRemoteCdrConfig } from "../remote-cdr/config";
 import { ConfigError } from "./config-error";
 import { type DotenvFile, withOrigins } from "./env-origin";
+import {
+  describeRuntimeProblem,
+  type LauncherRuntime,
+  parseLauncherRuntime,
+  setupFixOf,
+} from "./launcher-runtime";
 import { describeOriginProblem, parseLauncherOrigin } from "./origin";
 import type { ReadTextFile } from "./secret-source";
-
-/** The command that writes a working `.env` for a local run. */
-export const SETUP_COMMAND = "pnpm configure";
 
 /** What the configuration check reads: the environment, the disk and the build's defaults. */
 export interface ConfigInputs {
@@ -54,7 +57,8 @@ async function check(step: () => unknown): Promise<readonly string[]> {
 
 /**
  * Checks the whole configuration and returns every problem, each naming its variable, in the
- * order origin, build, keys, CDR, fixture, remote CDR; an empty list means the server can start.
+ * order runtime, origin, build, keys, CDR, fixture, remote CDR; an empty list means the server can
+ * start.
  *
  * Each area is checked even when an earlier one failed, so one run shows every problem.
  *
@@ -62,6 +66,7 @@ async function check(step: () => unknown): Promise<readonly string[]> {
  */
 export async function collectConfigProblems(inputs: ConfigInputs): Promise<readonly string[]> {
   const { env, readTextFile } = inputs;
+  const runtime = parseLauncherRuntime(env);
   const origin = parseLauncherOrigin(env);
   const build = parseBuildInfo({
     version: env["LAUNCHER_VERSION"] || inputs.buildDefaults.version,
@@ -74,6 +79,7 @@ export async function collectConfigProblems(inputs: ConfigInputs): Promise<reado
     check(() => loadRemoteCdrConfig(env, readTextFile)),
   ]);
   const problems = [
+    ...(runtime.ok ? [] : [describeRuntimeProblem(runtime.error)]),
     ...(origin.ok ? [] : [describeOriginProblem(origin.error)]),
     ...(build.ok ? [] : [describeBuildInfoProblem(build.error)]),
     ...rest.flat(),
@@ -84,16 +90,17 @@ export async function collectConfigProblems(inputs: ConfigInputs): Promise<reado
 }
 
 /**
- * Describes the problems for the console, each followed by how to fix it.
+ * Describes the problems for the console, each followed by how to fix it where the server runs.
  *
  * The messages name variables and files, never a secret's value.
  */
-export function describeConfigProblems(problems: readonly string[]): string {
+export function describeConfigProblems(
+  problems: readonly string[],
+  runtime: LauncherRuntime,
+): string {
   const count =
     problems.length === 1 ? "1 configuration problem" : `${problems.length} configuration problems`;
-  const lines = problems.map(
-    (problem) =>
-      `  - ${problem}\n    fix: run \`${SETUP_COMMAND}\` to write .env, or change the variable in .env or the environment`,
-  );
+  const fix = setupFixOf(runtime);
+  const lines = problems.map((problem) => `  - ${problem}\n    fix: ${fix}`);
   return [`the launcher cannot start: ${count}`, ...lines].join("\n");
 }

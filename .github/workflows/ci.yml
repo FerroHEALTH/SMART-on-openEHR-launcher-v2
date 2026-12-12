@@ -21,7 +21,7 @@
 #      vendored-specification check.
 #   6. The container image: docker/Dockerfile built without a push, run
 #      read-only through docker/compose.yml, probed, checked for secrets and
-#      scanned.
+#      scanned; the hosted and self-hosted compose files under deploy/ parsed.
 #   7. The integration lane: the launch flow and the proxy against a seeded
 #      FerroEHR CDR in the compose stack (docker/compose.integration.yml).
 name: CI
@@ -588,6 +588,12 @@ jobs:
           fi
           grep -qF "CDR_AUTH is basic, so CDR_USERNAME is required" <<<"$out"
           grep -qF "CDR_AUTH is basic, so CDR_PASSWORD or CDR_PASSWORD_FILE is required" <<<"$out"
+          # The image holds no pnpm and no .env, so its fix names the container's environment.
+          grep -qF "fix: set the variable in the container's environment" <<<"$out"
+          if grep -qF "pnpm configure" <<<"$out"; then
+            echo "the image's startup hint names pnpm configure, which the image does not hold" >&2
+            exit 1
+          fi
       - name: The health check and the key set answer
         run: |
           set -euo pipefail
@@ -602,6 +608,19 @@ jobs:
         env:
           LAUNCHER_IMAGE: ${{ env.IMAGE }}
         run: docker compose -f deploy/hosted/compose.yml config --quiet
+      - name: The self-hosted compose file is valid
+        # Dummy values for its required variables, and empty files at its
+        # secret paths on the runner, so only a fault in the file itself fails.
+        env:
+          LAUNCHER_IMAGE: ${{ env.IMAGE }}
+          LAUNCHER_ORIGIN: https://launch.example.org
+          CDR_BASE_URL: https://cdr.example.org/rest/openehr/v1
+          CDR_USERNAME: launcher
+        run: |
+          set -euo pipefail
+          mkdir -p deploy/self-hosted/secrets
+          touch deploy/self-hosted/secrets/signing-key.pem deploy/self-hosted/secrets/seal-key deploy/self-hosted/secrets/cdr-password
+          docker compose -f deploy/self-hosted/compose.yml config --quiet
       - name: Install Trivy from its GitHub release, checked by sha256
         run: bash scripts/ci/install-trivy.sh "$TRIVY_VERSION" "$RUNNER_TEMP/trivy-bin"
       - name: Scan for fixable HIGH and CRITICAL findings and for secrets

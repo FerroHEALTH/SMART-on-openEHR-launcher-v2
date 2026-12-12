@@ -267,8 +267,9 @@ export function TryApiPage({ session }: Readonly<{ session: SampleSession }>) {
         <>
           Each call goes to <RequestText>{session.serviceBaseUrl}</RequestText>. The proxy checks
           the token's scopes and forwards the call to the CDR this launcher is configured with. The
-          sample app asks for user/aql-*.rs because the proxy refuses patient/ AQL until it can show
-          that a query stays in the EHR in context.
+          sample app asks for user/aql-*.rs, so a stored query and the AQL you type run as written.
+          Under patient/aql-*.rs the proxy runs only a query that provably reads the EHR in context,
+          and a stored query run with GET cannot bind its $ehr_id parameter.
         </>
       }
     >

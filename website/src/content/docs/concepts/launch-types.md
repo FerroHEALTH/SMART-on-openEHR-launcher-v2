@@ -24,9 +24,7 @@ the context from the sealed member of the `launch` value
 so the EHR, the episode and the user are already chosen.
 
 In the launcher, the launch form opens your app directly or inside a
-simulated EHR frame that shows the patient banner. The launch form and the
-frame are
-[v0.3.0](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/milestone/3).
+simulated EHR frame that shows the patient banner.
 
 ## Standalone launch
 
