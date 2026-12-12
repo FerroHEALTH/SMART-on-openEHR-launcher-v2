@@ -20,7 +20,8 @@ export async function expectNoAxeViolations(page: Page): Promise<void> {
           animation.playState === "running" &&
           animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
       )
-      .map((animation) => animation.finished);
+      // A cancelled animation rejects `finished` with an AbortError; it has ended all the same.
+      .map((animation) => animation.finished.catch(() => undefined));
     return Promise.race([
       Promise.all(ending),
       new Promise((resolve) => setTimeout(resolve, 2_000)),
