@@ -30,4 +30,6 @@ export const STALE_TIME = {
   sampleAppReads: Number.POSITIVE_INFINITY,
   /** `REMOTE_CDR_MODE` is read once at startup and fixed for the life of the process. */
   remoteCdrMode: Number.POSITIVE_INFINITY,
+  /** `LAUNCHER_ORIGIN` is read once at startup and fixed for the life of the process. */
+  launcherOrigin: Number.POSITIVE_INFINITY,
 } as const;

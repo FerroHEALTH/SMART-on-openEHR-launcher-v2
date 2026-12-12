@@ -20,13 +20,18 @@ import {
   launchSearchSchema,
   pickerCdrOf,
 } from "@/lib/launch/form-values";
+import { previewHead } from "@/lib/link-preview";
 import { APP_NAME, matchedPageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 import { pickerQueries } from "@/server/pickers/queries";
 import { remoteCdrQueries } from "@/server/remote-cdr/queries";
+import { siteQueries } from "@/server/site/queries";
 
 const DOCS_URL = "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/";
+
+const HOME_DESCRIPTION =
+  "Launch your SMART on openEHR app against a mock authorization server and an openEHR proxy, with synthetic demo data and tokens signed with sandbox keys.";
 
 const pageSearchSchema = launchSearchSchema.extend({
   tab: z.enum(["launch", "client"]).catch("launch").default("launch"),
@@ -44,8 +49,9 @@ export const Route = createFileRoute("/")({
   loaderDeps: ({ search }) => valuesOf(search),
   loader: async ({ context: { queryClient }, deps }) => {
     const cdr = pickerCdrOf(deps);
-    const [ehrs] = await Promise.all([
+    const [ehrs, site] = await Promise.all([
       queryClient.ensureQueryData(pickerQueries.ehrList(cdr)),
+      queryClient.ensureQueryData(siteQueries.origin()),
       queryClient.ensureQueryData(remoteCdrQueries.mode()),
       queryClient.ensureQueryData(pickerQueries.practitioners()),
     ]);
@@ -57,8 +63,20 @@ export const Route = createFileRoute("/")({
     if (toLaunchRequest(values).ok) {
       await queryClient.ensureQueryData(launchOutputQueryOptions(values));
     }
+    // The head's canonical and preview URLs read the origin here; the component never does.
+    return { origin: site.origin };
   },
-  head: ({ matches }) => ({ meta: [{ title: matchedPageTitle(matches) }] }),
+  head: ({ matches, loaderData }) => {
+    const title = matchedPageTitle(matches);
+    if (loaderData === undefined) return { meta: [{ title }] };
+    const preview = previewHead({
+      origin: loaderData.origin,
+      path: "/",
+      title,
+      description: HOME_DESCRIPTION,
+    });
+    return { meta: [{ title }, ...preview.meta], links: preview.links };
+  },
   pendingComponent: () => (
     <main id="main" className={cn(PAGE_WIDTH, "py-8")}>
       <PickerSkeleton label="Loading the launch form" rows={6} />

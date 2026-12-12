@@ -96,6 +96,27 @@ precedence = "closest"
 SPDX-FileCopyrightText = ["shadcn", "Cadasto B.V."]
 SPDX-License-Identifier = "MIT"
 
+# The link preview images, app icons and web app manifests of the launcher and
+# the documentation site. scripts/brand/link-previews.ts renders the images
+# from the project's own favicons and text, set in Geist (SIL OFL 1.1, rendered
+# into pixels, no font file embedded); the manifests are JSON.
+[[annotations]]
+path = [
+  "public/og-image.png",
+  "public/apple-touch-icon.png",
+  "public/icon-192.png",
+  "public/icon-512.png",
+  "public/manifest.webmanifest",
+  "website/public/og-image.png",
+  "website/public/apple-touch-icon.png",
+  "website/public/icon-192.png",
+  "website/public/icon-512.png",
+  "website/public/manifest.webmanifest",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Cadasto B.V."
+SPDX-License-Identifier = "Apache-2.0"
+
 # Machine-written lockfile and tool configuration without comment syntax.
 [[annotations]]
 path = [

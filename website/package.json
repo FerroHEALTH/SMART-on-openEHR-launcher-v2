@@ -11,7 +11,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "check:a11y": "playwright test",
-    "check:links": "bash scripts/check-links.sh"
+    "check:links": "bash scripts/check-links.sh",
+    "check:previews": "node scripts/check-previews.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.4.0",

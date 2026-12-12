@@ -1,0 +1,16 @@
+{
+  "name": "SMART on openEHR launcher documentation",
+  "short_name": "Launcher docs",
+  "description": "Guides and reference for the SMART on openEHR launcher, a developer sandbox for SMART on openEHR apps.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#171717",
+  "theme_color": "#171717",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
