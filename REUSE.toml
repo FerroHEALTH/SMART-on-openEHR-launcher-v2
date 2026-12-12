@@ -80,6 +80,16 @@ precedence = "override"
 SPDX-FileCopyrightText = "2023 The OpenID Foundation"
 SPDX-License-Identifier = "LicenseRef-OpenID-Foundation-Notice"
 
+[[annotations]]
+path = "docs/specs/oidf-conformance-suite/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2019-2020 OpenID Foundation",
+  "2017-2019 Open Banking Limited",
+  "2016 Office of the National Coordinator for Health Information Technology",
+]
+SPDX-License-Identifier = "MIT"
+
 # Each PROVENANCE.md is written by a script of this repository.
 [[annotations]]
 path = "docs/specs/*/PROVENANCE.md"

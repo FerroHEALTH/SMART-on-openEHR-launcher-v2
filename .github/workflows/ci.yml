@@ -494,6 +494,7 @@ jobs:
           bash scripts/checks/image-secrets.sh --self-test
           bash scripts/checks/node-version.sh --self-test
           bash scripts/checks/node-version.sh
+          bash scripts/checks/pin-freshness.sh --self-test
           bash scripts/ci/pull-image.sh --self-test
           bash scripts/ci/playwright-install.sh --self-test
           bash deploy/hosted/deploy.sh --self-test
