@@ -29,7 +29,7 @@ function useSampleAppClient(page: Page) {
 /** The Person access (EHDS) preset with the developer's own registered client. */
 async function presetWithOwnClient(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Person access (EHDS)" }).click();
+  await page.getByRole("button", { name: "Apply Person access (EHDS)" }).click();
   await page.getByRole("tab", { name: /^Client registration/ }).click();
   await page.getByRole("textbox", { name: "Client id" }).fill("person-app");
   await page.getByRole("textbox", { name: "Redirect URIs" }).fill(APP_REDIRECT);
