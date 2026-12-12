@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Your own instance of the launcher, from a released image, against your own
-# CDR. docs/guides/self-hosting.md walks through it; README.md beside this
-# file is the short form.
+# CDR. https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/run/self-hosting/
+# walks through it; README.md beside this file is the short form.
 #
 # Put this file in a directory of its own with:
 #   .env      the non-secret values below (LAUNCHER_IMAGE, LAUNCHER_ORIGIN,

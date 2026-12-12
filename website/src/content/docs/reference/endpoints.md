@@ -1,6 +1,6 @@
 ---
 title: Endpoints
-description: Every endpoint under an issuer and what each answers.
+description: Every endpoint under an issuer, the launcher's own pages, and what each answers.
 ---
 
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
@@ -10,83 +10,43 @@ Every issuer serves the same endpoints, under its own URL. `{iss}` is the
 launcher's origin or a `/sim/{code}` issuer
 ([The `/sim/{code}` issuer](../../concepts/issuer-and-launch/)).
 
-| Endpoint | Path under `{iss}` | Status |
+| Endpoint | Path under `{iss}` | Methods |
 |---|---|---|
-| SMART configuration | `/.well-known/smart-configuration` | built |
-| Key set (JWKS) | `/.well-known/jwks.json` | built |
-| Authorize | `/auth/authorize`, `GET` and `POST` | built |
-| Simulated sign-in, consent and pickers | `/auth/steps` | built |
-| Token | `/auth/token` | built |
-| OpenID Connect configuration | `/.well-known/openid-configuration` | built |
-| SMART App Styling | `/smart-style/v1.json`, under the origin | built |
-| Introspection | `/auth/introspect` | built |
-| UserInfo | `/auth/userinfo`, `GET` and `POST` | built |
-| openEHR REST API (the proxy) | `/openehr/rest/v1` | built |
+| SMART configuration | `/.well-known/smart-configuration` | `GET` |
+| OpenID Connect configuration | `/.well-known/openid-configuration` | `GET` |
+| Key set (JWKS) | `/.well-known/jwks.json` | `GET` |
+| Authorize | `/auth/authorize` | `GET`, `POST` |
+| Simulated sign-in, consent and pickers | `/auth/steps` | browser pages |
+| Token | `/auth/token` | `POST` |
+| Introspection | `/auth/introspect` | `POST` |
+| UserInfo | `/auth/userinfo` | `GET`, `POST` |
+| openEHR REST API (the proxy) | `/openehr/rest/v1` | the ITS-REST methods |
 
-The launcher's origin also answers `GET /healthz` with 200 `ok` once its
-configuration and keys have loaded, for a container health check.
+The launcher's origin also serves:
+
+| Path | What it is |
+|---|---|
+| `/` | the launch form |
+| `/ehr` | the simulated EHR frame, which shows a patient banner and loads your app in an `iframe` |
+| `/sample-app` | the bundled sample app |
+| `/smart-style/v1.json` | the SMART App Styling document that `smart_style_url` names |
+| `/healthz` | `200 ok` once the configuration and keys have loaded, for a container health check; it never calls the CDR |
+| `/version` | `{"version":"…","revision":"…"}`: the running release and its full commit id |
 
 Every route answers a method it does not support with 405 and an `Allow`
 header, and a method HTTP does not define with 501. `HEAD` answers as `GET`
-without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS
-preflight on discovery, the key set, the style document and the token
-endpoint (RFC 9110 §9.3.7, §15.5.6).
+without content, and `OPTIONS` answers 204 with `Allow` (RFC 9110 §9.3.7,
+§15.5.6). The endpoints a browser app calls from its own origin answer a
+CORS preflight: discovery, the key set, the style document, token,
+introspection, UserInfo and the proxy.
 
 ## Discovery
 
 `GET {iss}/.well-known/smart-configuration` answers `application/json`,
 readable from any origin (SMART App Launch 2.2, Conformance; SMART on
 openEHR, Service Discovery). The document lists only what the launcher
-serves: an endpoint, a scope, a grant type or a capability appears when the
-step behind it ships, because "The server SHALL support all scopes listed
-here". Today the document of a local run reads:
-
-```json
-{
-  "issuer": "http://localhost:3000",
-  "jwks_uri": "http://localhost:3000/.well-known/jwks.json",
-  "authorization_endpoint": "http://localhost:3000/auth/authorize",
-  "token_endpoint": "http://localhost:3000/auth/token",
-  "introspection_endpoint": "http://localhost:3000/auth/introspect",
-  "introspection_endpoint_auth_methods_supported": ["Bearer", "client_secret_basic", "private_key_jwt"],
-  "introspection_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
-  "userinfo_endpoint": "http://localhost:3000/auth/userinfo",
-  "grant_types_supported": ["authorization_code", "client_credentials"],
-  "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "private_key_jwt"],
-  "token_endpoint_auth_signing_alg_values_supported": ["RS384", "ES384"],
-  "response_types_supported": ["code"],
-  "response_modes_supported": ["query"],
-  "code_challenge_methods_supported": ["S256"],
-  "scopes_supported": [
-    "openid", "profile", "launch", "launch/patient", "launch/episode",
-    "offline_access", "online_access",
-    "patient/composition-*.cruds", "patient/aql-*.rs",
-    "user/composition-*.cruds", "user/template-*.crud", "user/aql-*.cruds",
-    "system/composition-*.cruds", "system/template-*.crud", "system/aql-*.cruds"
-  ],
-  "capabilities": [
-    "launch-ehr", "launch-standalone", "authorize-post",
-    "client-public", "client-confidential-symmetric", "client-confidential-asymmetric",
-    "sso-openid-connect", "context-banner", "context-style",
-    "context-openehr-ehr", "context-openehr-episode",
-    "permission-offline", "permission-online", "permission-patient", "permission-user",
-    "openehr-permission-v1", "launch-base64-json"
-  ]
-}
-```
-
-The `org.openehr.rest` service joins with the proxy. `GET
-{iss}/.well-known/openid-configuration` carries the same issuer, endpoints,
-scopes and authentication methods, with `response_modes_supported` `["query"]`, `subject_types_supported`
-`["public"]` and `id_token_signing_alg_values_supported` `["RS256"]`.
-
-`introspection_endpoint_auth_methods_supported` names how a caller
-authenticates at introspection: `Bearer` with an active access token, or the
-confidential client's own method. It never lists `none`, because a
-`client_id` alone is refused, and RFC 8414 §2 leaves an omitted list to
-"other means", so the launcher always states it.
-
-The document of the public instance, running v0.3.0, reads like this:
+serves, because "The server SHALL support all scopes listed here". The
+public instance's document reads:
 
 ```json
 {
@@ -130,9 +90,22 @@ The document of the public instance, running v0.3.0, reads like this:
 }
 ```
 
-`issuer` equals the URL the document was fetched from, byte for byte, and
-appears while the launcher advertises `sso-openid-connect`. A `/sim/{code}`
-that does not open answers 404.
+`issuer` equals the URL the document was fetched from, byte for byte. A
+`/sim/{code}` that does not open answers 404. `services["org.openehr.rest"].version`
+is the ITS-REST release of the configured CDR; the launcher leaves it out
+while it cannot learn it ([Configuration](../configuration/),
+`CDR_ITS_REST_VERSION`).
+
+`GET {iss}/.well-known/openid-configuration` carries the same issuer,
+endpoints, scopes and authentication methods, with `subject_types_supported`
+`["public"]`, `id_token_signing_alg_values_supported` `["RS256"]` and
+`claims_supported`.
+
+`introspection_endpoint_auth_methods_supported` names how a caller
+authenticates at introspection: `Bearer` with an active access token, or the
+confidential client's own method. It never lists `none`, because a
+`client_id` alone is refused, and RFC 8414 §2 leaves an omitted list to
+"other means", so the launcher always states it.
 
 ## Key set
 
@@ -200,9 +173,13 @@ no-store` and `Pragma: no-cache`.
 - **Confidential-symmetric clients** authenticate with `client_secret_basic`
   (an `Authorization: Basic` header); `client_secret_post` is refused.
 - **Confidential-asymmetric clients** authenticate with `private_key_jwt`: a
-  client assertion signed with RS384 or ES384, with `typ` `JWT`, a `kid`, the
-  token URL as `aud`, an `exp` at most 300 seconds ahead and a `jti` used
-  once.
+  client assertion signed with RS384 or ES384, with `typ` `JWT` or
+  `client-authentication+jwt`, a `kid`, an `exp` at most 300 seconds ahead
+  and a `jti` used once. Its `aud` is one value, which the launch's "Client
+  assertion audience" option decides: the issuer or the token URL (the
+  default), the issuer only (RFC 10070), or the token URL only (SMART App
+  Launch 2.2). `client-authentication+jwt` with the token URL as `aud` is
+  refused, because that type declares the issuer as the audience.
 
 The answer holds `access_token`, `token_type` `Bearer`, `expires_in` (3600
 by default), `scope`, an `id_token` when `openid` is granted, a
@@ -236,15 +213,16 @@ with the `token` parameter; another method answers 405. Answers carry
 - **Who may call:** a caller with an active access token of the same issuer
   in `Authorization: Bearer`, or the confidential client the issuer's launch
   options register, with the method its type names (`client_secret_basic` or
-  `private_key_jwt`, whose assertion names the token URL as `aud`). A
+  `private_key_jwt`, with the same assertion rules as the token endpoint). A
   `client_id` alone is not authentication. The launcher's origin registers
   no client, so there only the `Bearer` form works.
 - **What it may see:** any access or refresh token of the same issuer.
   `token_type_hint` is ignored.
 - **The answer:** an active token returns `active`, `scope` (the token
-  response `scope`), `client_id`, `exp`, `iss`, `sub` and the launch context
-  of the token response that issued it (`ehrId`, `episodeId`,
-  `need_patient_banner`, `smart_style_url`). An expired, altered, revoked or
+  response `scope`), `client_id`, `exp`, `iat`, `iss`, `sub`, `aud`,
+  `token_type` and the launch context of the token response that issued it
+  (`ehrId`, `episodeId`, `need_patient_banner`, and `smart_style_url` for an
+  interactive launch). An expired, altered, revoked or
   foreign token answers `{"active": false}` and nothing else.
 - **Errors:** missing or failed client credentials are 401 `invalid_client`,
   an inactive bearer token of the caller is 401 `invalid_token`, and a

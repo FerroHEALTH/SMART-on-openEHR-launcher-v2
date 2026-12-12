@@ -30,12 +30,17 @@ Three parts, one TanStack Start app, one OCI image:
   own CDR credential. The public instance proxies to the FerroEHR sandbox
   CDR.
 
-The app is scaffolded (one placeholder page, no auth server or proxy yet):
-`pnpm dev` serves it on port 3000, `pnpm check` is the local gate (typecheck,
-lint, unit tests), and `pnpm test:e2e` builds it and runs the Playwright and
-axe journeys. The design of record, with the decision register, is
-`docs/architecture.md`. The milestones and issues are the build order; start
-from `/next-task`.
+The launcher is released, and the public instance runs the
+latest release. Each release publishes the image
+`ghcr.io/ferrohealth/smart-on-openehr-launcher`. `pnpm dev` serves the app
+on port 3000 (after `pnpm configure` writes `.env`), `pnpm check` is the
+local gate (typecheck, lint, unit tests), `pnpm test:e2e` builds it and runs
+the Playwright and axe journeys, and `pnpm test:integration` runs the image
+against a seeded FerroEHR CDR. The user documentation is the Starlight site
+under `website/`, published to
+<https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/>. The design of
+record, with the decision register, is `docs/architecture.md`. The
+milestones and issues are the roadmap; start from `/next-task`.
 
 ## Standing decisions (owner, 2026-12-10)
 

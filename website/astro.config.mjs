@@ -37,6 +37,15 @@ export default defineConfig({
           items: [{ label: "Overview", link: "/" }, "getting-started"],
         },
         {
+          label: "Guides",
+          items: [
+            "guides/launch-your-app",
+            "guides/scopes-and-proxy",
+            "guides/simulated-errors",
+            "guides/sandbox-limits",
+          ],
+        },
+        {
           label: "Concepts",
           items: [
             "concepts/smart-on-openehr",
@@ -49,20 +58,21 @@ export default defineConfig({
         {
           label: "Reference",
           items: [
-            "reference/scopes",
             "reference/endpoints",
-            "reference/errors",
+            "reference/scopes",
             "reference/proxy",
+            "reference/errors",
             "reference/demo-data",
+            "reference/configuration",
           ],
         },
         {
           label: "Run your own",
-          items: ["run/self-hosting"],
+          items: ["run/self-hosting", "run/from-source"],
         },
         {
           label: "Project",
-          items: ["project/specifications", "project/mcp"],
+          items: ["project/specifications"],
         },
       ],
     }),

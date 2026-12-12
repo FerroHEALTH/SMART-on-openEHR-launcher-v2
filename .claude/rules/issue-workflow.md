@@ -147,8 +147,7 @@ milestone reaches zero open issues (or the owner calls the cut and moves the
 stragglers to the next milestone). Every en-route issue goes in the CURRENT
 milestone, never the next. A new `vX.Y.Z` milestone gets a due date.
 
-**The release workflow enforces both ends** (planned: it lands with the
-release pipeline issue). Its `plan` job refuses a tag
+**The release workflow enforces both ends.** Its `plan` job refuses a tag
 when no milestone is titled exactly as the tag or that milestone still holds
 an open issue or pull request, and names each one. Its last job closes the
 milestone once every leg has succeeded, so a published

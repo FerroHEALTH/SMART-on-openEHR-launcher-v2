@@ -46,8 +46,8 @@ Read `README.md`, `SECURITY.md`, `CLAUDE.md`, and in
 ("Server routes"), `typescript-style.md` ("Server code stays on the
 server") and `ci-cd.md`. The authorities, never their blog summaries:
 
-- **The protocol specifications**, vendored under `docs/specs/` (planned)
-  at the versions `docs/VERSIONS.md` (planned) pins: SMART on openEHR, SMART
+- **The protocol specifications**, vendored under `docs/specs/`
+  at the versions `docs/VERSIONS.md` pins: SMART on openEHR, SMART
   App Launch 2.2.0, openEHR ITS-REST and AQL, RFC 6749, 6750, 7636, 7515,
   7517, 7518, 7519, 7523, 7662, 7009, 8414, 8725 and 9068, and OpenID
   Connect Core and Discovery 1.0. A deviation from them is a finding even

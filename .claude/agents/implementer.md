@@ -29,15 +29,14 @@ data is synthetic. Read `README.md`, `CLAUDE.md` and the
 `.claude/rules/*.md` for every area you touch before you write code:
 `spec-adherence.md`, `reliability.md`, `tanstack.md`,
 `typescript-style.md`, `testing.md` and `comments.md` apply to almost every
-task. The app is not scaffolded yet; paths under `src/` and `tests/` are the
-layout those rules define.
+task.
 
 Non-negotiables (review rejects a violation):
 
 - **The specifications are the oracle** (`spec-adherence.md`): SMART on
   openEHR, HL7 SMART App Launch 2.2.0, openEHR ITS-REST and AQL, the IETF
-  RFCs and OpenID Connect, vendored under `docs/specs/` (planned) at the
-  versions `docs/VERSIONS.md` (planned) pins. Read the governing section
+  RFCs and OpenID Connect, vendored under `docs/specs/` at the
+  versions `docs/VERSIONS.md` pins. Read the governing section
   before you implement a launch step, a scope rule, a grant, a token claim
   or a proxy check, and cite it in a `// NOTE:` or the report. Never settle
   a conformance question from memory or from what smart-launcher-v2 or a
@@ -84,7 +83,7 @@ Non-negotiables (review rejects a violation):
 - **Dependencies:** exact versions, checked on the npm registry at the moment
   you add them; nothing the stack already provides.
 - **Never weaken, skip or delete a test** (`testing.md`). Use the synthetic
-  set under `tests/fixtures/` (planned) and test keys generated for tests.
+  set under `tests/fixtures/` and test keys generated for tests.
 - **Comments** follow `comments.md`: `// TODO(#N):` for pending work,
   `// NOTE:` for a settled decision with its citation or the flag "no
   specification governs this: our own design", TSDoc on exports.

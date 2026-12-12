@@ -31,10 +31,10 @@ and the proxy at `{iss}/openehr/rest/v1`. The `issuer` in discovery and the
 
 | Launch | `iss` your app gets |
 |---|---|
-| embedded, configured CDR | the launcher's origin |
+| embedded (EHR) | the launcher's origin; the options travel in the `launch` value |
 | standalone, default options | the launcher's origin |
 | standalone, chosen options | `{origin}/sim/{code}` |
-| any launch against a CDR you name | `{origin}/sim/{code}` |
+| backend service | `{origin}/sim/{code}` |
 
 A code that does not open, or has expired, answers 404 at every path under
 it.
@@ -66,7 +66,6 @@ The authorize endpoint trusts only `__launch`. A visible `ehrId` or
 repeated member is refused with `invalid_request` naming the member. An app
 that treats `launch` as opaque works unchanged, because it only echoes it.
 
-## Status
-
-The sealed code, the `/sim/{code}` issuers, the `launch` value and the
-launch form at `/` that makes a code from your choices are built.
+The launch form at `/` makes the code from your choices. Its launch bar
+shows the issuer, and **Details** shows the decoded launch context and the
+`launch` value.

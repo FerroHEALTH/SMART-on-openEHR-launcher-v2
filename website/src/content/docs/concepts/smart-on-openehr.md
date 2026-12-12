@@ -40,16 +40,6 @@ is the launcher's proxy.
    its scopes and forwards the call to the CDR with the launcher's own
    credential. See [The proxy](../../reference/proxy/).
 
-## What is built
-
-Every part of this flow is built and released in v0.3.0: discovery, the key
-set, the sealed launch code, the authorize endpoint with its simulated
-sign-in, consent and pickers, the token endpoint for public,
-confidential-symmetric and confidential-asymmetric clients, backend
-services, introspection, UserInfo, the simulated errors, the launch form,
-the pickers, the proxy, the simulated EHR frame and the sample app. The
-public instance at <https://launch.ferrohealth.eu> runs it.
-
 ## Strict by design
 
 The launcher refuses what the specifications refuse, and every refusal is a

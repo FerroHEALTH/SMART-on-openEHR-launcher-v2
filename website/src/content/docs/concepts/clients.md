@@ -70,5 +70,8 @@ for public clients, so open mode is a sandbox tolerance, recorded as such in
 the design of record.
 
 The plain issuer, the launcher's origin with no `/sim/{code}`, runs in open
-mode with the default options. Both modes are built in the authorize
-endpoint today.
+mode with the default options.
+
+In the launch form, the **Client registration** tab chooses the mode, the
+client type and the registration. [Launch your app](../../guides/launch-your-app/#client-types)
+shows each field.

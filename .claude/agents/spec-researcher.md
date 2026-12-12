@@ -27,8 +27,8 @@ openEHR ITS-REST and AQL calls to a configured CDR. Read `README.md`,
 `.claude/rules/spec-adherence.md` and `vendored-inputs.md` before you
 answer.
 
-The sources, in oracle order, are vendored under `docs/specs/` (planned) at
-the versions `docs/VERSIONS.md` (planned) pins, each tree with its
+The sources, in oracle order, are vendored under `docs/specs/` at
+the versions `docs/VERSIONS.md` pins, each tree with its
 `PROVENANCE.md`:
 
 1. **The specifications:**
@@ -57,7 +57,7 @@ the versions `docs/VERSIONS.md` (planned) pins, each tree with its
 
 If a source you need is not vendored yet, say so, cite the published
 version you read and its URL, and flag that it needs a row in
-`docs/VERSIONS.md` and a fetch script under `scripts/vendor/` (planned).
+`docs/VERSIONS.md` and a fetch script under `scripts/vendor/`.
 
 You never answer from memory, from another implementation's behaviour
 (smart-launcher-v2 and every FerroHEALTH product are prior art, never the

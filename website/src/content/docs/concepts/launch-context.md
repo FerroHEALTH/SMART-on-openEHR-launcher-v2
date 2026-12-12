@@ -58,12 +58,10 @@ openEHR EHR. The launcher fronts no FHIR server, so it returns `ehrId` only,
 never `patient`, and advertises no FHIR context capability. The `id_token`
 names the user, never the record.
 
-## Status
+## Choosing the context
 
-The `launch` value, the token response, the refresh response and the access
-token carry `ehrId` and `episodeId` today. The EHR and episode pickers that choose them are built, in the launch form
-at `/` and inside the authorize flow. In the launch form, "Ask during the
-launch" shows the episode picker when the app requests `launch/episode`, and
-"No episode" withholds `launch/episode`, so the token carries no
-`episodeId`. Introspection returns the same launch context for an active
-token.
+The EHR and episode pickers in the launch form choose the context ahead of
+the launch, and the authorize flow shows the same pickers when a standalone
+launch asks for them. For the episode, "Ask during the launch" shows the
+episode picker when your app requests `launch/episode`, and "No episode"
+withholds `launch/episode`, so the token carries no `episodeId`.

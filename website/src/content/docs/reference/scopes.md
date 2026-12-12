@@ -95,8 +95,8 @@ compositions, not read them.
 
 | Class | Examples | Result |
 |---|---|---|
-| malformed | double spaces, a forbidden character, out-of-order letters, `patient/template-x.r`, `**`, a SMART v1 suffix such as `.read`, a search suffix `?param=value` | the request fails with `invalid_scope`, and `error_description` names the scope and the rule |
-| well-formed, not offered | FHIR scopes such as `patient/Observation.rs`, `launch/encounter`, `launch/ehr`, `fhirUser`, extension scopes | left out of the grant and of the token response `scope`; the consent screen lists each with its reason |
+| malformed | double spaces, a forbidden character, out-of-order letters, `patient/template-x.r`, `**`, a SMART v1 suffix such as `.read` or a search suffix `?param=value` on a `composition-`, `template-` or `aql-` scope | the request fails with `invalid_scope`, and `error_description` names the scope and the rule |
+| well-formed, not offered | FHIR scopes such as `patient/Observation.rs`, `patient/Observation.read` or `patient/Observation.rs?category=x`, `launch/encounter`, `launch/ehr`, `fhirUser`, extension scopes | left out of the grant and of the token response `scope`; the consent screen lists each with its reason |
 | granted | everything else | subject to the context rules below |
 
 `fhirUser` is never granted, because the launcher cannot name the user with

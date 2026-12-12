@@ -1,13 +1,16 @@
+---
+title: Simulated errors
+description: Make one step of a launch fail on purpose, and the exact error each option produces.
+---
+
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-
-# Simulated errors
 
 The "Simulated error" select on the launch form makes the launcher fail one
 step on purpose, so you can see how your app handles the error. Each option
 produces the error the specification defines for its case, and only in the
 launch that chose it. The design is in
-[`docs/architecture.md`](../architecture.md), section 3.9.
+[`docs/architecture.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md), section 3.9.
 
 ## How a simulated error behaves
 

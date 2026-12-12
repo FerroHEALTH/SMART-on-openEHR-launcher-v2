@@ -33,12 +33,10 @@ list. The banner labels the names as synthetic display data.
 ## The launch set
 
 The public instance offers 24 EHRs at fixed ids in the FerroEHR sandbox
-CDR. They survive its nightly wipe and reseed. Each has the directory folder
-`episodes` holding `episode-1`, so `episodes/episode-1` is a valid
-`episodeId` for each. Patients 9 to 24 are the edge cases an app meets. The
-CDR holds them once the sandbox runs a FerroEHR release with
-FerroHEALTH/FerroEHR#7502; until then the picker lists each as missing on
-the CDR.
+CDR. They survive its nightly wipe and reseed. Patients 1 to 8 each have
+the directory folder `episodes` holding `episode-1`, so `episodes/episode-1`
+is a valid `episodeId` for them. Patients 9 to 24 are the edge cases an app
+meets.
 
 | Patient | `ehr_id` | Status |
 |---|---|---|
@@ -93,7 +91,7 @@ EHR and episode pickers when a launch asks for them.
 
 ## A CDR you name
 
-From v0.3.0 the launch form can also take a CDR you name: an `https` ITS-REST
+The launch form can also take a CDR you name: an `https` ITS-REST
 base on a public host that passes a compatibility check. The launcher then
 shows only `ehr_id` and `time_created` for its EHRs, never a subject or
 demographic data, because it could be real. The proxy enforces the same

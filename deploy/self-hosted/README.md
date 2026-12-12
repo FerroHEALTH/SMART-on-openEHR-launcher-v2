@@ -4,8 +4,10 @@
 # Your own instance
 
 `compose.yml` runs the released launcher image against a CDR of your own. The
-full walk-through, with every variable, is
-[Run your own instance](../../docs/guides/self-hosting.md). In short:
+full walk-through is
+[Run your own instance](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/run/self-hosting/),
+and [Configuration](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/reference/configuration/)
+lists every variable. In short:
 
 1. Put `compose.yml` in a new directory, fetched from the tag of the release
    you run.

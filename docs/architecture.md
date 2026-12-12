@@ -2320,8 +2320,9 @@ asserted negative test.
 
 Open points:
 
-- **E4** is confirmed on the box once FerroEHR#7453 is deployed (#34), with
-  the form of `Location` on create.
+- **E4** read access is confirmed on the box (#34, 2026-12-11). The form of
+  `Location` on a create there has no probe on the box; the proxy's unit and
+  integration tests cover the rewrite.
 - **No EHRbase run.** The EHRbase differences come from documentation and
   source; a CI job against an EHRbase container would test them.
 - **ITS-REST 1.2.0** is in progress; the SMART on openEHR vendor check
