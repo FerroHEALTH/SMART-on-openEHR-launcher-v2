@@ -110,7 +110,9 @@ test.describe("the accessibility pass: axe journeys (WCAG 2.2 A and AA)", () => 
     // The form settles after a pause, and the link then carries the checked CDR's issuer.
     await expect(sampleApp).not.toHaveAttribute("href", configured);
     await sampleApp.click();
-    await expect(page).toHaveTitle(/^Sign in \(simulated\)/);
+    // The sign-in page renders on the server after the checked CDR's issuer resolves, which
+    // can take longer than the 5 s default while the whole suite runs in parallel.
+    await expect(page).toHaveTitle(/^Sign in \(simulated\)/, { timeout: 15_000 });
     const field = page.getByRole("textbox", { name: "Patient" });
     await expect(field).toHaveAccessibleDescription(/type the ehr_id to sign in as/);
     await expectNoAxeViolations(page);

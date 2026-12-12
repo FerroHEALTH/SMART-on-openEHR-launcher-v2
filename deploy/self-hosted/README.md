@@ -32,7 +32,7 @@ lists every variable. In short:
    It holds no secret.
 4. Run `docker compose up -d --wait`, then check
    `curl -s http://localhost:8080/healthz` answers `ok`.
-5. Put an `https` reverse proxy in front for any host but `localhost`.
+5. Put an `https` reverse proxy in front for any host but `localhost`. Once it replaces `X-Forwarded-For` with the address it saw, set `REMOTE_CDR_TRUST_PROXY: "true"`, so the rate limits count each visitor and not the proxy.
 
 The launcher stops at start, listing every problem, when a value is missing
 or wrong: `docker compose logs launcher` shows it. `deploy/hosted/` is the

@@ -1,0 +1,1 @@
+- The self-hosting guide tells you to set `REMOTE_CDR_TRUST_PROXY` behind a reverse proxy that replaces `X-Forwarded-For`, so the picker and remote-CDR rate limits count each visitor and not the proxy (#248).
