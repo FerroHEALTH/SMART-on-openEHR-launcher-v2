@@ -25,6 +25,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/docs.yml"
+      - "scripts/ci/playwright-install.sh"
       - ".github/actions/setup-node-pnpm/**"
   workflow_dispatch:
 
@@ -63,7 +64,7 @@ jobs:
         run: bash website/scripts/check-links.sh
       # No browser cache here: this job builds the artifact that deploys.
       - name: Install the Playwright browser
-        run: pnpm --filter @smart-on-openehr-launcher/website exec playwright install --with-deps chromium
+        run: bash scripts/ci/playwright-install.sh pnpm --filter @smart-on-openehr-launcher/website exec playwright install --with-deps chromium
       - name: Every page passes the axe WCAG 2.2 AA scan
         run: pnpm --filter @smart-on-openehr-launcher/website check:a11y
       - if: github.event_name != 'pull_request'

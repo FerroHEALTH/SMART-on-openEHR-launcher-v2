@@ -93,6 +93,10 @@ authorization server and the proxy. The public instance runs that image at
   before you switch. The release build resolves its base images inside
   BuildKit and has no retry: a failed release run is rerun. The guard
   self-tests drive the helper against a fake `docker`.
+- **A mirror outage does not either.** Every Playwright browser install in
+  CI runs through `scripts/ci/playwright-install.sh`: 4 attempts with
+  exponential backoff, because `--with-deps` runs `apt-get update` against
+  every mirror the runner image lists, and one answering 403 fails the job.
 - **Releases are immutable:** a bad cut is fixed by a new patch version, never
   a retag.
 - **Exact versions everywhere:** `package.json` carries exact versions
