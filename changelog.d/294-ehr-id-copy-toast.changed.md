@@ -1,1 +1,0 @@
-- Copying an ehr_id in the EHR picker announces "Copied: ehr_id of" and the patient's name, as every other copy button does, instead of "ehr_id copied".

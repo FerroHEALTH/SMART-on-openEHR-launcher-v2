@@ -1,1 +1,0 @@
-- Following "Launch the sample app" right after you change an option no longer takes you back to the launch form: the form's delayed write of the options to the page URL no longer overrides the link you followed.
