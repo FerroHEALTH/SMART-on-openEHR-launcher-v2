@@ -4,7 +4,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { withForm } from "@/components/form/app-form";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -42,6 +42,7 @@ export const SimulationStep = withForm({
     );
     const { data: remote } = useSuspenseQuery(remoteCdrQueries.mode());
     const [moreOpen, setMoreOpen] = useState(false);
+    const moreHeldId = useId();
     const backend = launchType === "backend-service";
     const users = patient ? ehrCount : practitionerCount;
     const skipLoginReason =
@@ -102,18 +103,35 @@ export const SimulationStep = withForm({
             </form.AppField>
             <Collapsible
               open={moreOpen || moreSet}
-              onOpenChange={setMoreOpen}
+              // NOTE: WCAG 2.2 SC 4.1.2: a value or a problem holds the fold open, so the trigger
+              // is unavailable and says why rather than toggle a state that cannot change.
+              onOpenChange={(open) => {
+                if (!moreSet) setMoreOpen(open);
+              }}
               className="md:col-span-2"
             >
-              <CollapsibleTrigger asChild>
-                <Button type="button" variant="ghost" className="group -ml-2.5 h-9">
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className="transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none"
-                  />
-                  More options
-                </Button>
-              </CollapsibleTrigger>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <CollapsibleTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="group -ml-2.5 h-9 aria-disabled:cursor-not-allowed"
+                    aria-disabled={moreSet || undefined}
+                    aria-describedby={moreSet ? moreHeldId : undefined}
+                  >
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none"
+                    />
+                    More options
+                  </Button>
+                </CollapsibleTrigger>
+                {moreSet ? (
+                  <p id={moreHeldId} className="text-sm text-muted-foreground">
+                    Stays open while one of these options holds a value or a problem.
+                  </p>
+                ) : null}
+              </div>
               <CollapsibleContent className={`${STEP_GRID} pt-2`}>
                 <form.AppField name="accessTokenLifetime">
                   {(field) => (

@@ -7,4 +7,4 @@
  * No specification governs the wording: our own design (docs/architecture.md section 3.13, U2).
  */
 export const SANDBOX_STATEMENT =
-  "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.";
+  "Synthetic data, tokens signed with sandbox keys; never use it with real patient data or against a production system.";

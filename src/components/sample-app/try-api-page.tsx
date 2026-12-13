@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { proxyCallMutationOptions } from "@/lib/sample-app/queries";
 import type { SampleSession } from "@/lib/sample-app/storage";
 import { DetailPage, SummaryIcon } from "./detail-page";
+import { LaunchCdrName } from "./launch-cdr";
 import { ScopeChips } from "./overview-page";
 import { answerSummary, HttpAnswerView } from "./proxy-answer";
 import { contextMember } from "./read-pages";
@@ -266,7 +267,7 @@ export function TryApiPage({ session }: Readonly<{ session: SampleSession }>) {
       source={
         <>
           Each call goes to <RequestText>{session.serviceBaseUrl}</RequestText>. The proxy checks
-          the token's scopes and forwards the call to the CDR this launcher is configured with. The
+          the token's scopes and forwards the call to <LaunchCdrName session={session} />. The
           sample app asks for user/aql-*.rs, so a stored query and the AQL you type run as written.
           Under patient/aql-*.rs the proxy runs only a query that provably reads the EHR in context,
           and a stored query run with GET cannot bind its $ehr_id parameter.

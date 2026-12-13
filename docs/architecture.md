@@ -2037,7 +2037,9 @@ choices: our own design.
   episode; for a backend service it says there is no user to pick. Step 3
   holds the EHR frame and its banner, the sign-in and consent skips and the
   simulated error, with the token lifetime and the CDR in a "More options"
-  fold that opens by itself while one of them holds a value or a problem.
+  fold that opens by itself while one of them holds a value or a problem;
+  while it is held open its trigger is `aria-disabled` and a sentence beside
+  it says why (WCAG 2.2 SC 4.1.2).
 - **One launch type select** names the launch type and who signs in in one
   choice (practitioner or patient, EHR or standalone, or a backend service),
   and the form shows only the fields that launch type uses.
@@ -2060,9 +2062,21 @@ choices: our own design.
   launch URL Launch opens (and the simulated EHR frame URL when the frame
   is on), the decoded launch context and the `launch` value, each with a
   copy button; the other types have nothing beyond the block, so they have
-  no sheet. The step sits in the page flow at the end of the form and
-  never floats over it, so it hides none of the options (owner decision,
-  2026-12-12).
+  no sheet. While the `iss` row says what is missing, its button is named
+  "Show why the iss is missing". The step sits in the page flow at the end
+  of the form and never floats over it, so it hides none of the options
+  (owner decision, 2026-12-12).
+- **A launch carries the options the form shows (#286).** The block, the
+  sample app link and the Details sheet read the encoding of the values the
+  form last settled on, 300 ms after the last change, and the encoding
+  arrives after that. While the form's values differ from the settled
+  ones, Launch, "Launch the sample app", the `iss` copy button, the copy
+  buttons of the values the encoder computes and Details are
+  `aria-disabled`, point at the status line, and the status line says
+  "Updating the launch for your change; the launch and copy buttons wait
+  until it is ready." with an icon. A press then does nothing. Before the
+  page hydrates, the status line says the launcher's buttons work once the
+  page has loaded. No specification governs this: our own design.
 - **The output.** An EHR launch takes exactly one EHR id, which becomes the
   `ehrId` of the `launch` value; `iss` is the plain issuer, since the sealed
   `launch` value carries the options (section 3.4). The app's launch URL must
@@ -2098,22 +2112,23 @@ follows the design below (U1 to U4). The layout of U1 is built (#275): the
 four steps described under the launch form above, and so is the
 "Configure your app with these values" block of step 4 (U3, #269). The
 "What your app connects to" strip and the U2 wording of the head
-description, the link preview and the manifest are built (#268), as
-described under "The strip" below. The helper text follows U4 and the
-sandbox statement follows U2 on every page (#270): the header of each page
-shows a "Sandbox" badge and the one sentence, and the footer carries none.
-No specification governs the layout or the wording: our own design.
+description, the link preview and the manifest are built (#268), and the
+strip lost its URLs to step 4 after a review found them wrong for a
+standalone launch and a backend service (#289), as described under "The
+strip" below. The helper text follows U4 and the sandbox statement follows
+U2 on every page (#270, #289): the header of each page shows a "Sandbox"
+badge and the one sentence beside its `h1`, and the footer carries none; a
+page of the authorize flow, whose `h1` sits in its card, opens its `main`
+with the sentence just above that card. No specification governs the
+layout or the wording: our own design.
 
-- **The strip, as built (#268).** A `section` under its own `h2`, above
-  step 1 inside `main`, in two groups that sit side by side from the `lg`
-  breakpoint: "Sign-in and consent, simulated by this launcher" with the
-  issuer and the discovery URL, and "Data, synthetic demo data in a real
-  openEHR CDR, through the launcher's proxy" with the openEHR API base URL
-  (`{origin}/openehr/rest/v1`, the discovery document's
-  `services["org.openehr.rest"].baseUrl`) and the CDR. Each group is a
-  `dl`; each URL has a copy button. The URLs are those of the plain issuer,
-  built on the server from `LAUNCHER_ORIGIN`. The CDR row shows the
-  `solution` and `solution_version` of the CDR's `OPTIONS /` answer
+- **The strip, as built (#268, #289).** A `section` under its own `h2`,
+  above step 1 inside `main`, holding one `dl` of three rows: "Sign-in and
+  consent", simulated by this launcher; "Data", synthetic demo data in a
+  real openEHR CDR, through the launcher's proxy; and "CDR". It shows no
+  URL: every URL an app uses depends on the launch type and the options,
+  so step 4 lists them for the launch it encodes (U3). The CDR row shows
+  the `solution` and `solution_version` of the CDR's `OPTIONS /` answer
   (`its-rest operations/options.yaml`), its ITS-REST release, and whether it
   is the configured CDR or the CDR the developer checked under "More
   options" (named by its host). The read goes through the picker's CDR
@@ -2121,19 +2136,25 @@ No specification governs the layout or the wording: our own design.
   SSRF guards, its sealed login and its rate limit, and the configured CDR
   its per-address limit. A passed check already holds the checked CDR's
   `OPTIONS /` answer, so it seeds the strip and the strip does not read
-  that CDR a second time beside the pickers. An answer without `solution`, or one that does not
-  parse, and a CDR that does not answer show what happened ("The CDR did
-  not answer OPTIONS: …") with an icon and "Try again", never a guessed or
-  empty name. The strip reads the CDR from the form, since a checked CDR's
-  sealed descriptor never enters the URL. At 1280 by 800 it takes under a
-  third of the viewport and leaves step 1 in view.
+  that CDR a second time beside the pickers. An answer without `solution`,
+  one that does not parse, and a CDR that fails show "The launcher could
+  not read the CDR's name:" and the problem, with an icon and "Try again",
+  never a guessed or empty name. The CDR client names each CDR by its role
+  in every message ("the configured CDR", or "the CDR at {host}" for one
+  the developer named), so a named CDR is never called the configured one.
+  While the name loads, the row's live region holds a hidden skeleton and
+  the screen reader text "Reading the CDR" (WCAG 2.2 SC 4.1.3). The strip
+  reads the CDR from the form, since a checked CDR's sealed descriptor
+  never enters the URL. At 1280 by 800 it takes under a third of the
+  viewport and leaves step 1 in view.
 
 - **One page: a strip and four steps (U1).** Under the title and the
   one-sentence sandbox statement, the page reads top to bottom:
-  0. *What your app connects to:* a strip with the authorization server
-     (this launcher, simulated sign-in and consent), its issuer and
-     discovery URL, the openEHR API base URL of the proxy, and the CDR the
-     proxy forwards to. Each URL has a copy button.
+  0. *What your app connects to:* a strip that says what is simulated
+     (sign-in and consent, by this launcher) and what is real (synthetic
+     demo data in a real openEHR CDR, through the launcher's proxy), and
+     names the CDR the proxy forwards to. It shows no URL; step 4 shows
+     every URL of the chosen launch (#289).
   1. *Your app:* the preset choice, the launch type, the app's launch URL
      (an EHR launch only), the client mode, and in registered mode the
      client type, client id, redirect URIs, allowed scopes, secret or keys
@@ -2157,10 +2178,11 @@ No specification governs the layout or the wording: our own design.
   | The configured CDR | its `solution` and `solution_version` from `OPTIONS /` (`its-rest operations/options.yaml`), and "configured for this launcher" | a hard-coded product name |
   | The demo data | "synthetic demo data in a real openEHR CDR" | "mock data" |
 
-  The sandbox statement is one sentence, once per page, in the header:
-  "Sandbox: synthetic data, tokens signed with sandbox keys; never use it
-  with real patient data." The footer keeps the links and the version and
-  drops its repeat of the warning.
+  The sandbox statement is one sentence, once per page, in the header
+  beside the "Sandbox" badge: "Synthetic data, tokens signed with sandbox
+  keys; never use it with real patient data or against a production
+  system." The footer keeps the links and the version and drops its repeat
+  of the warning.
 - **What the app needs, in one block (U3, built on #269).** Step 4 opens
   with "Configure your app with these values", a description list whose
   rows `src/lib/launch/app-configuration.ts` builds from the form values
@@ -2169,9 +2191,9 @@ No specification governs the layout or the wording: our own design.
 
   | Launch | Rows, in order |
   |---|---|
-  | EHR launch | Launch URL (the app's own, from step 1), `iss`, `launch`, `client_id`, `redirect_uri`, `scope`, `aud`, PKCE, client authentication |
-  | Standalone launch | `iss` (the `/sim/{code}` issuer), discovery URL, `client_id`, `redirect_uri`, `scope`, `aud`, PKCE, client authentication |
-  | Backend service | `iss`, token URL, `client_id`, `scope`, client authentication, client assertion `aud` |
+  | EHR launch | Launch URL (the app's own, from step 1), `iss`, `launch`, discovery URL, openEHR API base URL, `client_id`, `redirect_uri`, `scope`, `aud`, PKCE, client authentication |
+  | Standalone launch | `iss` (the `/sim/{code}` issuer), discovery URL, openEHR API base URL, `client_id`, `redirect_uri`, `scope`, `aud`, PKCE, client authentication |
+  | Backend service | `iss` (the `/sim/{code}` issuer), discovery URL, token URL, openEHR API base URL, `client_id`, `scope`, client authentication, client assertion `aud` |
 
   An asymmetric client of an interactive launch adds the client assertion
   `aud` too. The sources are `sal app-launch` ("Register App with EHR",
@@ -2179,12 +2201,18 @@ No specification governs the layout or the wording: our own design.
   .well-known/smart-configuration", "Obtain authorization code",
   "Considerations for PKCE Support"), `sal backend-services`, `sal
   client-confidential-symmetric`, `sal client-confidential-asymmetric` and
-  `soe master07` ("Context Selection", "Embedded iFrame Launch"); the
+  `soe master07` ("Context Selection", "Embedded iFrame Launch") and the
+  SMART on openEHR Service Discovery, "Services", for the openEHR API base
+  URL, the discovery document's `services["org.openehr.rest"].baseUrl`
+  under the launch's own `iss`, which is where the proxy accepts that
+  `iss`'s tokens (pinned by `src/server/proxy/proxy-launch-output.test.ts`
+  and `tests/e2e/launch-step-urls.spec.ts`); the
   rules for an open client (D11), PKCE (D8), the authorization `aud` (D9)
   and the assertion audience (T10) are the launcher's, as section 3.4 and
   3.5 record. An open client's `client_id`, `redirect_uri` and `scope`
   are rules, not values: any `client_id`, the app's own https or loopback
-  `redirect_uri`, and any offered scope with `launch` (EHR) or
+  `redirect_uri`, and any offered scope, or one with fewer of its letters in
+  the same order (S2), with `launch` (EHR) or
   `launch/patient` (standalone) for the context. A registered client's are
   the values entered in step 1. Each value has a copy button whose name is
   "Copy the" and the row's label, and every value wraps in full, since
@@ -2192,13 +2220,19 @@ No specification governs the layout or the wording: our own design.
   computed yet says, in one sentence, what is missing: the field to fill
   in step 1, the problems the status line lists, or the encoder's refusal.
   The Details sheet keeps the full launch URL, the decoded launch context
-  and the encoded `launch` value of an EHR launch.
+  and the encoded `launch` value of an EHR launch. A copy announces
+  "Copied: " and the value's name, spelled as the page spells it.
 - **Text (U4).** A field gets a helper sentence only when it says what the
   label does not: a format, a rule of the specification, or a consequence.
   A preset is applied by a button that names the action ("Apply Person
   access (EHDS)"), and a status line always says which preset the form
   holds, or "No preset applied.", so the page never shows a preset the
-  form does not hold (#271).
+  form does not hold (#271). While the form holds the preset, the button
+  is `aria-disabled` and points at that status line (#289). An instruction
+  names the field it points at ("the ehr_id field"), never its position
+  (WCAG 2.2 SC 1.3.3, #288). A simulated error's label names the step, what
+  goes wrong, and in parentheses what the app receives ("Token: the client
+  fails to authenticate (invalid_client)").
 
 **The sample app (#28).** Three pages under `/sample-app`: `launch` takes
 `iss` and, in an EHR launch, `launch`; `callback` is its redirect URI; the
@@ -2212,7 +2246,13 @@ exchanges the code and checks the `id_token` claims and `nonce` (`oidc core
 context, and the access token and `id_token` decoded, each checked against
 the issuer's key set with `jose`. Through the proxy it reads the EHR in
 context, runs a stored query and runs ad-hoc AQL with `POST /query/aql`,
-showing each answer, its rows and any RFC 6750 challenge. It asks for
+showing each answer, its rows and any RFC 6750 challenge. Where it says
+the proxy forwards a call, it names the CDR the launch
+uses: "the CDR configured for this launcher", or "the CDR you named, at
+{host}" (#288). A GET server function (`readLaunchCdr`) works that out
+from `iss` and the access token's `cdr_choice` claim by the proxy's own rule:
+the CDR a `/sim/{code}` issuer names, else the one the token names, else
+the configured CDR; it reads no CDR. It asks for
 `user/aql-*.rs`, so the stored query and the AQL a developer types run as
 written (#214). Under `patient/aql-*.rs` the AQL check of section 3.10 holds
 both calls: its default ad-hoc query, `FROM EHR e[ehr_id/value='…']` with the
@@ -2662,9 +2702,9 @@ corrected D6, S4 and S7 and changed P1.
 | The public instance runs at `launch.ferrohealth.eu` on the FerroEHR sandbox box, never GitHub Pages | owner decision 2026-12-10 | the box side is FerroHEALTH/FerroEHR#7452 |
 | The CDR hop of the public instance runs on `ferroehr-launcher-cdr`, an internal network of the launcher and the CDR alone, as `ferroehr-cdr`; the launcher stays on `ferroehr-sandbox-shared` only for Caddy, drops every capability and runs with `no-new-privileges` | RFC 7617 §4; no specification governs the network: our own design, the option that needs least of FerroEHR (section 5.1) | decided on #192 (owner delegated), 2026-12-11; the box side is FerroHEALTH/FerroEHR#7522 |
 | A stable release deploys itself: the `deploy` job in the `hosted` environment sends only `deploy <digest>` to a key restricted to `deploy.sh`, which writes its own copy of `compose.yml` (the job first checks its sha256 against the tag's file), runs docker under `env -i`, and checks the secret files and the CDR network, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
-| U1: the launch page is one page: a strip saying what the app connects to, then four steps (your app, patient and user, simulation, launch); the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review |
+| U1: the launch page is one page: a strip saying what is simulated, what is real and which CDR serves the data, with no URL, then four steps (your app, patient and user, simulation, launch); the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review; the strip lost its URLs on #289 (owner delegated), 2026-12-13 |
 | U2: one wording table for the simulated authorization server, the proxy, the CDR and the demo data; "mock" is never used on its own, the CDR is named from its `OPTIONS /` answer, and the sandbox statement appears once per page | `its-rest operations/options.yaml`; the wording is our own design | decided on #267 (owner delegated), 2026-12-12 |
-| U3: one block lists every value the app is configured with, per launch type and client, each copyable; the Details sheet keeps only the encoded values | `sal app-launch`, `sal conformance`; the layout is our own design | decided on #267 (owner delegated), 2026-12-12 |
+| U3: one block lists every value the app is configured with, per launch type and client, each copyable, with the `iss`, discovery URL and openEHR API base URL of the chosen launch; the Details sheet keeps only the encoded values | `sal app-launch`, `sal conformance`; the layout is our own design | decided on #267 (owner delegated), 2026-12-12; the URL rows added on #289 (owner delegated), 2026-12-13 |
 | U4: a helper sentence must say what its label does not; a preset is applied by a button that names the action, and a status line always says which preset the form holds | WCAG 2.2 SC 2.4.6, SC 4.1.2; our own design | decided on #267 (owner delegated), 2026-12-12 |
 | The plan lives on milestones and the tracker only, with no project board | owner decision 2026-12-10 | none |
 | The sandbox is strict: it refuses what the specifications refuse, and a tolerance outside a specification is recorded here with the owner's decision | owner decision 2026-12-10; section 6 lists each refusal with its ground | none |

@@ -3,7 +3,13 @@
 
 import { z } from "zod";
 import type { CdrAbout, CdrAboutResult } from "../../lib/pickers/cdr-about";
-import { type CdrAnswer, type CdrClient, CdrError, malformedAnswer } from "../cdr/client";
+import {
+  type CdrAnswer,
+  type CdrClient,
+  CdrError,
+  malformedAnswer,
+  sentenceStart,
+} from "../cdr/client";
 
 const OPTIONS_REQUEST = "OPTIONS /";
 
@@ -30,11 +36,11 @@ function describeIssue(issue: z.core.$ZodIssue, body: unknown): string {
  *
  * @throws {CdrError} `malformed-response`, naming the member that failed and never its value.
  */
-export function cdrAboutOf(answer: CdrAnswer): CdrAbout {
+export function cdrAboutOf(answer: CdrAnswer, cdr: string): CdrAbout {
   if (answer.kind === "no-content") {
     throw new CdrError(
       "malformed-response",
-      `The configured CDR answered ${OPTIONS_REQUEST} with 204 No Content, where ITS-REST defines the Options object.`,
+      `${sentenceStart(cdr)} answered ${OPTIONS_REQUEST} with 204 No Content, where ITS-REST defines the Options object.`,
       { status: 204 },
     );
   }
@@ -45,7 +51,7 @@ export function cdrAboutOf(answer: CdrAnswer): CdrAbout {
       first === undefined || first.path.length === 0
         ? "the ITS-REST Options object"
         : `the ITS-REST Options object: ${describeIssue(first, answer.body)}`;
-    throw malformedAnswer(OPTIONS_REQUEST, what, parsed.error);
+    throw malformedAnswer(cdr, OPTIONS_REQUEST, what, parsed.error);
   }
   return {
     solution: parsed.data.solution,
@@ -61,7 +67,7 @@ export function cdrAboutOf(answer: CdrAnswer): CdrAbout {
  */
 export async function readCdrAbout(client: CdrClient): Promise<CdrAboutResult> {
   try {
-    return { ok: true, about: cdrAboutOf(await client.options()) };
+    return { ok: true, about: cdrAboutOf(await client.options(), client.name) };
   } catch (error) {
     if (error instanceof CdrError) return { ok: false, problem: error.toProblem() };
     throw error;

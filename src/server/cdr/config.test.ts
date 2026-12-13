@@ -292,7 +292,7 @@ describe("getCdrConfig", () => {
     const first = getCdrConfig();
     expect(getCdrConfig()).toBe(first);
     expect((await first).baseUrl).toBe(BASE);
-    expect(Object.keys(await getCdrClient())).toEqual(["get", "queryAql", "options"]);
+    expect(Object.keys(await getCdrClient())).toEqual(["name", "get", "queryAql", "options"]);
   });
 
   it("names CDR_ITS_REST_VERSION through the version source, once per process", async () => {

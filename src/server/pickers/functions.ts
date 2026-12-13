@@ -19,7 +19,6 @@ import { readCdrAbout } from "./cdr-about";
 import { checkEhr, listEhrs, REMOTE_DISCOVERY_LIMIT } from "./ehrs";
 import { checkEpisode, listEpisodes } from "./episodes";
 import { getConfiguredPickerLimiter } from "./rate-limit";
-import { remoteProblem } from "./remote";
 import { type PickerSource, pickerCdrSchema, pickerSource } from "./source";
 
 /** Logs a failed CDR read with its kind only, never a credential, a host or a body. */
@@ -63,15 +62,7 @@ async function withSource<T extends { ok: boolean; problem?: CdrProblem }>(
     }
     return logProblem(read, requestId, { ok: false, problem });
   }
-  const result = await run(source.value);
-  const remote = source.value.remote;
-  return logProblem(
-    read,
-    requestId,
-    remote === undefined || result.ok || result.problem === undefined
-      ? result
-      : { ...result, problem: remoteProblem(result.problem, remote) },
-  );
+  return logProblem(read, requestId, await run(source.value));
 }
 
 function remoteRead(source: PickerSource) {

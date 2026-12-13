@@ -15,7 +15,7 @@ import { REMOTE_CDR_PASSWORD, REMOTE_CDR_USERNAME } from "../fixtures/stub-cdr";
 
 // The accessibility pass of every launcher page but the sample app (#29).
 const SIMULATED_ERROR = "authorize-invalid-scope";
-const SIMULATED_ERROR_LABEL = "Simulated error: Authorize: invalid_scope";
+const SIMULATED_ERROR_LABEL = "Simulated error: Authorize: the scope is refused (invalid_scope)";
 const REMOTE_BASE = `https://${STUB_HOST}:${process.env["LAUNCHER_E2E_REMOTE_CDR_PORT"] ?? ""}/rest/openehr/v1`;
 
 /** Makes every server function fail, then changes the launch type so the page's loader reruns. */
@@ -74,7 +74,7 @@ test.describe("the accessibility pass: titles of the pages that stand in for oth
   }) => {
     await breakTheLoader(page);
     await expect(page).toHaveTitle("This page could not load · SMART on openEHR launcher");
-    await expect(page.getByRole("alert")).toContainText("If Try again fails as well");
+    await expect(page.getByRole("alert")).toContainText("Press Try again first.");
     await expectNoAxeViolations(page);
     await page.unroute("**/_serverFn/**");
     await page.getByRole("button", { name: "Try again" }).click();

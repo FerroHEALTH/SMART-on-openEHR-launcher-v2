@@ -66,7 +66,7 @@ async function expectSandboxFrame(page: Page, step: string) {
   await expect(page.getByText("Simulated", { exact: true })).toBeVisible();
   await expect(
     page.getByText(
-      "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.",
+      "Synthetic data, tokens signed with sandbox keys; never use it with real patient data or against a production system.",
       { exact: true },
     ),
   ).toBeVisible();

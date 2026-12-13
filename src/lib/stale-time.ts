@@ -18,6 +18,8 @@ export const STALE_TIME = {
   pickerPractitioners: Number.POSITIVE_INFINITY,
   /** A `launch` value lives one hour, so a reused tab never hands out one near its expiry. */
   launchOutput: 10 * 60 * 1000,
+  /** The CDR of a launch is fixed by its issuer and its access token, which the key holds. */
+  launchCdr: Number.POSITIVE_INFINITY,
   /**
    * The EHR frame's view decodes one `launch` value: a refetch after the value expires would
    * replace a running app with an error.

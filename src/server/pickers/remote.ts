@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import "@tanstack/react-start/server-only";
-import { type CdrProblem, formatPersonName } from "../../lib/pickers/types";
+import { formatPersonName } from "../../lib/pickers/types";
 import type { StepDirectory } from "../authorize/steps/directory";
 import { type CdrClient, CdrError, createCdrClient, type Fetch } from "../cdr/client";
 import type { CdrConfig } from "../cdr/config";
@@ -57,28 +57,6 @@ export function remoteCdrClient(cdr: CdrConfig): CdrClient {
 }
 
 /**
- * Names a remote CDR in a picker problem: the client's messages name the configured CDR and its
- * variables, which mean nothing for a CDR the developer named.
- */
-export function remoteProblem(problem: CdrProblem, cdr: CdrConfig): CdrProblem {
-  const host = new URL(cdr.baseUrl).host;
-  const message = problem.message
-    .replaceAll("The configured CDR", `The CDR at ${host}`)
-    .replaceAll("the configured CDR", `the CDR at ${host}`)
-    .replace(
-      /Check that the CDR is running and that CDR_BASE_URL names it\./,
-      "Check that the CDR is running and that the base URL in the launch form names it.",
-    );
-  return { kind: problem.kind, message };
-}
-
-function relabel<T extends { ok: boolean; problem?: CdrProblem }>(result: T, cdr: CdrConfig): T {
-  return result.ok || result.problem === undefined
-    ? result
-    : { ...result, problem: remoteProblem(result.problem, cdr) };
-}
-
-/**
  * Returns the directory the step pages use for a launch against a CDR the developer named: the
  * fixture's practitioners, no fixture patients, and EHRs and episodes read from that CDR without
  * EHR_STATUS (docs/architecture.md section 3.12).
@@ -99,17 +77,12 @@ export function remoteStepDirectory(
       })),
     patients: async () => [],
     ehrs: async (named) =>
-      relabel(
-        named.length === 0
-          ? await listEhrs(client, await remote(), clock, REMOTE_READ)
-          : await readNamedEhrs(client, await remote(), named, clock, REMOTE_READ),
-        cdr,
-      ),
-    checkEhr: async (ehrId) =>
-      relabel(await checkEhr(client, await remote(), ehrId, clock, REMOTE_READ), cdr),
-    episodes: async (ehrId) =>
-      relabel(await listEpisodes(client, await remote(), ehrId, REMOTE_READ), cdr),
+      named.length === 0
+        ? await listEhrs(client, await remote(), clock, REMOTE_READ)
+        : await readNamedEhrs(client, await remote(), named, clock, REMOTE_READ),
+    checkEhr: async (ehrId) => await checkEhr(client, await remote(), ehrId, clock, REMOTE_READ),
+    episodes: async (ehrId) => await listEpisodes(client, await remote(), ehrId, REMOTE_READ),
     checkEpisode: async (ehrId, episodeId) =>
-      relabel(await checkEpisode(client, ehrId, episodeId, REMOTE_READ), cdr),
+      await checkEpisode(client, ehrId, episodeId, REMOTE_READ),
   };
 }

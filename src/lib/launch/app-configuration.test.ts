@@ -21,6 +21,7 @@ const LAUNCH = "eyJsYXVuY2giOnRydWV9";
 const EHR_OUTPUT: EncodedLaunch = {
   kind: "ehr",
   iss: ORIGIN,
+  discoveryUrl: `${ORIGIN}/.well-known/smart-configuration`,
   tokenUrl: `${ORIGIN}/auth/token`,
   openehrBaseUrl: `${ORIGIN}/openehr/rest/v1`,
   launch: LAUNCH,
@@ -78,6 +79,8 @@ describe("appConfigurationRows: the values each launch needs", () => {
         "launchUrl",
         "iss",
         "launch",
+        "discoveryUrl",
+        "openehrBaseUrl",
         "clientId",
         "redirectUri",
         "scope",
@@ -100,6 +103,8 @@ describe("appConfigurationRows: the values each launch needs", () => {
         "launchUrl",
         "iss",
         "launch",
+        "discoveryUrl",
+        "openehrBaseUrl",
         "clientId",
         "redirectUri",
         "scope",
@@ -122,6 +127,8 @@ describe("appConfigurationRows: the values each launch needs", () => {
         "launchUrl",
         "iss",
         "launch",
+        "discoveryUrl",
+        "openehrBaseUrl",
         "clientId",
         "redirectUri",
         "scope",
@@ -138,6 +145,7 @@ describe("appConfigurationRows: the values each launch needs", () => {
       [
         "iss",
         "discoveryUrl",
+        "openehrBaseUrl",
         "clientId",
         "redirectUri",
         "scope",
@@ -153,6 +161,7 @@ describe("appConfigurationRows: the values each launch needs", () => {
       [
         "iss",
         "discoveryUrl",
+        "openehrBaseUrl",
         "clientId",
         "redirectUri",
         "scope",
@@ -165,7 +174,16 @@ describe("appConfigurationRows: the values each launch needs", () => {
       "backend service",
       BACKEND,
       simOutput("backend-service"),
-      ["iss", "tokenUrl", "clientId", "scope", "clientAuthentication", "assertionAudience"],
+      [
+        "iss",
+        "discoveryUrl",
+        "tokenUrl",
+        "openehrBaseUrl",
+        "clientId",
+        "scope",
+        "clientAuthentication",
+        "assertionAudience",
+      ],
     ],
   ];
 
@@ -186,6 +204,8 @@ describe("appConfigurationRows: the values each launch needs", () => {
     const scope = content(rows, "scope");
     expect(scope.kind).toBe("rule");
     expect(scope.kind === "rule" && scope.text).toContain("include launch to receive");
+    // sal scopes-and-launch-context: a narrower scope than a listed one is a valid request (S2).
+    expect(scope.kind === "rule" && scope.text).toContain("or a narrower one with fewer letters");
     expect(row(rows, "scope").copyable).toBe(false);
   });
 
@@ -195,6 +215,30 @@ describe("appConfigurationRows: the values each launch needs", () => {
     expect(content(rows, "discoveryUrl")).toEqual(shown(`${SIM}/.well-known/smart-configuration`));
     const scope = content(rows, "scope");
     expect(scope.kind === "rule" && scope.text).toContain("include launch/patient");
+  });
+
+  it.each([
+    ["an EHR launch", form({ ehrIds: EHR_1, launchUrl: LAUNCH_URL }), EHR_OUTPUT, ORIGIN],
+    ["a standalone launch", form({ launchType: "standalone" }), simOutput("standalone"), SIM],
+    ["a backend service", BACKEND, simOutput("backend-service"), SIM],
+  ] as const)(
+    "gives %s the discovery URL and openEHR API base URL of its own iss (soe Service Discovery, Services)",
+    (_name, values, output, iss) => {
+      const rows = appConfigurationRows(values, output);
+      expect(content(rows, "iss")).toEqual(shown(iss));
+      expect(content(rows, "discoveryUrl")).toEqual(
+        shown(`${iss}/.well-known/smart-configuration`),
+      );
+      expect(content(rows, "openehrBaseUrl")).toEqual(shown(`${iss}/openehr/rest/v1`));
+      expect(row(rows, "openehrBaseUrl").copyable).toBe(true);
+    },
+  );
+
+  it("marks the values the encoder computes, which are out of date while the form settles", () => {
+    const rows = appConfigurationRows(BACKEND, simOutput("backend-service"));
+    expect(rows.filter((candidate) => candidate.encoded).map((candidate) => candidate.key)).toEqual(
+      ["iss", "discoveryUrl", "tokenUrl", "openehrBaseUrl", "assertionAudience"],
+    );
   });
 
   it("gives the aud of the authorization request as the openEHR base (sal app-launch, Obtain authorization code; D9)", () => {

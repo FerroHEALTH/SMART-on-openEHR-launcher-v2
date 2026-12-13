@@ -23,7 +23,7 @@ test.describe("the home page", () => {
     ).toBeVisible();
     // U2: the badge and one sentence in the header, once on the page.
     const statement =
-      "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.";
+      "Synthetic data, tokens signed with sandbox keys; never use it with real patient data or against a production system.";
     await expect(page.getByRole("banner").getByText(statement, { exact: true })).toBeVisible();
     await expect(page.getByText(statement, { exact: true })).toHaveCount(1);
     await expect(page.getByRole("banner").getByText("Sandbox", { exact: true })).toBeVisible();

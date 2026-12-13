@@ -86,7 +86,7 @@ describe("GET {iss}/auth/steps", () => {
     expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
     const html = await response.text();
     expect(html).toContain(
-      "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.",
+      "Synthetic data, tokens signed with sandbox keys; never use it with real patient data or against a production system.",
     );
     expect(html).toContain("Step 1 of 3");
     expect(html).toContain("Simulated");

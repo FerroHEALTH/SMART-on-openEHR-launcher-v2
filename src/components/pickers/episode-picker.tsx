@@ -89,9 +89,9 @@ function EpisodeSelect({
 function describeList(list: Extract<EpisodeListResult, { ok: true }>): string {
   switch (list.directory) {
     case "none":
-      return "This EHR has no directory, so it has no episodes. Type any episodeId below to use one anyway.";
+      return "This EHR has no directory, so it has no episodes. Type one in the episodeId field to use it anyway.";
     case "no-episodes-folder":
-      return `This EHR's directory has no folder at ${list.episodesPath}. Type the path of another folder below.`;
+      return `This EHR's directory has no folder at ${list.episodesPath}. Type the path of another folder in the episodeId field.`;
     case "present":
       return list.episodes.length === 0
         ? `The folder ${list.episodesPath} of this EHR's directory holds no episodes.`

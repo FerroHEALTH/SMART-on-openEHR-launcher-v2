@@ -27,10 +27,28 @@ function rows(output: EhrOutput): readonly (readonly [string, string])[] {
 
 /**
  * Renders the "Details" button and the sheet of an EHR launch: the full URL Launch opens, the
- * launch context and the encoded `launch` value.
+ * launch context and the encoded `launch` value. While `unavailable`, the values are out of date,
+ * so the button opens nothing and `describedBy` names the text that says why (WCAG 2.2 SC 4.1.2).
  */
-export function DetailsSheet({ output }: Readonly<{ output: EhrOutput }>) {
+export function DetailsSheet({
+  output,
+  unavailable = false,
+  describedBy,
+}: Readonly<{ output: EhrOutput; unavailable?: boolean; describedBy?: string }>) {
   const mobile = useIsMobile();
+  if (unavailable) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        className="h-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        aria-disabled="true"
+        aria-describedby={describedBy}
+      >
+        Details
+      </Button>
+    );
+  }
   return (
     <Sheet>
       <SheetTrigger asChild>

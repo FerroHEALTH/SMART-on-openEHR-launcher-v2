@@ -44,7 +44,6 @@ export const Route = createFileRoute("/")({
       queryClient.ensureQueryData(siteQueries.origin()),
       queryClient.ensureQueryData(remoteCdrQueries.mode()),
       queryClient.ensureQueryData(pickerQueries.practitioners()),
-      queryClient.ensureQueryData(siteQueries.endpoints()),
       queryClient.ensureQueryData(pickerQueries.cdrAbout(cdr)),
     ]);
     const values = withDefaultEhr(deps, ehrs);

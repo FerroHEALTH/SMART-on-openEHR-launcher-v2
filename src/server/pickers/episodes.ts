@@ -11,14 +11,14 @@ import type {
   PickerEpisode,
 } from "../../lib/pickers/types";
 import { type FolderAnswer, folderAnswerSchema } from "../cdr/answers";
-import { type CdrClient, CdrError, malformedAnswer } from "../cdr/client";
+import { type CdrClient, CdrError, malformedAnswer, sentenceStart } from "../cdr/client";
 import type { LaunchFixture } from "../fixture/schema";
 import { type RemoteRead, readEhrState } from "./ehrs";
 
-function noEhr(ehrId: EhrId): CdrProblem {
+function noEhr(client: CdrClient, ehrId: EhrId): CdrProblem {
   return {
     kind: "not-found",
-    message: `The configured CDR holds no EHR with ehr_id ${ehrId}, so it has no episodes. Pick another EHR.`,
+    message: `${sentenceStart(client.name)} holds no EHR with ehr_id ${ehrId}, so it has no episodes. Pick another EHR.`,
   };
 }
 
@@ -52,7 +52,7 @@ async function readDirectory(
   }
   const folder = folderAnswerSchema.safeParse(answer.body);
   if (!folder.success) {
-    throw malformedAnswer(request, "a FOLDER", folder.error);
+    throw malformedAnswer(client.name, request, "a FOLDER", folder.error);
   }
   return folder.data;
 }
@@ -83,7 +83,7 @@ export async function listEpisodes(
   try {
     const root = await readDirectory(client, ehrId, remote);
     if (root === "no-ehr") {
-      return { ok: false, problem: noEhr(ehrId) };
+      return { ok: false, problem: noEhr(client, ehrId) };
     }
     if (root === null) {
       return { ok: true, episodesPath, directory: "none", episodes: [] };
@@ -134,7 +134,7 @@ export async function checkEpisode(
   try {
     const root = await readDirectory(client, ehrId, remote);
     if (root === "no-ehr") {
-      return { ok: false, problem: noEhr(ehrId) };
+      return { ok: false, problem: noEhr(client, ehrId) };
     }
     if (root === null) {
       return { ok: true, match: "opaque", episodeId };

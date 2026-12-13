@@ -1,0 +1,6 @@
+- "What your app connects to" now says only what is simulated, what is real and which CDR serves the data; the issuer, discovery URL and openEHR API base URL moved to step 4, which shows them for the launch you chose. The strip used to show the plain issuer, which is wrong for a standalone launch or a backend service: their tokens come from a `/sim/{code}` issuer and the proxy refuses them under the plain one.
+- Step 4 adds an "openEHR API base URL" row for every launch type, and a discovery URL row for an EHR launch and a backend service.
+- CDR errors name a CDR you named by its host and never call it "the configured CDR"; the strip says "The launcher could not read the CDR's name:" before the reason.
+- Every page states the sandbox as "Synthetic data, tokens signed with sandbox keys; never use it with real patient data or against a production system.", beside the page heading.
+- Copy toasts read "Copied: " and the value's name as the page spells it; simulated error labels all read as the step, what goes wrong and, in parentheses, what your app receives.
+- For an open client, step 4's scope rule says your app may request a scope the discovery document lists or a narrower one with fewer letters, such as `patient/composition-*.rs` for `patient/composition-*.cruds`.

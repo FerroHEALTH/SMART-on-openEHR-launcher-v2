@@ -83,7 +83,7 @@ test.describe("the pickers of the launch form", () => {
     await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("Found on the CDR");
     await expect(row(page, STUB_EHR.discovered.slice(0, 8))).toContainText("No display data");
     await expect(dialog(page)).toContainText(
-      "The list shows this launcher's demo EHRs and the other EHRs it finds on the CDR, up to 200. An EHR left out of AQL results (is_queryable is false) is not listed; add it by its ehr_id below.",
+      "The list shows this launcher's demo EHRs and the other EHRs it finds on the CDR, up to 200. An EHR left out of AQL results (is_queryable is false) is not listed; add it by typing its id in the ehr_id field.",
     );
     await expectNoAxeViolations(page);
   });
