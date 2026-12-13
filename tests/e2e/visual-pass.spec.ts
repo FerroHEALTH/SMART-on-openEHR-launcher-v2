@@ -85,7 +85,8 @@ test.describe("the visual pass (#193)", () => {
       // The registration opens in place in step 1 and adds no heading of its own.
       await page.getByRole("radio", { name: "Registered client" }).click();
       await expect(page.getByRole("textbox", { name: "Client id" })).toBeVisible();
-      await expect(page.getByRole("heading", { level: 2 })).toHaveCount(steps.length);
+      // "What your app connects to" is the one h2 above the steps (U1).
+      await expect(page.getByRole("heading", { level: 2 })).toHaveCount(steps.length + 1);
       expectLevelsInOrder(await headingLevels(page));
       await expectNoAxeViolations(page);
     });

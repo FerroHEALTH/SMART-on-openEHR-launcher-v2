@@ -11,6 +11,7 @@ import { SERVER_ROUTES } from "../fixtures/server-routes";
 
 const manifestSchema = z.object({
   name: z.string(),
+  description: z.string(),
   start_url: z.string(),
   icons: z.array(z.object({ src: z.string(), sizes: z.string(), type: z.string() })).min(1),
 });
@@ -38,9 +39,9 @@ test.describe("link previews and search metadata", () => {
     const meta = (key: string) =>
       page.locator(`head meta[property="${key}"], head meta[name="${key}"]`);
     const description =
-      "Launch your SMART on openEHR app against a mock authorization server and an openEHR proxy, with synthetic demo data and tokens signed with sandbox keys.";
+      "Launch your SMART on openEHR app against the simulated authorization server and the openEHR API, through the launcher's proxy, with synthetic demo data in a real openEHR CDR and tokens signed with sandbox keys.";
     const alt =
-      "SMART on openEHR launcher: a developer sandbox with a mock authorization server and an openEHR proxy.";
+      "SMART on openEHR launcher: a developer sandbox with a simulated authorization server and the openEHR API, through the launcher's proxy.";
     const expected: Record<string, string> = {
       description,
       "og:type": "website",
@@ -95,6 +96,10 @@ test.describe("link previews and search metadata", () => {
     expect(manifest.status()).toBe(200);
     const body = manifestSchema.parse(await manifest.json());
     expect(body).toMatchObject({ name: "SMART on openEHR launcher", start_url: "/" });
+    // The U2 wording of docs/architecture.md section 3.13: never "mock" on its own.
+    expect(body.description).toBe(
+      "A developer sandbox for SMART on openEHR apps, with synthetic demo data in a real openEHR CDR.",
+    );
     for (const icon of body.icons) {
       if (icon.type === "image/svg+xml") {
         expect((await request.get(`/${icon.src}`)).status()).toBe(200);

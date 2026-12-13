@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import { mutationOptions, queryOptions } from "@tanstack/react-query";
+import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import type { CdrAboutResult } from "../../lib/pickers/cdr-about";
 import { STALE_TIME } from "../../lib/stale-time";
+import { pickerKeys } from "../pickers/queries";
 import { type CheckRemoteCdrResult, type checkRemoteCdr, getRemoteCdrMode } from "./functions";
 
 /** The query keys of a CDR the developer names. */
@@ -27,14 +29,46 @@ export const remoteCdrQueries = {
 export type CheckRemoteCdrInput = Parameters<typeof checkRemoteCdr>[0]["data"];
 
 /**
- * Returns the mutation options of the compatibility check. It caches nothing: a check answers
- * for one moment and sets the sealed login cookie, so nothing is invalidated.
+ * Returns what a passed check read of the CDR's `OPTIONS /` answer, as the launch page's strip
+ * shows it; nothing for a check that failed or a CDR that names no `solution`.
+ */
+export function cdrAboutOfCheck(result: CheckRemoteCdrResult): CdrAboutResult | undefined {
+  if (result.outcome !== "passed") return undefined;
+  const { report } = result;
+  const solution = report.solution?.trim() ?? "";
+  if (solution === "") return undefined;
+  return {
+    ok: true,
+    about: {
+      solution,
+      solutionVersion: report.solutionVersion,
+      itsRestVersion: report.version,
+    },
+    remoteHost: new URL(report.baseUrl).host,
+  };
+}
+
+/**
+ * Returns the mutation options of the compatibility check. A passed check seeds the strip's read
+ * of the CDR with the `OPTIONS /` answer it already holds, so the strip does not read the CDR a
+ * second time beside the pickers; nothing else is cached or invalidated.
  */
 export function checkRemoteCdrMutation(
   run: (options: { data: CheckRemoteCdrInput }) => Promise<CheckRemoteCdrResult>,
+  queryClient: QueryClient,
 ) {
   return mutationOptions<CheckRemoteCdrResult, Error, CheckRemoteCdrInput>({
     mutationKey: remoteCdrKeys.check(),
     mutationFn: (data) => run({ data }),
+    onSuccess: (result, input) => {
+      const about = cdrAboutOfCheck(result);
+      if (about === undefined || result.outcome !== "passed") return;
+      const key = pickerKeys.cdrAbout({
+        kind: "remote",
+        auth: input.credential.kind,
+        descriptor: result.descriptor,
+      });
+      queryClient.setQueryData(key, about);
+    },
   });
 }

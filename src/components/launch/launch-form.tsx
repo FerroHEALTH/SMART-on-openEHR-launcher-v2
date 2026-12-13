@@ -11,6 +11,7 @@ import { isSafeAppUrl, type LaunchFormIssue, toLaunchRequest } from "@/lib/launc
 import { type LaunchFormValues, searchOf } from "@/lib/launch/form-values";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 import { inPageOrder } from "./choices";
+import { ConnectsToStrip } from "./connects-to-strip";
 import { copyText } from "./copy-button";
 import { launchFormOptions } from "./launch-form-options";
 import { LaunchStep } from "./launch-step";
@@ -133,23 +134,26 @@ export function LaunchForm({ initialValues }: Readonly<{ initialValues: LaunchFo
   );
 
   return (
-    <form
-      noValidate
-      aria-label="Launch options"
-      className="flex flex-col gap-10"
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void form.handleSubmit();
-      }}
-    >
-      <form.AppForm>
-        <form.FormError title="The launch options cannot be used" />
-      </form.AppForm>
-      <YourAppStep form={form} />
-      <PatientStep form={form} />
-      <SimulationStep form={form} />
-      <LaunchStep form={form} settled={settled} onRefusal={onRefusal} onFocusField={focusField} />
-    </form>
+    <>
+      <ConnectsToStrip form={form} />
+      <form
+        noValidate
+        aria-label="Launch options"
+        className="flex flex-col gap-10"
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void form.handleSubmit();
+        }}
+      >
+        <form.AppForm>
+          <form.FormError title="The launch options cannot be used" />
+        </form.AppForm>
+        <YourAppStep form={form} />
+        <PatientStep form={form} />
+        <SimulationStep form={form} />
+        <LaunchStep form={form} settled={settled} onRefusal={onRefusal} onFocusField={focusField} />
+      </form>
+    </>
   );
 }

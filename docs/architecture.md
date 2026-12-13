@@ -2096,10 +2096,36 @@ not tell whether the data came from FerroEHR or a mock, could not find the
 values their app needed, and read the helper text as slogans. The page
 follows the design below (U1 to U4). The layout of U1 is built (#275): the
 four steps described under the launch form above, and so is the
-"Configure your app with these values" block of step 4 (U3, #269). Still
-to come are the "What your app connects to" strip and the U2 wording
-(#268) and the helper text of U4 (#270). No specification governs the layout or the
-wording: our own design.
+"Configure your app with these values" block of step 4 (U3, #269). The
+"What your app connects to" strip and the U2 wording of the head
+description, the link preview and the manifest are built (#268), as
+described under "The strip" below. Still to come is the helper text of U4
+(#270). No specification governs the layout or the wording: our own
+design.
+
+- **The strip, as built (#268).** A `section` under its own `h2`, above
+  step 1 inside `main`, in two groups that sit side by side from the `lg`
+  breakpoint: "Sign-in and consent, simulated by this launcher" with the
+  issuer and the discovery URL, and "Data, synthetic demo data in a real
+  openEHR CDR, through the launcher's proxy" with the openEHR API base URL
+  (`{origin}/openehr/rest/v1`, the discovery document's
+  `services["org.openehr.rest"].baseUrl`) and the CDR. Each group is a
+  `dl`; each URL has a copy button. The URLs are those of the plain issuer,
+  built on the server from `LAUNCHER_ORIGIN`. The CDR row shows the
+  `solution` and `solution_version` of the CDR's `OPTIONS /` answer
+  (`its-rest operations/options.yaml`), its ITS-REST release, and whether it
+  is the configured CDR or the CDR the developer checked under "More
+  options" (named by its host). The read goes through the picker's CDR
+  source (`describePickerCdr`), so a CDR the developer names keeps its
+  SSRF guards, its sealed login and its rate limit, and the configured CDR
+  its per-address limit. A passed check already holds the checked CDR's
+  `OPTIONS /` answer, so it seeds the strip and the strip does not read
+  that CDR a second time beside the pickers. An answer without `solution`, or one that does not
+  parse, and a CDR that does not answer show what happened ("The CDR did
+  not answer OPTIONS: …") with an icon and "Try again", never a guessed or
+  empty name. The strip reads the CDR from the form, since a checked CDR's
+  sealed descriptor never enters the URL. At 1280 by 800 it takes under a
+  third of the viewport and leaves step 1 in view.
 
 - **One page: a strip and four steps (U1).** Under the title and the
   one-sentence sandbox statement, the page reads top to bottom:

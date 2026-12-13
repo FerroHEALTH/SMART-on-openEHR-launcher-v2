@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useStore } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
 import { withForm } from "@/components/form/app-form";
@@ -85,12 +85,8 @@ export const CdrSection = withForm({
     const [secret, setSecret] = useState("");
     const id = useId();
     const run = useServerFn(checkRemoteCdr);
-    const check = useMutation({
-      ...checkRemoteCdrMutation(run),
-      onSuccess: (result) => {
-        form.setFieldValue("cdrDescriptor", result.outcome === "passed" ? result.descriptor : "");
-      },
-    });
+    const queryClient = useQueryClient();
+    const check = useMutation(checkRemoteCdrMutation(run, queryClient));
     const authChoices = sessionMode ? AUTH_CHOICES : AUTH_CHOICES.slice(0, 1);
     const changed = () => {
       form.setFieldValue("cdrDescriptor", "");
@@ -182,7 +178,17 @@ export const CdrSection = withForm({
               type="button"
               variant="outline"
               disabled={cdrUrl.trim() === "" || check.isPending}
-              onClick={() => check.mutate(input())}
+              onClick={() =>
+                check.mutate(input(), {
+                  // Runs after the factory's onSuccess has seeded the strip's read of this CDR.
+                  onSuccess: (result) => {
+                    form.setFieldValue(
+                      "cdrDescriptor",
+                      result.outcome === "passed" ? result.descriptor : "",
+                    );
+                  },
+                })
+              }
             >
               {check.isPending ? <Spinner aria-hidden="true" /> : null}
               Check the CDR

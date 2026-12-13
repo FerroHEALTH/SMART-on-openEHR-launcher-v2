@@ -61,7 +61,7 @@ export type CsrfDecider = "sec-fetch-site" | "origin" | "referer" | "none";
 export type FetchSite = "same-origin" | "same-site" | "cross-site" | "none";
 
 /** The picker reads that log a failed CDR read. */
-export type PickerRead = "ehr-list" | "ehr-check" | "episode-list" | "episode-check";
+export type PickerRead = "ehr-list" | "ehr-check" | "episode-list" | "episode-check" | "cdr-about";
 
 /**
  * Every event the server logs, each with its own closed set of fields.

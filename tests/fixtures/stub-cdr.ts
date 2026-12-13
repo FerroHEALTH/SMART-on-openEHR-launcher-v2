@@ -168,8 +168,11 @@ export interface StubCdr {
   answer(method: string, path: string, authorization: string | undefined): StubAnswer;
   /** Makes the next request whose path starts with `prefix` answer 500. */
   failNext(prefix: string): void;
-  /** Makes the next request {@link StubCdr.handle} gets below `prefix` answer `answer`. */
-  answerNext(prefix: string, answer: StubAnswer): void;
+  /**
+   * Makes the next request {@link StubCdr.handle} gets below `prefix`, with `method` when one is
+   * given, answer `answer`.
+   */
+  answerNext(prefix: string, answer: StubAnswer, method?: string): void;
   /** Answers a request with the ITS-REST resources the proxy forwards to, recording it. */
   handle(request: StubRequest): StubAnswer;
   /** Every request {@link StubCdr.handle} received, oldest first. */
@@ -248,7 +251,7 @@ export function createStubCdr(
   locationBase = "/rest/openehr/v1",
 ): StubCdr {
   const armed: string[] = [];
-  const scripted: { prefix: string; answer: StubAnswer }[] = [];
+  const scripted: { prefix: string; answer: StubAnswer; method: string | undefined }[] = [];
   const received: StubRequest[] = [];
   const notFound = () => json(404, { type: "about:blank", title: "Not Found", status: 404 });
   const self: StubCdr = {
@@ -258,7 +261,11 @@ export function createStubCdr(
       if (request.headers["authorization"] !== expectedAuthorization) {
         return json(401, { type: "about:blank", title: "Unauthorized", status: 401 });
       }
-      const next = scripted.findIndex((entry) => request.path.startsWith(entry.prefix));
+      const next = scripted.findIndex(
+        (entry) =>
+          request.path.startsWith(entry.prefix) &&
+          (entry.method === undefined || entry.method === request.method),
+      );
       if (next >= 0) {
         const [entry] = scripted.splice(next, 1);
         if (entry !== undefined) return entry.answer;
@@ -359,8 +366,8 @@ export function createStubCdr(
     failNext(prefix) {
       armed.push(prefix);
     },
-    answerNext(prefix, answer) {
-      scripted.push({ prefix, answer });
+    answerNext(prefix, answer, method) {
+      scripted.push({ prefix, answer, method });
     },
     answer(method, path, authorization) {
       if (authorization !== expectedAuthorization) {

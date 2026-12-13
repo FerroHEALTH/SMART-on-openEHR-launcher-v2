@@ -1,7 +1,7 @@
 {
   "name": "SMART on openEHR launcher",
   "short_name": "openEHR launcher",
-  "description": "A developer sandbox for SMART on openEHR apps, with synthetic demo data only.",
+  "description": "A developer sandbox for SMART on openEHR apps, with synthetic demo data in a real openEHR CDR.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",
