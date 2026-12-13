@@ -3,6 +3,7 @@
 
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { CopyButton } from "@/components/launch/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -19,7 +20,6 @@ import {
 import type { EhrId } from "@/lib/launch/ids";
 import { type EhrSort, type EhrSortKey, shortEhrId } from "@/lib/pickers/ehr-browse";
 import { formatPersonName, type PickerEhr } from "@/lib/pickers/types";
-import { CopyButton } from "./copy-button";
 import { ehrLabel, SEX_LABEL } from "./ehr-labels";
 import { EhrStatusBadges } from "./ehr-status-badges";
 import { PatientAge, PatientNameLines } from "./patient-cells";
@@ -162,11 +162,7 @@ function EhrRow({
         <span className="inline-flex items-center gap-1">
           <code className="font-mono text-xs">{shortEhrId(ehr.ehrId)}</code>{" "}
           <span className="sr-only">(full ehr_id {ehr.ehrId})</span>
-          <CopyButton
-            value={ehr.ehrId}
-            label={`Copy the ehr_id of ${name ?? `EHR ${ehr.ehrId}`}`}
-            done="ehr_id copied"
-          />
+          <CopyButton value={ehr.ehrId} what={`ehr_id of ${name ?? `EHR ${ehr.ehrId}`}`} />
         </span>
       </TableCell>
       <TableCell className="whitespace-normal">
