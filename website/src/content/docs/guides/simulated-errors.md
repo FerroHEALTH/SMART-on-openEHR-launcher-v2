@@ -6,8 +6,8 @@ description: Make one step of a launch fail on purpose, and the exact error each
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-The "Simulated error" select on the launch form makes the launcher fail one
-step on purpose, so you can see how your app handles the error. Each option
+The "Simulated error" select in step 3, Simulation, makes the launcher fail
+one step on purpose, so you can see how your app handles the error. Each option
 produces the error the specification defines for its case, and only in the
 launch that chose it. The design is in
 [`docs/architecture.md`](https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/blob/main/docs/architecture.md), section 3.9.
@@ -25,13 +25,17 @@ launch that chose it. The design is in
 
 ## The options
 
+The select groups the options by step: **Authorize step**, **Token step**
+and **Proxy requests**. Each label names the step, what goes wrong and, in
+parentheses, what your app receives.
+
 | Form label | Option value | Step | What your app gets |
 |---|---|---|---|
 | None: a normal launch | (none) | | a normal launch |
-| Authorize: the client is not recognised | `authorize-invalid-client` | authorize | a 400 launcher page that names `client_id`; no redirect to your app |
-| Authorize: invalid_scope | `authorize-invalid-scope` | authorize | a redirect to your redirect URI with `error=invalid_scope` and your `state` |
-| Authorize: the redirect URI does not match | `authorize-invalid-redirect-uri` | authorize | a 400 launcher page that names `redirect_uri`; no redirect to your app |
-| Token: invalid_client | `token-invalid-client` | code exchange, or the client credentials grant | `invalid_client`: 401 with `WWW-Authenticate: Basic` when your client sent HTTP Basic, else 400. The code stays unspent. |
+| Authorize: client_id is not recognised (error page, no redirect) | `authorize-invalid-client` | authorize | a 400 launcher page that names `client_id`; no redirect to your app |
+| Authorize: the scope is refused (invalid_scope) | `authorize-invalid-scope` | authorize | a redirect to your redirect URI with `error=invalid_scope` and your `state` |
+| Authorize: redirect_uri does not match (error page, no redirect) | `authorize-invalid-redirect-uri` | authorize | a 400 launcher page that names `redirect_uri`; no redirect to your app |
+| Token: the client fails to authenticate (invalid_client) | `token-invalid-client` | code exchange, or the client credentials grant | `invalid_client`: 401 with `WWW-Authenticate: Basic` when your client sent HTTP Basic, else 400. The code stays unspent. |
 | Token: the refresh token has expired (invalid_grant) | `token-expired-refresh-token` | refresh | the code exchange succeeds; each refresh answers 400 `invalid_grant`. The refresh token is not spent and its family is not revoked. |
 | Proxy: the access token is invalid (invalid_token) | `request-invalid-token` | every proxy call | 401 `invalid_token` |
 | Proxy: the access token has expired (invalid_token) | `request-expired-token` | every proxy call | 401 `invalid_token` |

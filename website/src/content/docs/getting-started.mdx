@@ -16,16 +16,19 @@ everything in it as public.
 
 <WhoCallsWhom />
 
+![The strip "What your app connects to": Sign-in and consent "simulated by this launcher", Data "synthetic demo data in a real openEHR CDR, through the launcher's proxy", and CDR "stub (version not reported; ITS-REST 1.1.0; configured for this launcher)". It shows no URL.](../../assets/quick-start/connects-to-1280.png)
+
 The launch page opens with **What your app connects to**, which says the
 same as the diagram: sign-in and consent are simulated by this launcher, and
 the data is synthetic demo data in a real openEHR CDR, reached through the
 launcher's proxy. The strip names the CDR by the name and version the CDR
 reports in its answer to `OPTIONS /`. On the public instance that CDR is the
-FerroEHR sandbox CDR.
+FerroEHR sandbox CDR. The screenshot comes from a local run against a stub
+CDR, which reports its name as `stub` and no version.
 
-Use the strip to see what is simulated and what is real. Take the values
-your app is configured with from step 4, **Configure your app with these
-values**, which follows the launch type you pick.
+Use the strip to see what is simulated and what is real. The strip shows no
+URL. Take the values your app is configured with from step 4, **Configure
+your app with these values**, which follows the launch type you pick.
 
 The page then reads top to bottom in four steps: **1 Your app**, **2 Patient
 and user**, **3 Simulation** and **4 Launch**. The screenshots on this page
@@ -99,7 +102,7 @@ with `iss` and `launch`.
 
 ### 4 Launch
 
-![Step 4, Launch, for an EHR launch: the block "Configure your app with these values" with the rows Launch URL, iss, launch, client_id, redirect_uri, scope, aud, PKCE and Client authentication, then the Launch and "Launch the sample app" buttons, the status "Ready. Practitioner EHR launch, open client." and a Details button.](../../assets/quick-start/launch-ehr-1280.png)
+![Step 4, Launch, for an EHR launch: the block "Configure your app with these values" with the rows Launch URL, iss, launch, Discovery URL, openEHR API base URL, client_id, redirect_uri, scope, aud, PKCE and Client authentication, then the Launch and "Launch the sample app" buttons, the status "Ready. Practitioner EHR launch, open client." and a Details button.](../../assets/quick-start/launch-ehr-1280.png)
 
 Configure your app with the rows of **Configure your app with these
 values**. Each value has a copy button.
@@ -109,10 +112,12 @@ values**. Each value has a copy button.
 | Launch URL | The URL **Launch** opens, with `iss` and `launch` added. |
 | `iss` | Your app reads `{iss}/.well-known/smart-configuration` from it. |
 | `launch` | Your app sends it back in the authorization request. |
+| Discovery URL | `{iss}/.well-known/smart-configuration`, where your app reads the authorization and token endpoints. |
+| openEHR API base URL | `{iss}/openehr/rest/v1`, the launcher's proxy. Your app sends its openEHR calls here with the access token. Discovery names it in `services["org.openehr.rest"].baseUrl`. |
 | `client_id` | An open client sends any value; a registered client sends its **Client id**. |
 | `redirect_uri` | An open client sends its own https or loopback URL; a registered client sends one of its **Redirect URIs** exactly. Your app sends the same value to the token endpoint. |
 | `scope` | Include `launch` to receive the launch context. |
-| `aud` | The openEHR API base URL, sent in the authorization request. |
+| `aud` | The openEHR API base URL, sent in the authorization request. The launcher accepts the issuer as well. |
 | PKCE | Send `code_challenge` with `code_challenge_method` `S256`, then `code_verifier` to the token endpoint. |
 | Client authentication | None for a public client, `client_secret_basic` or `private_key_jwt` for a confidential one. |
 
@@ -142,12 +147,13 @@ opens your app.
 
 ### 4 Launch
 
-![Step 4, Launch, for a standalone launch: the block "Configure your app with these values" with the rows iss and Discovery URL, both long /sim/ URLs, then client_id, redirect_uri, scope, aud, PKCE and Client authentication, a "Launch the sample app" button and the status "Ready. Practitioner standalone launch, open client."](../../assets/quick-start/launch-standalone-1280.png)
+![Step 4, Launch, for a standalone launch: the block "Configure your app with these values" with the rows iss, Discovery URL and openEHR API base URL, all long /sim/ URLs, then client_id, redirect_uri, scope, aud, PKCE and Client authentication, a "Launch the sample app" button and the status "Ready. Practitioner standalone launch, open client."](../../assets/quick-start/launch-standalone-1280.png)
 
 | Row | What your app does with it |
 |---|---|
 | `iss` | A `/sim/{code}` URL that carries the options you set. Enter it in your app as the server to connect to. |
 | Discovery URL | `{iss}/.well-known/smart-configuration`, where your app starts the authorization. |
+| openEHR API base URL | `{iss}/openehr/rest/v1`, the launcher's proxy under the `/sim/{code}` issuer. Your app sends its openEHR calls here with the access token. |
 | `client_id` | As for an EHR launch. |
 | `redirect_uri` | As for an EHR launch. |
 | `scope` | Include `launch/patient` to choose an EHR and receive its `ehrId`. |
@@ -160,15 +166,17 @@ The copy button of the `iss` row checks the form first, so it copies the
 issuer or shows each problem on its field. When you change a field, copy
 the `iss` again, since it carries the options.
 
-A backend service works the same way, with the rows `iss`, token URL,
-`client_id`, `scope`, client authentication and client assertion `aud`
+A backend service works the same way, with the rows `iss`, Discovery URL,
+Token URL, openEHR API base URL, `client_id`, `scope`, Client
+authentication and Client assertion `aud`
 ([Launch your app](../guides/launch-your-app/)).
 
 ## Call the openEHR API
 
-Your app reads the openEHR API base URL from
-`services["org.openehr.rest"].baseUrl` in discovery and calls it with its
-access token. Check discovery and the proxy from a terminal:
+Step 4 shows the openEHR API base URL of every launch type. Your app can
+also read it from `services["org.openehr.rest"].baseUrl` in discovery. It
+calls that URL with its access token. Check discovery and the proxy from a
+terminal:
 
 ```sh
 curl https://launch.ferrohealth.eu/.well-known/smart-configuration

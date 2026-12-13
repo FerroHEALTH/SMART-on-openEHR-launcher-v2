@@ -450,7 +450,7 @@ test.describe("the pickers of the launch form", () => {
     await page.goto(PAGE);
     await openDialog(page);
     await dialog(page).getByRole("button", { name: "Copy the ehr_id of Lotte Brandsma" }).click();
-    await expect(page.getByText("ehr_id copied")).toBeVisible();
+    await expect(page.getByText("Copied: ehr_id of Lotte Brandsma.")).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(STUB_EHR.active);
   });
 
