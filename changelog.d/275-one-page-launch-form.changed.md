@@ -1,1 +1,0 @@
-- The launch page is one page in four numbered steps, "Your app", "Patient and user", "Simulation" and "Launch", in place of the "Launch" and "Client registration" tabs. A registered client's fields open in place under the client mode, and your app's launch URL is entered in step 1.

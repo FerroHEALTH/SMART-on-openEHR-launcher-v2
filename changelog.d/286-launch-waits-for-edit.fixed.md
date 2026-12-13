@@ -1,1 +1,0 @@
-- A launch right after an edit now always carries the options the form shows. While an edit is being encoded, Launch, "Launch the sample app", the `iss` copy button and the other copy buttons of computed values are unavailable, and the status line says they wait for the update.

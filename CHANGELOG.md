@@ -10,6 +10,33 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
+### Added
+
+- The launch page opens with "What your app connects to": sign-in and consent are simulated by this launcher, and the data is synthetic demo data in a real openEHR CDR reached through the launcher's proxy, with the CDR named from its own `OPTIONS /` answer (openEHR ITS-REST System API). When the CDR does not answer, the page says so instead of naming one. The head description, the link preview and the manifest no longer call the authorization server a mock (#268, #289).
+- Step 4 of the launch page lists every value your app is configured with for the chosen launch, under "Configure your app with these values": the launch URL, `iss` and `launch` of an EHR launch, the `iss` and discovery URL of a standalone launch, the token URL of a backend service, and the `client_id`, `redirect_uri`, `scope`, `aud`, PKCE and client authentication rules, each value with a copy button and a value that cannot be computed yet with what is missing. The issuer field and its Copy button are gone, and the Details sheet of an EHR launch keeps the full launch URL, the launch context and the `launch` value (#269).
+
+### Changed
+
+- Every page states the sandbox once, in its header, as one sentence beside a "Sandbox" badge, and the footer no longer repeats it. Helper text that repeated its label is cut, and the open-client checklist in step 1 is gone, since "Configure your app with these values" in step 4 lists the same rules (#270).
+- The quick start follows the launch page from top to bottom, once for an EHR launch and once for a standalone launch, and names each value your app is configured with. The documentation home page and the quick start show a diagram of who calls whom, marking the simulated authorization server and the real proxy and openEHR CDR (#272).
+- The launch page is one page in four numbered steps, "Your app", "Patient and user", "Simulation" and "Launch", in place of the "Launch" and "Client registration" tabs. A registered client's fields open in place under the client mode, and your app's launch URL is entered in step 1 (#275).
+- Step 4 adds an "openEHR API base URL" row for every launch type, and a discovery URL row for an EHR launch and a backend service (#289).
+- CDR errors name a CDR you named by its host and never call it "the configured CDR"; the strip says "The launcher could not read the CDR's name:" before the reason (#289).
+- Every page states the sandbox as "Synthetic data, tokens signed with sandbox keys; never use it with real patient data or against a production system.", beside the page heading (#289).
+- Copy toasts read "Copied: " and the value's name as the page spells it; simulated error labels all read as the step, what goes wrong and, in parentheses, what your app receives (#289).
+- For an open client, step 4's scope rule says your app may request a scope the discovery document lists or a narrower one with fewer letters, such as `patient/composition-*.rs` for `patient/composition-*.cruds` (#289).
+- Copying an ehr_id in the EHR picker announces "Copied: ehr_id of" and the patient's name, as every other copy button does, instead of "ehr_id copied" (#294).
+
+### Fixed
+
+- The launch form names its preset button "Apply Person access (EHDS)" under a "Presets" legend, and the status under it always says which preset the form holds, starting with "No preset applied.", so a practitioner EHR launch no longer reads as if the EHDS preset were applied (#271).
+- Following "Launch the sample app" right after you change an option no longer takes you back to the launch form: the form's delayed write of the options to the page URL no longer overrides the link you followed (#283).
+- A launch right after an edit now always carries the options the form shows. While an edit is being encoded, Launch, "Launch the sample app", the `iss` copy button and the other copy buttons of computed values are unavailable, and the status line says they wait for the update (#286).
+- The sample app names the CDR your launch uses when it says where the proxy forwards a call: the configured CDR, or the CDR you named with its host. Picker help text names the field it points at instead of saying "below" (#288).
+- The sample app names the CDR a launch uses only after the server verifies the access token with the proxy's own check, so it never names a CDR the proxy would refuse, and it says the launcher cannot tell which CDR where the proxy would answer `invalid_token`. The proxy now refuses a token that names a CDR of your own under a `/sim/{code}` issuer whose launch names the configured CDR. A CDR whose `OPTIONS /` answer carries a control or bidirectional formatting character in its name or version is refused as a malformed response, in the launch page's strip and in the compatibility check (#295).
+
 ## [0.7.0] - 2026-12-12
 
 ### Added
@@ -198,7 +225,8 @@ Pull requests add fragments under `changelog.d/`; the release cut folds them in.
 - Every server route answers a method it does not support with 405 and an `Allow` header, and a method HTTP does not define with 501, instead of the launcher's HTML page with 200; `HEAD` answers as `GET` without content, and `OPTIONS` answers 204 with `Allow`, plus a CORS preflight on discovery, the key set, the style document and the token endpoint (RFC 9110 §9.1, §9.3.2, §9.3.7, §15.5.6).
   A `GET` of the token endpoint gets the same plain-text 405 as every other route, in place of a JSON body (#87).
 
-[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2/compare/v0.4.0...v0.5.0

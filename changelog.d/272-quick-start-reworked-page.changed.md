@@ -1,1 +1,0 @@
-- The quick start follows the launch page from top to bottom, once for an EHR launch and once for a standalone launch, and names each value your app is configured with. The documentation home page and the quick start show a diagram of who calls whom, marking the simulated authorization server and the real proxy and openEHR CDR.

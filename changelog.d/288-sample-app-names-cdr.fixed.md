@@ -1,1 +1,0 @@
-- The sample app names the CDR your launch uses when it says where the proxy forwards a call: the configured CDR, or the CDR you named with its host. Picker help text names the field it points at instead of saying "below".
