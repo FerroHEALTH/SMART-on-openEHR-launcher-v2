@@ -103,6 +103,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "Cadasto B.V."
 SPDX-License-Identifier = "Apache-2.0"
 
+# Screenshots of the launcher's own pages in the documentation site, taken from
+# a local run against the stub CDR with synthetic data only.
+[[annotations]]
+path = "website/src/assets/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "Cadasto B.V."
+SPDX-License-Identifier = "Apache-2.0"
+
 # shadcn/ui components and the hooks and helpers its CLI writes, generated
 # from the shadcn registry (MIT) and then owned in this repository. They carry
 # no header, so a `shadcn add --overwrite` update stays a clean diff.

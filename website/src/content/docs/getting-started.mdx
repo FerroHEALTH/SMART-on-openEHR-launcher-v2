@@ -1,0 +1,189 @@
+---
+title: Quick start
+description: Launch the sample app, then your own app with an EHR launch and a standalone launch, reading the launch page from top to bottom.
+---
+
+{/* SPDX-FileCopyrightText: Cadasto B.V. */}
+{/* SPDX-License-Identifier: Apache-2.0 */}
+
+import WhoCallsWhom from "../../components/WhoCallsWhom.astro";
+
+The public instance at [launch.ferrohealth.eu](https://launch.ferrohealth.eu) needs no account and
+no setup. Other developers share the instance and its CDR, so treat
+everything in it as public.
+
+## What your app talks to
+
+<WhoCallsWhom />
+
+The launch page opens with **What your app connects to**, which says the
+same as the diagram: sign-in and consent are simulated by this launcher, and
+the data is synthetic demo data in a real openEHR CDR, reached through the
+launcher's proxy. The strip names the CDR by the name and version the CDR
+reports in its answer to `OPTIONS /`. On the public instance that CDR is the
+FerroEHR sandbox CDR.
+
+Use the strip to see what is simulated and what is real. Take the values
+your app is configured with from step 4, **Configure your app with these
+values**, which follows the launch type you pick.
+
+The page then reads top to bottom in four steps: **1 Your app**, **2 Patient
+and user**, **3 Simulation** and **4 Launch**. The screenshots on this page
+come from a local run at 1280 px wide, so their URLs start with
+`http://localhost:3000`. On the public instance they start with
+`https://launch.ferrohealth.eu`.
+
+## Launch the sample app
+
+1. Open [launch.ferrohealth.eu](https://launch.ferrohealth.eu). The page is set to a practitioner
+   EHR launch of the bundled sample app.
+2. In step 4, press **Launch the sample app**. The sample app opens in a new
+   tab with `iss` and `launch`, as an EHR would open your app.
+3. Sign in as one of the synthetic practitioners and allow the requested
+   scopes. Each of these screens says it is a simulation.
+4. The sample app lands on its overview. Its menu shows each part of the
+   launch:
+   - **Try the API:** calls through the proxy to the CDR, with the answer
+     and any RFC 6750 challenge.
+   - **Tokens:** the access token, the `id_token` and the refresh token,
+     decoded and checked against the key set.
+   - **Context:** the user, the EHR and the episode of the launch.
+   - **Server:** the CDR, the SMART configuration and the token response.
+
+## An EHR launch of your own app
+
+In an EHR launch the launcher plays the EHR: it opens your app's launch URL
+with `iss` and `launch`.
+
+### 1 Your app
+
+![Step 1, Your app, for a practitioner EHR launch: the Presets button "Apply Person access (EHDS)" with "No preset applied.", the Launch type "Practitioner EHR launch", Your app's launch URL "https://app.example.test/launch", the Client mode "Open client" and PKCE "Required (S256)".](../../assets/quick-start/your-app-ehr-1280.png)
+
+1. Under **Launch type**, choose **Practitioner EHR launch**, or **Patient
+   portal launch** for a patient who signs in.
+2. Under **Your app's launch URL**, enter the URL the EHR opens. It must be
+   `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`. Left empty,
+   the launch opens the sample app.
+3. Under **Client mode**, choose **Open client** to accept any `client_id`
+   as a public client, or **Registered client** to register yours. A
+   registered client shows its fields in place: **Client type** (**Public**,
+   **Confidential with a client secret** or **Confidential with a signed
+   JWT**), **Client id**, **Redirect URIs**, **Allowed scopes**, and the
+   **Client secret** or the **JWKS URL** or **JWKS**.
+4. Under **PKCE**, keep **Required (S256)**, or choose **Optional for a
+   confidential client**.
+
+### 2 Patient and user
+
+![Step 2, Patient and user: the EHR "Lotte Brandsma" with a Browse EHRs button, Practitioners set to "Any practitioner", and Episode set to "Ask during the launch".](../../assets/quick-start/patient-and-user-1280.png)
+
+1. Under **EHR**, keep the EHR the page picked or press **Browse EHRs**. An
+   EHR launch opens exactly one EHR, which your app receives as `ehrId`.
+2. Under **Practitioners**, keep **Any practitioner** to choose at the
+   sign-in screen, or pick the ones it offers.
+3. Under **Episode**, keep **Ask during the launch**, pick one of the EHR's
+   episodes, or open **Type an episode path**.
+
+### 3 Simulation
+
+![Step 3, Simulation: switches for "Open the app in the simulated EHR frame", "Skip the sign-in screen" and "Skip the consent screen", the Simulated error "None: a normal launch", and a More options fold.](../../assets/quick-start/simulation-1280.png)
+
+- **Open the app in the simulated EHR frame** opens your app inside a page
+  that plays the EHR, with **Show the patient banner in the EHR frame**.
+- **Skip the sign-in screen** needs exactly one practitioner picked in
+  step 2. **Skip the consent screen** grants the requested scopes.
+- **Simulated error** stays at **None: a normal launch** unless you want one
+  step to fail on purpose ([Simulated errors](../guides/simulated-errors/)).
+- **More options** holds the **Access token lifetime in seconds** and the
+  choice of CDR.
+
+### 4 Launch
+
+![Step 4, Launch, for an EHR launch: the block "Configure your app with these values" with the rows Launch URL, iss, launch, client_id, redirect_uri, scope, aud, PKCE and Client authentication, then the Launch and "Launch the sample app" buttons, the status "Ready. Practitioner EHR launch, open client." and a Details button.](../../assets/quick-start/launch-ehr-1280.png)
+
+Configure your app with the rows of **Configure your app with these
+values**. Each value has a copy button.
+
+| Row | What your app does with it |
+|---|---|
+| Launch URL | The URL **Launch** opens, with `iss` and `launch` added. |
+| `iss` | Your app reads `{iss}/.well-known/smart-configuration` from it. |
+| `launch` | Your app sends it back in the authorization request. |
+| `client_id` | An open client sends any value; a registered client sends its **Client id**. |
+| `redirect_uri` | An open client sends its own https or loopback URL; a registered client sends one of its **Redirect URIs** exactly. Your app sends the same value to the token endpoint. |
+| `scope` | Include `launch` to receive the launch context. |
+| `aud` | The openEHR API base URL, sent in the authorization request. |
+| PKCE | Send `code_challenge` with `code_challenge_method` `S256`, then `code_verifier` to the token endpoint. |
+| Client authentication | None for a public client, `client_secret_basic` or `private_key_jwt` for a confidential one. |
+
+Press **Launch** when the status line says "Ready.". If it lists problems,
+each one is a button that takes you to its field. **Details** shows the full
+launch URL, the decoded launch context and the `launch` value.
+
+## A standalone launch of your own app
+
+In a standalone launch your app starts on its own and asks the launcher for
+its context in the scope.
+
+### 1 Your app
+
+![Step 1, Your app, for a practitioner standalone launch: the Launch type "Practitioner standalone launch", with no launch URL field, the Client mode "Open client" and PKCE "Required (S256)".](../../assets/quick-start/your-app-standalone-1280.png)
+
+1. Under **Launch type**, choose **Practitioner standalone launch** or
+   **Patient standalone launch**. A standalone launch has no launch URL.
+2. Set **Client mode** and **PKCE** as for an EHR launch.
+
+### 2 Patient and user, and 3 Simulation
+
+Under **EHRs**, pick the EHRs the launch offers. With none picked, your app
+gets no EHR in context. **Practitioners** and **Episode** work as in an EHR
+launch. Step 3 has the same choices without the EHR frame, since no EHR
+opens your app.
+
+### 4 Launch
+
+![Step 4, Launch, for a standalone launch: the block "Configure your app with these values" with the rows iss and Discovery URL, both long /sim/ URLs, then client_id, redirect_uri, scope, aud, PKCE and Client authentication, a "Launch the sample app" button and the status "Ready. Practitioner standalone launch, open client."](../../assets/quick-start/launch-standalone-1280.png)
+
+| Row | What your app does with it |
+|---|---|
+| `iss` | A `/sim/{code}` URL that carries the options you set. Enter it in your app as the server to connect to. |
+| Discovery URL | `{iss}/.well-known/smart-configuration`, where your app starts the authorization. |
+| `client_id` | As for an EHR launch. |
+| `redirect_uri` | As for an EHR launch. |
+| `scope` | Include `launch/patient` to choose an EHR and receive its `ehrId`. |
+| `aud` | The openEHR API base URL under the `/sim/{code}` issuer, sent in the authorization request. |
+| PKCE | As for an EHR launch. |
+| Client authentication | As for an EHR launch. |
+
+A standalone launch has no **Launch** button: your app starts the launch.
+The copy button of the `iss` row checks the form first, so it copies the
+issuer or shows each problem on its field. When you change a field, copy
+the `iss` again, since it carries the options.
+
+A backend service works the same way, with the rows `iss`, token URL,
+`client_id`, `scope`, client authentication and client assertion `aud`
+([Launch your app](../guides/launch-your-app/)).
+
+## Call the openEHR API
+
+Your app reads the openEHR API base URL from
+`services["org.openehr.rest"].baseUrl` in discovery and calls it with its
+access token. Check discovery and the proxy from a terminal:
+
+```sh
+curl https://launch.ferrohealth.eu/.well-known/smart-configuration
+curl -i https://launch.ferrohealth.eu/openehr/rest/v1/ehr
+```
+
+The second call has no token, so the proxy answers 401 with
+`WWW-Authenticate: Bearer realm="https://launch.ferrohealth.eu/openehr/rest/v1"`.
+
+## Next
+
+- [Launch your app](../guides/launch-your-app/): every launch type, client
+  type and rule your app meets.
+- [Scopes and the proxy](../guides/scopes-and-proxy/): what to ask for.
+- [SMART on openEHR in one page](../concepts/smart-on-openehr/): the flow
+  your app runs.
+- [Run from source](../run/from-source/): run the launcher on your own
+  machine.

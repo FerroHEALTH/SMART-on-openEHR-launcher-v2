@@ -5,7 +5,7 @@
 
 # SMART on openEHR launcher
 
-**A developer sandbox for SMART on openEHR apps: launch your app against a mock authorization server and an openEHR CDR with demo data.**
+**A developer sandbox for SMART on openEHR apps: launch your app against a simulated authorization server, and read and write synthetic demo data in a real openEHR CDR through the launcher's proxy.**
 
 [Public instance](https://launch.ferrohealth.eu) ·
 [Documentation](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/) ·
@@ -59,8 +59,9 @@ its public instance [launch.smarthealthit.org](https://launch.smarthealthit.org)
 
 You pick a launch type, a client type, the scopes, an EHR, a practitioner and
 an episode, and launch your app. Your app then runs a real SMART on openEHR
-flow against the launcher's mock authorization server. It reads and writes
-demo data through the launcher's proxy to an openEHR CDR.
+flow against the launcher's simulated authorization server: the sign-in and
+consent are simulated by the launcher. It reads and writes synthetic demo
+data in a real openEHR CDR, through the launcher's proxy.
 
 The sandbox follows the specifications strictly and refuses what they
 refuse, so a bug in your app shows up here before it reaches a real EHR. It
@@ -75,17 +76,23 @@ flowchart LR
     subgraph launcher["SMART on openEHR launcher"]
         direction TB
         pages["launcher pages<br/>launch form, pickers,<br/>sign-in and consent"]
-        as["mock authorization server<br/>discovery, authorize, token,<br/>introspection, key set"]
-        proxy["proxy<br/>token and scope checks"]
+        as["SIMULATED: authorization server<br/>discovery, authorize, token,<br/>introspection, key set"]
+        proxy["REAL: proxy, the openEHR API<br/>token and scope checks"]
     end
-    cdr["openEHR CDR<br/>demo data"]
+    cdr["REAL: openEHR CDR<br/>synthetic demo data"]
     dev -- "launch options" --> pages
     pages -- "launch URL with iss and launch" --> app
-    app -- "discovery, authorize, token" --> as
+    app -. "simulated: discovery, authorize, token" .-> as
     as -- "sign-in, consent, pickers" --> pages
-    app -- "Bearer token, ITS-REST and AQL" --> proxy
-    proxy -- "the launcher's CDR credential" --> cdr
+    app -- "real: Bearer token, ITS-REST and AQL" --> proxy
+    proxy -- "real: the launcher's CDR credential" --> cdr
 ```
+
+In words: your app calls the launcher's simulated authorization server for
+discovery, authorize and token, and the launcher shows the simulated sign-in
+and consent. Your app then calls the proxy, which is real: it checks the
+token and its scopes and forwards each allowed ITS-REST or AQL call to a real
+openEHR CDR that holds synthetic demo data.
 
 ## What you can test
 
@@ -119,18 +126,22 @@ issuer or the `launch` value, so every launch setup is a link you can share.
 4. The sample app shows the token response, the launch context, the decoded
    tokens checked against the key set, and its calls through the proxy.
 
-To launch your own app, enter its launch URL in step 1 of the launch form
-and press **Launch** in step 4. For a standalone launch, pick a standalone
-launch type and copy the issuer step 4 shows into your app. Every issuer serves its
-discovery document at `{iss}/.well-known/smart-configuration`.
+To launch your own app, enter its launch URL in step 1, **Your app**, and
+press **Launch** in step 4. For a standalone launch, pick a standalone launch
+type in step 1. Step 4 opens with **Configure your app with these values**:
+every value your app is configured with, for the launch type you picked,
+each with a copy button. A standalone launch's `iss` is a `/sim/{code}` URL
+that carries the options you set, and serves its discovery document at
+`{iss}/.well-known/smart-configuration`.
 
 ## Documentation
 
 The [documentation site](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/)
 holds the user guide:
 
-- [Getting started](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/getting-started/):
-  the public instance and the sample app.
+- [Quick start](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/getting-started/):
+  the launch page from top to bottom, for an EHR launch and a standalone
+  launch.
 - [Launch your app](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/guides/launch-your-app/):
   launch types, client types, PKCE, redirect URIs and the launch context.
 - [Scopes and the proxy](https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/guides/scopes-and-proxy/):
@@ -238,7 +249,7 @@ issue for it.
 The launcher lives in the [FerroHEALTH](https://github.com/FerroHEALTH)
 organisation and follows its conventions, and its public instance runs next
 to the FerroEHR sandbox. It is a developer tool, independent of the
-FerroHEALTH products: its mock authorization server uses no FerroHEALTH
+FerroHEALTH products: its simulated authorization server uses no FerroHEALTH
 component, so the launcher stays an independent test of any SMART on openEHR
 server, FerroSMART included.
 

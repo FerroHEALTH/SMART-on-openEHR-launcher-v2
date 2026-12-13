@@ -106,7 +106,7 @@ ruleset() {
 apply() {
   echo "== about =="
   api required PATCH "repos/$REPO" '{
-    "description": "SMART on openEHR launcher: a public developer sandbox to launch and test SMART on openEHR apps against a mock authorization server and an openEHR CDR.",
+    "description": "SMART on openEHR launcher: a public developer sandbox to launch and test SMART on openEHR apps with a simulated authorization server and synthetic demo data in a real openEHR CDR, through the launcher'\''s proxy.",
     "homepage": "https://launch.ferrohealth.eu",
     "has_wiki": false,
     "has_projects": false,

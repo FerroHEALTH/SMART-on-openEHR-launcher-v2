@@ -1,0 +1,170 @@
+---
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: Apache-2.0
+
+// The diagram of who calls whom: your app, the simulated authorization server, the proxy and the
+// openEHR CDR. Simulated parts and calls are dashed and labelled "Simulated", so the marking never
+// rests on colour alone (WCAG 2.2 SC 1.4.1); the list under it says the same in text (SC 1.1.1).
+---
+
+<figure class="who-calls-whom not-content">
+  <svg
+    viewBox="0 0 800 320"
+    role="img"
+    aria-labelledby="who-calls-whom-title"
+    aria-describedby="who-calls-whom-list"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <title id="who-calls-whom-title">
+      Who calls whom: your app calls the simulated authorization server and the proxy; the proxy
+      calls the openEHR CDR.
+    </title>
+    <defs>
+      <marker
+        id="wcw-arrow"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="8"
+        markerHeight="8"
+        orient="auto-start-reverse"
+      >
+        <path d="M0,0 L10,5 L0,10 z" class="head"></path>
+      </marker>
+    </defs>
+
+    <g class="box">
+      <rect x="10" y="110" width="180" height="90" rx="8"></rect>
+      <text x="100" y="150" class="name">Your app</text>
+      <text x="100" y="172" class="small">a SMART on openEHR</text>
+      <text x="100" y="188" class="small">client</text>
+    </g>
+
+    <g class="box simulated">
+      <rect x="330" y="10" width="270" height="110" rx="8"></rect>
+      <text x="465" y="34" class="tag">Simulated</text>
+      <text x="465" y="58" class="name">Authorization server</text>
+      <text x="465" y="80" class="small">this launcher: discovery, sign-in,</text>
+      <text x="465" y="98" class="small">consent, token, key set</text>
+    </g>
+
+    <g class="box">
+      <rect x="330" y="200" width="270" height="110" rx="8"></rect>
+      <text x="465" y="224" class="tag">Real</text>
+      <text x="465" y="248" class="name">Proxy: the openEHR API</text>
+      <text x="465" y="270" class="small">this launcher: checks the token</text>
+      <text x="465" y="288" class="small">and its scopes, then forwards</text>
+    </g>
+
+    <g class="box">
+      <rect x="680" y="200" width="110" height="110" rx="8"></rect>
+      <text x="735" y="224" class="tag">Real</text>
+      <text x="735" y="248" class="name">openEHR</text>
+      <text x="735" y="268" class="name">CDR</text>
+      <text x="735" y="290" class="small">synthetic data</text>
+    </g>
+
+    <line x1="190" y1="130" x2="328" y2="70" class="call simulated" marker-end="url(#wcw-arrow)"
+    ></line>
+    <text x="196" y="40" class="label start">Simulated: discovery,</text>
+    <text x="196" y="58" class="label start">authorize, token</text>
+
+    <line x1="190" y1="180" x2="328" y2="250" class="call" marker-end="url(#wcw-arrow)"></line>
+    <text x="196" y="270" class="label start">Real: ITS-REST and</text>
+    <text x="196" y="288" class="label start">AQL, Bearer token</text>
+
+    <line x1="600" y1="255" x2="678" y2="255" class="call" marker-end="url(#wcw-arrow)"></line>
+    <text x="640" y="230" class="label">Real: the</text>
+    <text x="640" y="246" class="label">CDR login</text>
+  </svg>
+  <figcaption>
+    <p>Who calls whom, in words:</p>
+    <ol id="who-calls-whom-list">
+      <li>
+        Your app calls the <strong>simulated authorization server</strong> for discovery, authorize
+        and token. This is the launcher itself: it simulates the EHR's sign-in and consent and signs
+        tokens with sandbox keys.
+      </li>
+      <li>
+        Your app calls the <strong>proxy</strong>, the openEHR API at <code>/openehr/rest/v1</code>,
+        with its access token. The proxy is real: it checks the token and its scopes and refuses
+        what they do not cover.
+      </li>
+      <li>
+        The proxy forwards each allowed ITS-REST or AQL call to a
+        <strong>real openEHR CDR</strong> with
+        the launcher's own CDR login. The CDR holds synthetic demo data only.
+      </li>
+    </ol>
+  </figcaption>
+</figure>
+
+<style>
+  .who-calls-whom {
+    margin-block: 1.5rem;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    max-width: 50rem;
+    height: auto;
+    color: var(--sl-color-text);
+    font-family: var(--sl-font);
+  }
+  rect {
+    fill: var(--sl-color-bg-nav);
+    stroke: var(--sl-color-gray-3);
+    stroke-width: 2;
+  }
+  .simulated rect {
+    fill: var(--sl-color-accent-low);
+    stroke: var(--sl-color-accent);
+    stroke-dasharray: 8 5;
+  }
+  text {
+    fill: currentColor;
+    text-anchor: middle;
+    font-size: 14px;
+  }
+  text.start {
+    text-anchor: start;
+  }
+  .name {
+    font-weight: 600;
+    font-size: 16px;
+  }
+  .small,
+  .label {
+    font-size: 13px;
+  }
+  .tag {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .simulated .tag {
+    fill: var(--sl-color-text-accent);
+  }
+  .call {
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  .call.simulated {
+    stroke: var(--sl-color-text-accent);
+    stroke-dasharray: 8 5;
+  }
+  .head {
+    fill: var(--sl-color-gray-3);
+  }
+  figcaption {
+    margin-top: 1rem;
+  }
+  figcaption ol {
+    margin-top: 0.5rem;
+    padding-inline-start: 1.5rem;
+  }
+  figcaption li + li {
+    margin-top: 0.5rem;
+  }
+</style>

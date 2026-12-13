@@ -26,7 +26,7 @@ export default defineConfig({
     starlight({
       title: "SMART on openEHR launcher",
       description:
-        "A developer sandbox for SMART on openEHR apps: a mock authorization server and an openEHR proxy with synthetic demo data.",
+        "A developer sandbox for SMART on openEHR apps: a simulated authorization server, and synthetic demo data in a real openEHR CDR through the launcher's proxy.",
       favicon: "/favicon.svg",
       customCss: ["@fontsource-variable/geist", "./src/styles/theme.css"],
       head: [

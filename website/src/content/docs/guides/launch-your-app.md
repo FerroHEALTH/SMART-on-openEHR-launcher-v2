@@ -17,7 +17,11 @@ The design of record behind every rule here is
 
 ## The launch form
 
-Open the launcher. The home page is the launch form, one page in four steps:
+Open the launcher. The home page is the launch form. It opens with "What
+your app connects to", which says that sign-in and consent are simulated by
+this launcher, that the data is synthetic demo data in a real openEHR CDR
+reached through the launcher's proxy, and which CDR that is, by the name and
+version the CDR reports. Then come four steps:
 
 1. **Your app:** the preset, the launch type, your app's launch URL (an EHR
    launch only), the client mode (open or registered) and the PKCE rule. A

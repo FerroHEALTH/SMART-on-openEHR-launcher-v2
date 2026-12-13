@@ -6,7 +6,7 @@ description: How the launcher scores against the OpenID Foundation conformance s
 <!-- SPDX-FileCopyrightText: Cadasto B.V. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-Two public test suites run against the launcher's mock authorization
+Two public test suites run against the launcher's simulated authorization
 server on every change to it: the OpenID Foundation conformance suite and
 Inferno's SMART App Launch 2.2 suite. This page gives the results and
 explains every result that is not a pass, so you know what to expect when

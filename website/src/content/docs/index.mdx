@@ -1,6 +1,6 @@
 ---
 title: SMART on openEHR launcher
-description: A developer sandbox for SMART on openEHR apps, with a mock authorization server and an openEHR proxy over synthetic demo data.
+description: A developer sandbox for SMART on openEHR apps, with a simulated authorization server and an openEHR proxy to synthetic demo data in a real openEHR CDR.
 template: splash
 editUrl: false
 head:
@@ -10,9 +10,9 @@ head:
       property: og:type
       content: website
 hero:
-  tagline: Launch your SMART on openEHR app against a mock authorization server and an openEHR CDR with synthetic demo data, and find its bugs before a real EHR does.
+  tagline: Launch your SMART on openEHR app against a simulated authorization server, read and write synthetic demo data in a real openEHR CDR through the launcher's proxy, and find its bugs before a real EHR does.
   actions:
-    - text: Get started
+    - text: Quick start
       link: /SMART-on-openEHR-launcher-v2/getting-started/
       icon: right-arrow
     - text: Open the launcher
@@ -29,6 +29,7 @@ hero:
 {/* SPDX-License-Identifier: Apache-2.0 */}
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+import WhoCallsWhom from "../../components/WhoCallsWhom.astro";
 
 The SMART on openEHR launcher lets you test a
 [SMART on openEHR](https://specifications.openehr.org/releases/ITS-REST/development/smart_app_launch.html)
@@ -38,8 +39,13 @@ public instance [launch.smarthealthit.org](https://launch.smarthealthit.org).
 
 You pick a launch type, a client type, the scopes, an EHR, a practitioner and
 an episode, and launch your app. Your app then runs a real SMART on openEHR
-flow against the launcher's mock authorization server. It reads and writes
-demo data through the launcher's proxy to an openEHR CDR.
+flow against the launcher's simulated authorization server: the sign-in and
+consent are simulated by the launcher. It reads and writes synthetic demo
+data in a real openEHR CDR, through the launcher's proxy.
+
+## Who calls whom
+
+<WhoCallsWhom />
 
 The sandbox follows the specifications strictly and refuses what they refuse,
 so a bug in your app shows up here first. It holds **synthetic demo data
@@ -57,8 +63,8 @@ against your own CDR.
 
 <CardGrid>
   <LinkCard
-    title="Getting started"
-    description="Launch the sample app on the public instance, then your own app."
+    title="Quick start"
+    description="Launch the sample app, then your own app, following the launch page from top to bottom."
     href="/SMART-on-openEHR-launcher-v2/getting-started/"
   />
   <LinkCard
@@ -83,7 +89,7 @@ against your own CDR.
 - **The launcher pages:** the launch form, the EHR, practitioner and episode
   pickers, the simulated sign-in and consent screens, the simulated EHR frame
   and a bundled sample app.
-- **The mock authorization server:** discovery, authorize, token,
+- **The simulated authorization server:** discovery, authorize, token,
   introspection, UserInfo and the key set, for public and confidential
   clients, with the `ehrId` and `episodeId` launch context. It keeps no
   database: the launch options travel sealed in the URL and the codes.
