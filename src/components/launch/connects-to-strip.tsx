@@ -13,28 +13,14 @@ import { pickerCdrOf } from "@/lib/launch/form-values";
 import type { RemoteCdrChoice } from "@/lib/launch/options";
 import { cdrAboutText, cdrProblemText } from "@/lib/pickers/cdr-about";
 import { pickerQueries } from "@/server/pickers/queries";
-import { siteQueries } from "@/server/site/queries";
-import { CopyButton } from "./copy-button";
 import { launchFormOptions } from "./launch-form-options";
 
 function Row({ term, children }: Readonly<{ term: string; children: ReactNode }>) {
   return (
     <>
-      {/* Each line is 28 px, the copy button's height, so a label, a value and a button align. */}
-      <dt className="text-sm text-muted-foreground sm:flex sm:min-h-7 sm:items-center">{term}</dt>
-      <dd className="mb-1 flex min-w-0 items-start gap-1 sm:mb-0">{children}</dd>
+      <dt className="text-sm font-semibold">{term}</dt>
+      <dd className="mb-1 min-w-0 text-sm sm:mb-0">{children}</dd>
     </>
-  );
-}
-
-function UrlRow({ term, value, what }: Readonly<{ term: string; value: string; what: string }>) {
-  return (
-    <Row term={term}>
-      <code className="my-0.5 min-w-0 flex-1 rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">
-        {value}
-      </code>
-      <CopyButton value={value} what={what} />
-    </Row>
   );
 }
 
@@ -43,7 +29,7 @@ function CdrValue({ cdr }: Readonly<{ cdr: RemoteCdrChoice | undefined }>) {
   if (!data.ok) {
     return (
       <div className="flex flex-col items-start gap-1" aria-busy={isFetching}>
-        <p className="flex items-start gap-1.5 py-1 text-sm text-destructive">
+        <p className="flex items-start gap-1.5 text-destructive">
           <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span className="min-w-0 break-words">{cdrProblemText(data.problem)}</span>
         </p>
@@ -64,7 +50,7 @@ function CdrValue({ cdr }: Readonly<{ cdr: RemoteCdrChoice | undefined }>) {
   }
   const text = cdrAboutText(data);
   return (
-    <p className="min-w-0 py-1 text-sm break-words">
+    <p className="min-w-0 break-words">
       <span className="font-medium">{text.name}</span>{" "}
       <span className="text-muted-foreground">({text.detail})</span>
     </p>
@@ -72,10 +58,11 @@ function CdrValue({ cdr }: Readonly<{ cdr: RemoteCdrChoice | undefined }>) {
 }
 
 /**
- * "What your app connects to": the simulated authorization server with its issuer and discovery
- * URL, and the openEHR API through the launcher's proxy with the CDR behind it, named from its
- * `OPTIONS /` answer (docs/architecture.md section 3.13, U1 and U2). It follows a CDR the
- * developer checked under "More options", whose sealed descriptor lives in the form alone.
+ * "What your app connects to": which parts of a launch this launcher simulates and which are
+ * real, and the CDR behind the proxy, named from its `OPTIONS /` answer (docs/architecture.md
+ * section 3.13, U1 and U2). It shows no URL: step 4 lists the URLs of the chosen launch. It
+ * follows a CDR the developer checked under "More options", whose sealed descriptor lives in the
+ * form alone.
  */
 export const ConnectsToStrip = withForm({
   ...launchFormOptions,
@@ -91,10 +78,7 @@ export const ConnectsToStrip = withForm({
 });
 
 function Strip({ cdr }: Readonly<{ cdr: RemoteCdrChoice | undefined }>) {
-  const { data: endpoints } = useSuspenseQuery(siteQueries.endpoints());
   const headingId = useId();
-  const authId = useId();
-  const dataId = useId();
   return (
     <section
       aria-labelledby={headingId}
@@ -103,44 +87,29 @@ function Strip({ cdr }: Readonly<{ cdr: RemoteCdrChoice | undefined }>) {
       <h2 id={headingId} className="font-heading text-base font-semibold">
         What your app connects to
       </h2>
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-x-10">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h3 id={authId} className="text-sm font-semibold">
-            Sign-in and consent{" "}
-            <span className="font-normal text-muted-foreground">simulated by this launcher</span>
-          </h3>
-          <dl
-            aria-labelledby={authId}
-            className="grid grid-cols-1 gap-x-3 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-y-1"
-          >
-            <UrlRow term="Issuer" value={endpoints.issuer} what="launcher's issuer" />
-            <UrlRow term="Discovery" value={endpoints.discoveryUrl} what="discovery URL" />
-          </dl>
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <h3 id={dataId} className="text-sm font-semibold">
-            Data{" "}
-            <span className="font-normal text-muted-foreground">
-              synthetic demo data in a real openEHR CDR, through the launcher's proxy
-            </span>
-          </h3>
-          <dl
-            aria-labelledby={dataId}
-            className="grid grid-cols-1 gap-x-3 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-y-1"
-          >
-            <UrlRow term="openEHR API" value={endpoints.proxyBaseUrl} what="openEHR API base URL" />
-            <Row term="CDR">
-              <div aria-live="polite" className="min-w-0 flex-1">
-                <Suspense
-                  fallback={<Skeleton aria-label="Reading the CDR" className="mt-1 h-5 w-48" />}
-                >
-                  <CdrValue cdr={cdr} />
-                </Suspense>
-              </div>
-            </Row>
-          </dl>
-        </div>
-      </div>
+      <dl
+        aria-labelledby={headingId}
+        className="grid grid-cols-1 gap-x-4 sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-y-1"
+      >
+        <Row term="Sign-in and consent">simulated by this launcher</Row>
+        <Row term="Data">
+          synthetic demo data in a real openEHR CDR, through the launcher&rsquo;s proxy
+        </Row>
+        <Row term="CDR">
+          <div aria-live="polite" className="min-w-0">
+            <Suspense
+              fallback={
+                <>
+                  <Skeleton aria-hidden="true" className="mt-0.5 h-5 w-48" />
+                  <span className="sr-only">Reading the CDR</span>
+                </>
+              }
+            >
+              <CdrValue cdr={cdr} />
+            </Suspense>
+          </div>
+        </Row>
+      </dl>
     </section>
   );
 }

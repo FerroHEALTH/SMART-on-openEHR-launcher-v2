@@ -10,21 +10,18 @@ import type { LaunchFormField, LaunchFormValues } from "./form-values";
  * or nothing yet (the values have a problem, or the encoder has not answered).
  */
 export type EncodedLaunch =
-  | {
-      readonly kind: "ehr";
-      readonly iss: string;
-      readonly tokenUrl: string;
-      readonly openehrBaseUrl: string;
-      readonly launch: string;
-    }
-  | {
-      readonly kind: "standalone" | "backend-service";
-      readonly iss: string;
-      readonly discoveryUrl: string;
-      readonly tokenUrl: string;
-      readonly openehrBaseUrl: string;
-    }
+  | (EncodedUrls & { readonly kind: "ehr"; readonly launch: string })
+  | (EncodedUrls & { readonly kind: "standalone" | "backend-service" })
   | { readonly kind: "refused"; readonly message: string };
+
+/** The URLs the discovery document of the launch's `iss` names. */
+interface EncodedUrls {
+  readonly iss: string;
+  readonly discoveryUrl: string;
+  readonly tokenUrl: string;
+  /** The `org.openehr.rest` base: the launcher's proxy under `iss`. */
+  readonly openehrBaseUrl: string;
+}
 
 /** The rows of the block, one per value an app is configured with. */
 export type AppConfigurationKey =
@@ -33,6 +30,7 @@ export type AppConfigurationKey =
   | "launch"
   | "discoveryUrl"
   | "tokenUrl"
+  | "openehrBaseUrl"
   | "clientId"
   | "redirectUri"
   | "scope"
@@ -56,6 +54,8 @@ export interface AppConfigurationRow {
   readonly content: AppConfigurationContent;
   /** Whether the value is something to paste into the app, so the row offers a copy button. */
   readonly copyable: boolean;
+  /** Whether the encoder computes the value, so it is out of date while the form settles. */
+  readonly encoded: boolean;
   /** One sentence on how the app uses the value, when the label does not say it. */
   readonly note?: string;
 }
@@ -129,6 +129,7 @@ export function appConfigurationRows(
                 : `Fix your app's launch URL ${STEP_1}: use https, or http on a loopback host.`,
             ),
         copyable: usable,
+        encoded: false,
         note: "Launch opens it with iss and launch added.",
       });
       // NOTE: sal app-launch, "Launch App: EHR Launch"; soe master07, "Embedded iFrame Launch":
@@ -138,6 +139,7 @@ export function appConfigurationRows(
         label: "iss",
         content: output === undefined ? pending("the issuer") : value(output.iss),
         copyable: output !== undefined,
+        encoded: true,
         note: "The launcher sends it to your launch URL; your app reads discovery from it.",
       });
       rows.push({
@@ -145,8 +147,11 @@ export function appConfigurationRows(
         label: "launch",
         content: output?.kind === "ehr" ? value(output.launch) : pending("the launch value"),
         copyable: output?.kind === "ehr",
+        encoded: true,
         note: "The launcher sends it, and your app sends it back in the authorization request.",
       });
+      rows.push(discoveryRow(output, pending));
+      rows.push(openehrBaseRow(output, pending));
       break;
     }
     case "standalone": {
@@ -157,15 +162,11 @@ export function appConfigurationRows(
         label: "iss",
         content: output === undefined ? pending("the issuer") : value(output.iss),
         copyable: output !== undefined,
+        encoded: true,
         note: "Enter it in your app as the server to connect to.",
       });
-      rows.push({
-        key: "discoveryUrl",
-        label: "Discovery URL",
-        content:
-          output?.kind === "standalone" ? value(output.discoveryUrl) : pending("the discovery URL"),
-        copyable: output?.kind === "standalone",
-      });
+      rows.push(discoveryRow(output, pending));
+      rows.push(openehrBaseRow(output, pending));
       break;
     }
     case "backend-service": {
@@ -176,14 +177,18 @@ export function appConfigurationRows(
         label: "iss",
         content: output === undefined ? pending("the issuer") : value(output.iss),
         copyable: output !== undefined,
+        encoded: true,
         note: "Enter it in your service as the server to connect to.",
       });
+      rows.push(discoveryRow(output, pending));
       rows.push({
         key: "tokenUrl",
         label: "Token URL",
         content: output === undefined ? pending("the token URL") : value(output.tokenUrl),
         copyable: output !== undefined,
+        encoded: true,
       });
+      rows.push(openehrBaseRow(output, pending));
       break;
     }
     default: {
@@ -208,6 +213,7 @@ export function appConfigurationRows(
           )
         : value(clientId),
     copyable: registered && !problems.has("clientId"),
+    encoded: false,
   });
 
   if (!backend) {
@@ -231,6 +237,7 @@ export function appConfigurationRows(
             ? value(uris[0])
             : { kind: "values", values: uris },
       copyable: registered && !problems.has("redirectUris"),
+      encoded: false,
       ...(registered && uris.length > 1 ? { note: "Send one of these, exactly." } : {}),
     });
   }
@@ -245,6 +252,7 @@ export function appConfigurationRows(
       label: "aud",
       content: output === undefined ? pending("the aud value") : value(output.openehrBaseUrl),
       copyable: output !== undefined,
+      encoded: true,
       note: "In the authorization request: the openEHR API base; the issuer is accepted as well.",
     });
     // NOTE: sal app-launch, "Considerations for PKCE Support"; sal conformance: S256 only. A
@@ -258,6 +266,7 @@ export function appConfigurationRows(
           : "Optional for this confidential client; when sent, code_challenge_method is S256.",
       ),
       copyable: false,
+      encoded: false,
     });
   }
 
@@ -268,6 +277,7 @@ export function appConfigurationRows(
     label: "Client authentication",
     content: rule(authenticationRule(registered ? clientType : "public")),
     copyable: false,
+    encoded: false,
   });
 
   if (registered && clientType === "confidential-asymmetric") {
@@ -281,10 +291,40 @@ export function appConfigurationRows(
           ? pending("the assertion audience")
           : value(values.assertionAudience === "rfc10070" ? output.iss : output.tokenUrl),
       copyable: output !== undefined,
+      encoded: true,
       note: ASSERTION_AUDIENCE_NOTES[values.assertionAudience],
     });
   }
   return rows;
+}
+
+type Output = Exclude<EncodedLaunch, { kind: "refused" }> | undefined;
+type Pending = (what: string) => AppConfigurationContent;
+
+function discoveryRow(output: Output, pending: Pending): AppConfigurationRow {
+  // NOTE: sal app-launch, "Retrieve .well-known/smart-configuration": the app reads the
+  // authorization server's endpoints from the discovery document under iss.
+  return {
+    key: "discoveryUrl",
+    label: "Discovery URL",
+    content: output === undefined ? pending("the discovery URL") : value(output.discoveryUrl),
+    copyable: output !== undefined,
+    encoded: true,
+  };
+}
+
+function openehrBaseRow(output: Output, pending: Pending): AppConfigurationRow {
+  // NOTE: soe Service Discovery, "Services": discovery names the openEHR API as
+  // services["org.openehr.rest"].baseUrl, here the launcher's proxy under iss.
+  return {
+    key: "openehrBaseUrl",
+    label: "openEHR API base URL",
+    content:
+      output === undefined ? pending("the openEHR API base URL") : value(output.openehrBaseUrl),
+    copyable: output !== undefined,
+    encoded: true,
+    note: "Your app sends its openEHR calls here with the access token; discovery names it in services.",
+  };
 }
 
 const ASSERTION_AUDIENCE_NOTES: Readonly<Record<AssertionAudience, string>> = {
@@ -330,6 +370,7 @@ function scopeRow(
       label: "scope",
       content: rule(`Any scope the discovery document lists in scopes_supported; ${hint}.`),
       copyable: false,
+      encoded: false,
     };
   }
   return {
@@ -343,6 +384,7 @@ function scopeRow(
         )
       : value(typed),
     copyable: !problem,
+    encoded: false,
     note: `Request these or fewer; ${hint}.`,
   };
 }

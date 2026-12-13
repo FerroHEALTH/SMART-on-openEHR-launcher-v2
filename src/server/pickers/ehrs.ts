@@ -13,7 +13,13 @@ import type {
   PickerEhr,
 } from "../../lib/pickers/types";
 import { ehrAnswerSchema, ehrStatusAnswerSchema, resultSetAnswerSchema } from "../cdr/answers";
-import { type CdrAnswer, type CdrClient, CdrError, malformedAnswer } from "../cdr/client";
+import {
+  type CdrAnswer,
+  type CdrClient,
+  CdrError,
+  malformedAnswer,
+  sentenceStart,
+} from "../cdr/client";
 import { type Clock, systemClock } from "../clock";
 import type { FixturePatient, LaunchFixture } from "../fixture/schema";
 
@@ -23,13 +29,19 @@ export const DISCOVERY_LIMIT = 200;
 /** The population query of AQL discovery: every EHR the CDR includes in population queries. */
 export const DISCOVERY_QUERY = "SELECT e/ehr_id/value, e/time_created/value FROM EHR e";
 
-function parseAnswer<T>(answer: CdrAnswer, schema: z.ZodType<T>, request: string, what: string): T {
+function parseAnswer<T>(
+  client: CdrClient,
+  answer: CdrAnswer,
+  schema: z.ZodType<T>,
+  request: string,
+  what: string,
+): T {
   if (answer.kind === "no-content") {
-    throw malformedAnswer(request, what);
+    throw malformedAnswer(client.name, request, what);
   }
   const parsed = schema.safeParse(answer.body);
   if (!parsed.success) {
-    throw malformedAnswer(request, what, parsed.error);
+    throw malformedAnswer(client.name, request, what, parsed.error);
   }
   return parsed.data;
 }
@@ -110,6 +122,7 @@ export async function readEhrState(
   let ehr: z.output<typeof ehrAnswerSchema>;
   try {
     ehr = parseAnswer(
+      client,
       await client.get(["ehr", ehrId]),
       ehrAnswerSchema,
       `GET /ehr/${ehrId}`,
@@ -133,6 +146,7 @@ export async function readEhrState(
   }
   const statusRequest = `GET /ehr/${ehrId}/ehr_status`;
   const status = parseAnswer(
+    client,
     await client.get(["ehr", ehrId, "ehr_status"]),
     ehrStatusAnswerSchema,
     statusRequest,
@@ -152,6 +166,7 @@ async function discover(
 ): Promise<{ ehrs: { ehrId: EhrId; timeCreated: string | null }[]; truncated: boolean }> {
   const request = "POST /query/aql";
   const resultSet = parseAnswer(
+    client,
     await client.queryAql(DISCOVERY_QUERY, limit + 1),
     resultSetAnswerSchema,
     request,
@@ -160,7 +175,12 @@ async function discover(
   const ehrs = resultSet.rows.map((row) => {
     const ehrId = ehrIdSchema.safeParse(row[0]);
     if (!ehrId.success) {
-      throw malformedAnswer(request, "a result set whose first column is an ehr_id", ehrId.error);
+      throw malformedAnswer(
+        client.name,
+        request,
+        "a result set whose first column is an ehr_id",
+        ehrId.error,
+      );
     }
     const timeCreated = typeof row[1] === "string" ? row[1] : null;
     return { ehrId: ehrId.data, timeCreated };
@@ -293,7 +313,7 @@ export async function checkEhr(
         ok: false,
         problem: {
           kind: "not-found",
-          message: `${remote === undefined ? "The configured CDR" : "The CDR"} holds no EHR with ehr_id ${ehrId}. Check the id, or pick an EHR from the list.`,
+          message: `${sentenceStart(client.name)} holds no EHR with ehr_id ${ehrId}. Check the id, or pick an EHR from the list.`,
         },
       };
     }

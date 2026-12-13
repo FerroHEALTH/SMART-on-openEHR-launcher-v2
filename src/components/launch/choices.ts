@@ -214,12 +214,16 @@ export const FIELD_NAMES: Readonly<Record<LaunchFormField | "form", string>> = {
   form: "Launch options",
 };
 
-/** The text of each simulated error, as the form and the output name it. */
+/**
+ * The text of each simulated error, as the form and the output name it: the step, what goes
+ * wrong, and in parentheses what the app receives.
+ */
 export const SIMULATED_ERROR_LABELS: Readonly<Record<SimulatedError, string>> = {
-  "authorize-invalid-client": "Authorize: the client is not recognised",
-  "authorize-invalid-scope": "Authorize: invalid_scope",
-  "authorize-invalid-redirect-uri": "Authorize: the redirect URI does not match",
-  "token-invalid-client": "Token: invalid_client",
+  "authorize-invalid-client": "Authorize: client_id is not recognised (error page, no redirect)",
+  "authorize-invalid-scope": "Authorize: the scope is refused (invalid_scope)",
+  "authorize-invalid-redirect-uri":
+    "Authorize: redirect_uri does not match (error page, no redirect)",
+  "token-invalid-client": "Token: the client fails to authenticate (invalid_client)",
   "token-expired-refresh-token": "Token: the refresh token has expired (invalid_grant)",
   "request-invalid-token": "Proxy: the access token is invalid (invalid_token)",
   "request-expired-token": "Proxy: the access token has expired (invalid_token)",
@@ -232,9 +236,9 @@ export const SIMULATED_ERROR_LABELS: Readonly<Record<SimulatedError, string>> = 
 export function simulatedErrorHelp(value: LaunchFormValues["simulatedError"]): string | undefined {
   switch (value) {
     case "request-invalid-token":
-      return "Tokens are issued as normal; the proxy then refuses every call with 401 invalid_token and an error_description that says the error is simulated.";
+      return "The launcher issues tokens as normal; the proxy then refuses every call with 401 invalid_token and an error_description that says the error is simulated.";
     case "request-expired-token":
-      return "Tokens are issued with their real expiry; the proxy then refuses every call with 401 invalid_token, as for an expired token, and says the error is simulated.";
+      return "The launcher issues tokens with their real expiry; the proxy then refuses every call with 401 invalid_token, as for an expired token, and says the error is simulated.";
     default:
       return undefined;
   }

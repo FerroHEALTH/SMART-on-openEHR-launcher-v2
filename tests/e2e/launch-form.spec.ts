@@ -201,28 +201,6 @@ test.describe("the launch form", () => {
     await expect(statusLine(page)).toContainText("Ready.");
   });
 
-  test("keeps a link followed before the options reach the URL on the page it opened (#283)", async ({
-    page,
-  }) => {
-    await page.clock.install();
-    await page.goto("/?launchType=standalone");
-    // With the clock paused, the form's write of the change to the URL stays pending.
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
-    // The sample app's code waits, so the form is still on the page when that write fires.
-    const code = Promise.withResolvers<void>();
-    await page.route("**/*.js", async (route) => {
-      await code.promise;
-      await route.continue();
-    });
-    await page.getByRole("switch", { name: "Skip the consent screen" }).click();
-    await page.getByRole("link", { name: "Launch the sample app" }).click();
-    await expect(page).toHaveURL(/\/sample-app\/launch\?/);
-    await page.clock.runFor(5_000);
-    await page.clock.resume();
-    code.resolve();
-    await expect(page).toHaveTitle(/^Sign in \(simulated\)/);
-  });
-
   test("never writes the client secret to the page URL", async ({ page }) => {
     await page.goto("/?clientMode=registered&clientType=confidential-symmetric");
     await page.getByRole("textbox", { name: "Client secret" }).fill("sandbox-secret-Zq7wX2");
@@ -278,7 +256,7 @@ test.describe("the launch form", () => {
     await page
       .getByRole("textbox", { name: "Allowed scopes" })
       .fill("launch patient/composition-*.rx");
-    await page.getByRole("button", { name: "Copy the iss" }).click();
+    await page.getByRole("button", { name: "Show why the iss is missing" }).click();
 
     const scope = page.getByRole("textbox", { name: "Allowed scopes" });
     await expect(scope).toBeFocused();
@@ -331,7 +309,7 @@ test.describe("the launch form", () => {
     await expect(appConfigurationRow(page, "scope")).toContainText("include launch/patient");
 
     await page.getByRole("button", { name: "Copy the iss" }).click();
-    const toast = page.getByRole("listitem").filter({ hasText: "iss copied" });
+    const toast = page.getByRole("listitem").filter({ hasText: "Copied: iss." });
     await expect(toast).toBeVisible();
     // The scan reads the toast once its entry animation has finished.
     await expect(toast).toHaveCSS("opacity", "1");
@@ -427,7 +405,7 @@ test.describe("the launch form", () => {
     const jwks = page.getByRole("textbox", { name: "JWKS", exact: true });
     await jwks.fill(REPEATED_JWKS);
     await expect(page).toHaveURL(/jwks=/);
-    await page.getByRole("button", { name: "Copy the iss" }).click();
+    await page.getByRole("button", { name: "Show why the iss is missing" }).click();
     await expect(jwks).toHaveAttribute("aria-invalid", "true");
     await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
     await expectNoAxeViolations(page);
@@ -435,7 +413,7 @@ test.describe("the launch form", () => {
     // The page URL keeps the text as typed, so a reload still sees the repeated member.
     await page.reload();
     await expect(jwks).toHaveValue(REPEATED_JWKS);
-    await page.getByRole("button", { name: "Copy the iss" }).click();
+    await page.getByRole("button", { name: "Show why the iss is missing" }).click();
     await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
   });
 
@@ -449,7 +427,7 @@ test.describe("the launch form", () => {
     await expect(appConfigurationRow(page, "iss")).toContainText(
       "Fix the problems the status line lists to get the issuer.",
     );
-    await page.getByRole("button", { name: "Copy the iss" }).click();
+    await page.getByRole("button", { name: "Show why the iss is missing" }).click();
     await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
   });
 

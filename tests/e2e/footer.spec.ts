@@ -12,7 +12,7 @@ import { expect, test } from "../e2e-support/hydration";
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const REPOSITORY = "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2";
 const SANDBOX_STATEMENT =
-  "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.";
+  "Synthetic data, tokens signed with sandbox keys; never use it with real patient data or against a production system.";
 
 // The e2e server runs the local build of the checked-out commit, versioned as package.json says:
 // 0.0.0 is a development build, any other version a release.
@@ -96,17 +96,13 @@ test.describe("the footer", () => {
   });
 
   for (const [kind, path, sandboxLine] of [
-    ["the sample app", "/sample-app/", /^Sandbox: synthetic data, tokens signed with sandbox keys/],
+    ["the sample app", "/sample-app/", /^Synthetic data, tokens signed with sandbox keys/],
     [
       "the sample app's launch page",
       "/sample-app/launch",
-      /^Sandbox: synthetic data, tokens signed with sandbox keys/,
+      /^Synthetic data, tokens signed with sandbox keys/,
     ],
-    [
-      "the simulated EHR frame",
-      "/ehr",
-      /^Sandbox: synthetic data, tokens signed with sandbox keys/,
-    ],
+    ["the simulated EHR frame", "/ehr", /^Synthetic data, tokens signed with sandbox keys/],
   ] as const) {
     test(`is not on ${kind}, which keeps its own sandbox line (#184)`, async ({ page }) => {
       await page.goto(path);

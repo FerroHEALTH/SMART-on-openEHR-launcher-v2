@@ -6,7 +6,7 @@ import type { CdrConfig, CdrPasswordVariable } from "./config";
 import { CdrTransportError } from "./transport.ts";
 
 /**
- * A failed read from the configured CDR.
+ * A failed read from a CDR: the configured CDR, or a CDR the developer named.
  *
  * The message names the request and what to fix; it never carries the credential, a response
  * body or the base URL.
@@ -41,11 +41,13 @@ export type CdrAnswer =
   | { readonly kind: "no-content" };
 
 /**
- * Reads the configured CDR. It can only read: `GET` on ITS-REST resources, `OPTIONS` on the API
+ * Reads a CDR. It can only read: `GET` on ITS-REST resources, `OPTIONS` on the API
  * root (ITS-REST System API) and the AQL query endpoint (`POST /query/aql`, ITS-REST Query API,
  * `query_execute_adhoc_post`).
  */
 export interface CdrClient {
+  /** How a message names this CDR mid-sentence: "the configured CDR" or "the CDR at {host}". */
+  readonly name: string;
   /** Sends `GET` to the path the segments make, each segment percent-encoded. */
   get(segments: readonly string[]): Promise<CdrAnswer>;
   /** Runs an ad hoc AQL query with no `ehr_id`, so it is a population query. */
@@ -65,28 +67,44 @@ export interface CdrClientConfig {
   readonly baseUrl: CdrConfig["baseUrl"];
   readonly credential: CdrLogin | null;
   readonly requestTimeoutMs: CdrConfig["requestTimeoutMs"];
+  /** How messages name a CDR the developer named; unset for the configured CDR. */
+  readonly label?: CdrConfig["label"];
+}
+
+/** Returns how a message names a CDR mid-sentence: its label, or "the configured CDR". */
+export function cdrNameOf(label: string | undefined): string {
+  return label ?? "the configured CDR";
+}
+
+/** Returns a CDR's name, or any phrase, at the start of a sentence. */
+export function sentenceStart(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /**
- * Describes a 401 or 403 from the CDR, naming the variables to fix and never a value.
+ * Describes a 401 or 403 from the CDR, naming what to fix and never a value.
  *
  * Without a login it says the CDR asks for one; with a login it names `CDR_USERNAME` and the
- * variable the password came from.
+ * variable the password came from, or the login entered in the launch form.
  */
 export function describeRefusedLogin(
   status: number,
   request: string,
   credential: CdrLogin | null,
+  label?: string,
 ): string {
-  // NOTE: no specification governs this: our own design; the message names the variables a
-  // developer sets, so it follows where the password came from.
+  const Name = sentenceStart(cdrNameOf(label));
+  // NOTE: no specification governs this: our own design; the message names what a developer
+  // sets, so it follows where the login came from.
   if (credential === null) {
-    return `The configured CDR asks for a login: it answered ${status} to ${request}, which the launcher sent without one (CDR_AUTH is none). Set CDR_AUTH=basic with CDR_USERNAME, and CDR_PASSWORD or CDR_PASSWORD_FILE.`;
+    return label === undefined
+      ? `${Name} asks for a login: it answered ${status} to ${request}, which the launcher sent without one (CDR_AUTH is none). Set CDR_AUTH=basic with CDR_USERNAME, and CDR_PASSWORD or CDR_PASSWORD_FILE.`
+      : `${Name} asks for a login: it answered ${status} to ${request}, which the launcher sent without one. Choose a CDR login under More options and check the CDR again.`;
   }
   if (credential.passwordVariable === "remote") {
-    return `The CDR refused the credential you entered with ${status} on ${request}. Check the user name and password or the token, and the user's grants on the CDR.`;
+    return `${Name} refused the credential you entered with ${status} on ${request}. Check the user name and password or the token, and the user's grants on the CDR.`;
   }
-  return `The configured CDR refused the launcher's login with ${status} on ${request}. Check CDR_USERNAME and ${credential.passwordVariable}, and the user's grants on the CDR.`;
+  return `${Name} refused the launcher's login with ${status} on ${request}. Check CDR_USERNAME and ${credential.passwordVariable}, and the user's grants on the CDR.`;
 }
 
 /** The `fetch` the client calls; injected so tests stub the CDR at the HTTP layer. */
@@ -103,8 +121,14 @@ function isTimeout(error: unknown): boolean {
   );
 }
 
-/** Creates a {@link CdrClient} for the configured CDR. */
+/** Creates a {@link CdrClient} whose messages name the CDR by its role. */
 export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch): CdrClient {
+  const name = cdrNameOf(config.label);
+  const Name = sentenceStart(name);
+  const runningHint =
+    config.label === undefined
+      ? "Check that the CDR is running and that CDR_BASE_URL names it."
+      : "Check that the CDR is running and that the base URL in the launch form names it.";
   async function send(
     method: "GET" | "POST" | "OPTIONS",
     path: string,
@@ -134,34 +158,34 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
       if (cause instanceof CdrTransportError && cause.kind === "refused-address") {
         throw new CdrError(
           "unreachable",
-          `The configured CDR cannot be reached (${request}): ${cause.message}.`,
+          `${Name} cannot be reached (${request}): ${cause.message}.`,
           { cause },
         );
       }
       if (cause instanceof CdrTransportError && cause.kind === "too-large") {
         throw new CdrError(
           "malformed-response",
-          `The configured CDR's answer to ${request} is too large: ${cause.message}.`,
+          `${Name}'s answer to ${request} is too large: ${cause.message}.`,
           { cause },
         );
       }
       if (cause instanceof CdrTransportError && cause.kind === "connect-timeout") {
         throw new CdrError(
           "timeout",
-          `The configured CDR did not accept a connection for ${request} within ${cause.limitMs / 1000} s. Check that the CDR is running and that CDR_BASE_URL names it.`,
+          `${Name} did not accept a connection for ${request} within ${cause.limitMs / 1000} s. ${runningHint}`,
           { cause },
         );
       }
       if (isTimeout(cause)) {
         throw new CdrError(
           "timeout",
-          `The configured CDR did not answer ${request} within ${config.requestTimeoutMs / 1000} s. Try again; if it persists, the CDR is overloaded or down.`,
+          `${Name} did not answer ${request} within ${config.requestTimeoutMs / 1000} s. Try again; if it persists, the CDR is overloaded or down.`,
           { cause },
         );
       }
       throw new CdrError(
         "unreachable",
-        `The configured CDR cannot be reached (${request}): the connection failed. Check that the CDR is running and that CDR_BASE_URL names it.`,
+        `${Name} cannot be reached (${request}): the connection failed. ${runningHint}`,
         { cause },
       );
     }
@@ -169,12 +193,12 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
     if (status === 401 || status === 403) {
       throw new CdrError(
         "refused-credential",
-        describeRefusedLogin(status, request, config.credential),
+        describeRefusedLogin(status, request, config.credential, config.label),
         { status },
       );
     }
     if (status === 404) {
-      throw new CdrError("not-found", `The configured CDR answered 404 Not Found to ${request}.`, {
+      throw new CdrError("not-found", `${Name} answered 404 Not Found to ${request}.`, {
         status,
       });
     }
@@ -184,7 +208,7 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
     if (status !== 200) {
       throw new CdrError(
         "unexpected-status",
-        `The configured CDR answered ${status} to ${request}, where ITS-REST defines 200.`,
+        `${Name} answered ${status} to ${request}, where ITS-REST defines 200.`,
         { status },
       );
     }
@@ -195,30 +219,27 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
       if (isTimeout(cause)) {
         throw new CdrError(
           "timeout",
-          `The configured CDR did not finish its answer to ${request} within ${config.requestTimeoutMs / 1000} s.`,
+          `${Name} did not finish its answer to ${request} within ${config.requestTimeoutMs / 1000} s.`,
           { cause },
         );
       }
-      throw new CdrError(
-        "unreachable",
-        `The connection to the configured CDR broke during ${request}.`,
-        {
-          cause,
-        },
-      );
+      throw new CdrError("unreachable", `The connection to ${name} broke during ${request}.`, {
+        cause,
+      });
     }
     try {
       return { kind: "json", body: JSON.parse(text) as unknown };
     } catch (cause) {
       throw new CdrError(
         "malformed-response",
-        `The configured CDR answered ${request} with a body that is not JSON.`,
+        `${Name} answered ${request} with a body that is not JSON.`,
         { status, cause },
       );
     }
   }
 
   return {
+    name,
     get: (segments) =>
       send("GET", segments.map((segment) => `/${encodeURIComponent(segment)}`).join("")),
     queryAql: (q, fetchRows) => send("POST", "/query/aql", JSON.stringify({ q, fetch: fetchRows })),
@@ -228,11 +249,18 @@ export function createCdrClient(config: CdrClientConfig, fetchFn: Fetch = fetch)
 
 /**
  * Builds the {@link CdrError} for an answer whose JSON does not have the shape ITS-REST defines.
+ *
+ * @param cdr - the CDR's name mid-sentence, as {@link CdrClient.name} gives it.
  */
-export function malformedAnswer(request: string, what: string, cause?: unknown): CdrError {
+export function malformedAnswer(
+  cdr: string,
+  request: string,
+  what: string,
+  cause?: unknown,
+): CdrError {
   return new CdrError(
     "malformed-response",
-    `The configured CDR answered ${request} with JSON that is not ${what}.`,
+    `${sentenceStart(cdr)} answered ${request} with JSON that is not ${what}.`,
     cause === undefined ? {} : { cause },
   );
 }

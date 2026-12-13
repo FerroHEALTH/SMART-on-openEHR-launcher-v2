@@ -59,7 +59,7 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
       page
         .getByRole("region", { name: "What your app connects to" })
         .getByRole("definition")
-        .nth(3),
+        .nth(2),
     ).toHaveText(
       `stub (version not reported; ITS-REST 1.1.0; the CDR you named, at ${new URL(REMOTE_BASE).host})`,
     );
@@ -129,12 +129,17 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
     await expect(app.getByRole("region", { name: "Access token claims" })).toContainText(
       '"cdr": "',
     );
+    // The sample app names the CDR the launch uses, never the configured one (#288).
+    const named = `the CDR you named, at ${new URL(REMOTE_BASE).host}`;
     const calls = await openSamplePage(app, "Try the API");
+    await expect(calls).toContainText(`forwards the call to ${named}.`);
     await calls.getByRole("button", { name: "Run the AQL query" }).click();
     await expect(calls.getByRole("status").filter({ hasText: /^Ad-hoc AQL query: / })).toHaveText(
       /^Ad-hoc AQL query: answered status 200 with \d+ rows?\.$/,
     );
     await expect(app.getByRole("table")).toContainText(STUB_EHR.discovered);
+    const cdrPage = await openSamplePage(app, "CDR");
+    await expect(cdrPage).toContainText(`The proxy forwards it to ${named}.`);
     expect(await app.content()).not.toContain(REMOTE_CDR_PASSWORD);
     await expectNoAxeViolations(app);
   });

@@ -23,7 +23,7 @@ export function ehrListIntro(limit: number, truncated: boolean): string {
   return [
     `The list shows this launcher's demo EHRs and the other EHRs it finds on the CDR, up to ${limit}.`,
     truncated ? `The CDR holds more than ${limit} EHRs, so some are not listed.` : null,
-    "An EHR left out of AQL results (is_queryable is false) is not listed; add it by its ehr_id below.",
+    "An EHR left out of AQL results (is_queryable is false) is not listed; add it by typing its id in the ehr_id field.",
   ]
     .filter((sentence) => sentence !== null)
     .join(" ");
@@ -35,4 +35,4 @@ export const EHR_SEARCH_FAILED =
 
 /** What an EHR list with no EHR at all says. */
 export const NO_EHRS_DESCRIPTION =
-  "The launcher has no demo EHRs and found none on the CDR. Add an EHR by its ehr_id below.";
+  "The launcher has no demo EHRs and found none on the CDR. Add an EHR by typing its id in the ehr_id field.";

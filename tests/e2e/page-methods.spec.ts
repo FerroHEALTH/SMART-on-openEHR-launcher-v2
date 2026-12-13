@@ -156,6 +156,6 @@ test("answers the launch encoder's POST server function, and the form never POST
   await expect(appConfigurationValue(page, "iss")).toHaveText(/\/sim\//);
 
   await page.getByRole("button", { name: "Copy the iss" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "iss copied" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Copied: iss." })).toBeVisible();
   expect(pagePosts).toEqual([]);
 });

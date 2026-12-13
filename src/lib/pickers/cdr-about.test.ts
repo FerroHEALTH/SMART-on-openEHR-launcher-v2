@@ -36,16 +36,18 @@ describe("cdrAboutText", () => {
 });
 
 describe("cdrProblemText", () => {
-  it.each<[CdrProblemKind, string]>([
-    ["unreachable", "The CDR did not answer OPTIONS: why"],
-    ["timeout", "The CDR did not answer OPTIONS: why"],
-    ["refused-credential", "The CDR did not answer OPTIONS: why"],
-    ["not-found", "The CDR did not answer OPTIONS: why"],
-    ["unexpected-status", "The CDR did not answer OPTIONS: why"],
-    ["malformed-response", "The CDR's answer to OPTIONS does not parse: why"],
-    ["rate-limited", "The launcher did not ask the CDR: why"],
-    ["remote-cdr", "The launcher did not ask the CDR: why"],
-  ])("leads a %s problem with what happened", (kind, text) => {
-    expect(cdrProblemText({ kind, message: "why" })).toBe(text);
+  it.each<CdrProblemKind>([
+    "unreachable",
+    "timeout",
+    "refused-credential",
+    "not-found",
+    "unexpected-status",
+    "malformed-response",
+    "rate-limited",
+    "remote-cdr",
+  ])("leads a %s problem with one neutral prefix and the problem's own words", (kind) => {
+    expect(cdrProblemText({ kind, message: "why" })).toBe(
+      "The launcher could not read the CDR's name: why",
+    );
   });
 });

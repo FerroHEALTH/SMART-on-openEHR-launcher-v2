@@ -23,27 +23,12 @@ export type CdrAboutResult =
   | { readonly ok: false; readonly problem: CdrProblem };
 
 /**
- * Returns the sentence that says why the launch page cannot name the CDR: the CDR failed or gave
- * an answer that does not parse, or the launcher did not ask it.
+ * Returns the sentence that says why the launch page cannot name the CDR, under one neutral
+ * prefix: the problem's own message says whether the CDR failed, answered something that does
+ * not parse, or was not asked.
  */
 export function cdrProblemText(problem: CdrProblem): string {
-  switch (problem.kind) {
-    case "rate-limited":
-    case "remote-cdr":
-      return `The launcher did not ask the CDR: ${problem.message}`;
-    case "malformed-response":
-      return `The CDR's answer to OPTIONS does not parse: ${problem.message}`;
-    case "unreachable":
-    case "timeout":
-    case "refused-credential":
-    case "not-found":
-    case "unexpected-status":
-      return `The CDR did not answer OPTIONS: ${problem.message}`;
-    default: {
-      const unknown: never = problem.kind;
-      return unknown;
-    }
-  }
+  return `The launcher could not read the CDR's name: ${problem.message}`;
 }
 
 /** Returns the CDR's name as it gives it, and a detail line with its release and where it is set. */

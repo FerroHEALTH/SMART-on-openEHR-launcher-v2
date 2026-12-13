@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 export type FlowWidth = "narrow" | "wide";
 
 /**
- * Lays out a page of the authorize flow as a whole document: a skip link, the page's card in a
- * centred `main` and the line that says this is a sandbox. With `buildInfo`, the launcher's own
+ * Lays out a page of the authorize flow as a whole document: a skip link, then a centred `main`
+ * that opens with the line that says this is a sandbox, just above the card and its `h1`, then
+ * the page's card. With `buildInfo`, the launcher's own
  * site footer follows; a simulated step stands in for an EHR's screen and passes none (#184).
  *
  * These pages are rendered to static HTML on the server and run no script, so nothing here may
@@ -49,8 +50,8 @@ export function FlowDocument({
           Skip to main content
         </a>
         <main id="main" className={cn(pageWidth, "flex flex-1 flex-col gap-4 pt-10 pb-6")}>
-          {children}
           <p className="text-center text-sm text-muted-foreground">{SANDBOX_STATEMENT}</p>
+          {children}
         </main>
         {buildInfo === undefined ? null : <SiteFooterContent info={buildInfo} width={pageWidth} />}
       </body>

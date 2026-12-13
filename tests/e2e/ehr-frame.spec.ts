@@ -66,9 +66,7 @@ test.describe("the simulated EHR frame (SMART App Launch 2.2, EHR launch)", () =
       "?simulateEhrFrame=true&practitionerIds=practitioner-01",
     );
     await expect(frame.getByRole("heading", { level: 1, name: "Simulated EHR" })).toBeVisible();
-    await expect(
-      frame.getByText(/^Sandbox: synthetic data, tokens signed with sandbox keys/),
-    ).toBeVisible();
+    await expect(frame.getByText(/^Synthetic data, tokens signed with sandbox keys/)).toBeVisible();
     const banner = frame.getByRole("region", { name: "Lotte Brandsma" });
     await expect(banner).toContainText("Synthetic display data");
     await expect(banner).toContainText("Female");

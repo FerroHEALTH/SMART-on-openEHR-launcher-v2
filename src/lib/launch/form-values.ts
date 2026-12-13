@@ -179,3 +179,11 @@ export function pickerCdrOf(
   const descriptor = values.cdrDescriptor.trim();
   return descriptor === "" ? undefined : { kind: "remote", auth: values.cdrAuth, descriptor };
 }
+
+/**
+ * Returns whether two sets of launch form values are the same, value by value: while the form's
+ * values differ from the ones last encoded, the encoded launch is out of date.
+ */
+export function sameLaunchFormValues(a: LaunchFormValues, b: LaunchFormValues): boolean {
+  return (Object.keys(a) as LaunchFormField[]).every((field) => a[field] === b[field]);
+}

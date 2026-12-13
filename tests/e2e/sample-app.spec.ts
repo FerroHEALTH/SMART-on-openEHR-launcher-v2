@@ -206,6 +206,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     await expect(app).toHaveURL(/\/sample-app\/?$/);
     await waitForHydration(app);
     const calls = await openSamplePage(app, "Try the API");
+    await expect(calls).toContainText("forwards the call to the CDR configured for this launcher.");
     await calls.getByRole("button", { name: "Run the AQL query" }).click();
     await expect(calls.getByRole("status").filter({ hasText: /^Ad-hoc AQL query: / })).toHaveText(
       "Ad-hoc AQL query: refused with status 403, error insufficient_scope.",
@@ -285,6 +286,10 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
       "Server options: answered status 200.",
     );
     await expect(server.getByRole("definition").filter({ hasText: /^stub$/ })).toBeVisible();
+    // The proxy sentence names the CDR this launch uses (#288).
+    await expect(server).toContainText(
+      "The proxy forwards it to the CDR configured for this launcher.",
+    );
     await expectNoAxeViolations(app);
     // SMART App Launch 2.2, Conformance, "Metadata".
     const configuration = await openSamplePage(app, "SMART configuration");

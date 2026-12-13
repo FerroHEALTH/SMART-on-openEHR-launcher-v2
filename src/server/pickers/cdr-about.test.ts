@@ -6,9 +6,11 @@ import { type CdrAnswer, type CdrClient, CdrError } from "../cdr/client";
 import { cdrAboutOf, cdrAboutSchema, readCdrAbout } from "./cdr-about";
 
 const json = (body: unknown): CdrAnswer => ({ kind: "json", body });
+const CONFIGURED = "the configured CDR";
 
 function client(options: () => Promise<CdrAnswer>): CdrClient {
   return {
+    name: "the configured CDR",
     get: () => Promise.reject(new Error("not called")),
     queryAql: () => Promise.reject(new Error("not called")),
     options,
@@ -48,7 +50,9 @@ describe("cdrAboutSchema (ITS-REST 1.1.0 schemas/others/Options.yaml)", () => {
 
 describe("cdrAboutOf", () => {
   it("maps the answer to the names the page shows", () => {
-    expect(cdrAboutOf(json({ solution: " Stub CDR ", restapi_specs_version: "1.1.0" }))).toEqual({
+    expect(
+      cdrAboutOf(json({ solution: " Stub CDR ", restapi_specs_version: "1.1.0" }), CONFIGURED),
+    ).toEqual({
       solution: "Stub CDR",
       solutionVersion: null,
       itsRestVersion: "1.1.0",
@@ -63,7 +67,7 @@ describe("cdrAboutOf", () => {
   ])("names the member that failed in %j and never its value", (body, named) => {
     let thrown: unknown;
     try {
-      cdrAboutOf(json(body));
+      cdrAboutOf(json(body), CONFIGURED);
     } catch (error) {
       thrown = error;
     }
@@ -76,13 +80,19 @@ describe("cdrAboutOf", () => {
   });
 
   it("refuses a body that is not an object", () => {
-    expect(() => cdrAboutOf(json("FerroEHR"))).toThrow(
+    expect(() => cdrAboutOf(json("FerroEHR"), CONFIGURED)).toThrow(
       "The configured CDR answered OPTIONS / with JSON that is not the ITS-REST Options object.",
     );
   });
 
+  it("names a CDR the developer named by its host, never as the configured CDR", () => {
+    expect(() => cdrAboutOf(json("FerroEHR"), "the CDR at cdr.example.test")).toThrow(
+      "The CDR at cdr.example.test answered OPTIONS / with JSON that is not the ITS-REST Options object.",
+    );
+  });
+
   it("refuses 204 No Content, where ITS-REST defines the Options object", () => {
-    expect(() => cdrAboutOf({ kind: "no-content" })).toThrow(/204 No Content/);
+    expect(() => cdrAboutOf({ kind: "no-content" }, CONFIGURED)).toThrow(/204 No Content/);
   });
 });
 

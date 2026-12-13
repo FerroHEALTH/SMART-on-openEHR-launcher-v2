@@ -131,6 +131,7 @@ table.
 | Remote CDR mode (`remoteCdrKeys`, `src/server/remote-cdr/queries.ts`) | `Infinity` | `REMOTE_CDR_MODE` is read once at startup and fixed for the life of the process |
 | Launcher origin (`siteKeys`, `src/server/site/queries.ts`) | `Infinity` | `LAUNCHER_ORIGIN` is read once at startup and fixed for the life of the process; the home page's canonical and preview URLs start with it |
 | `launchOutput` (`src/server/launch/launch-queries.ts`) | 10 minutes | A `launch` value lives one hour (D4), so a reused tab never hands out one near its expiry |
+| `launchCdr` (`launchKeys.cdr`, `src/server/launch/launch-queries.ts`) | `Infinity` | The CDR of a launch is fixed by its issuer and its access token, which the key holds; the sample app names it once per token |
 | EHR frame view (`ehrFrameKeys`, `src/server/ehr-frame/queries.ts`) | `Infinity` | The view decodes one `launch` value; a refetch after the value expires would replace a running app with an error |
 | Sample app key set (`sampleAppKeys`, `src/lib/sample-app/queries.ts`) | 5 minutes | The sample app reads the issuer's JWKS in the browser to check its tokens; the sandbox keys rotate rarely |
 | Sample app reads (`sampleAppKeys.read`, `src/lib/sample-app/queries.ts`) | `Infinity` | The sample app reads discovery, the server, UserInfo, the EHR and the episode once per access token; "Refresh now" brings a new token and so a new read |

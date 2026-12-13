@@ -15,44 +15,29 @@ function strip(page: Page) {
   return page.getByRole("region", { name: STRIP });
 }
 
+function cdrValue(page: Page) {
+  return strip(page).getByRole("definition").nth(2);
+}
+
 test.describe("what your app connects to", () => {
-  test("names the simulated authorization server, the proxy and the configured CDR, each URL copyable", async ({
+  test("says what is simulated and what is real and names the configured CDR, with no URL", async ({
     page,
     baseURL,
   }) => {
-    const origin = baseURL ?? "";
     await page.goto("/");
     const region = strip(page);
-    await expect(region).toContainText("Sign-in and consent simulated by this launcher");
-    await expect(region).toContainText("synthetic demo data in a real openEHR CDR");
-    const terms = region.getByRole("term");
-    await expect(terms).toHaveText(["Issuer", "Discovery", "openEHR API", "CDR"]);
-    await expect(region.getByRole("definition").nth(0)).toContainText(origin);
-    await expect(region.getByRole("definition").nth(1)).toContainText(
-      `${origin}/.well-known/smart-configuration`,
-    );
-    await expect(region.getByRole("definition").nth(2)).toContainText(`${origin}/openehr/rest/v1`);
-    // The stub CDR answers OPTIONS / with solution "stub" and no solution_version, which the strip
-    // says rather than leaving the version blank.
-    await expect(region.getByRole("definition").nth(3)).toHaveText(
+    await expect(region.getByRole("term")).toHaveText(["Sign-in and consent", "Data", "CDR"]);
+    await expect(region.getByRole("definition")).toHaveText([
+      "simulated by this launcher",
+      "synthetic demo data in a real openEHR CDR, through the launcher’s proxy",
+      // The stub CDR answers OPTIONS / with solution "stub" and no solution_version, which the
+      // strip says rather than leaving the version blank.
       "stub (version not reported; ITS-REST 1.1.0; configured for this launcher)",
-    );
+    ]);
+    // Every URL the app uses is in step 4, for the launch chosen there (#289).
+    await expect(region).not.toContainText(baseURL ?? "http");
+    await expect(region.getByRole("button", { name: /^Copy the / })).toHaveCount(0);
     await expectNoAxeViolations(page);
-
-    // The base URL the strip shows is the one discovery hands the app.
-    const discovery = (await (
-      await page.request.get("/.well-known/smart-configuration")
-    ).json()) as { services?: Record<string, { baseUrl?: string }> };
-    expect(discovery.services?.["org.openehr.rest"]?.baseUrl).toBe(`${origin}/openehr/rest/v1`);
-
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await region.getByRole("button", { name: "Copy the openEHR API base URL" }).click();
-    await expect(page.getByText("openEHR API base URL copied")).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      `${origin}/openehr/rest/v1`,
-    );
-    await expect(region.getByRole("button", { name: "Copy the launcher's issuer" })).toBeVisible();
-    await expect(region.getByRole("button", { name: "Copy the discovery URL" })).toBeVisible();
   });
 
   test("leaves step 1 in view on first load and takes at most a third of a 1280 by 800 viewport", async ({
@@ -81,7 +66,7 @@ test.describe("what your app connects to", () => {
 
 ownCdrTest.describe("what your app connects to, when the CDR fails", () => {
   ownCdrTest(
-    "says the CDR did not answer OPTIONS, never a guess, and Try again recovers",
+    "says the launcher could not read the CDR's name, never a guess, and Try again recovers",
     async ({ page, cdr }) => {
       cdr.answerNext(
         "/",
@@ -89,14 +74,14 @@ ownCdrTest.describe("what your app connects to, when the CDR fails", () => {
         "OPTIONS",
       );
       await page.goto("/");
-      const cdrValue = strip(page).getByRole("definition").nth(3);
-      await expect(cdrValue).toContainText(
-        "The CDR did not answer OPTIONS: The configured CDR answered 503 to OPTIONS /",
+      await expect(cdrValue(page)).toContainText(
+        "The launcher could not read the CDR's name: The configured CDR answered 503 to OPTIONS /",
       );
-      await expect(cdrValue).not.toContainText("stub (");
+      await expect(cdrValue(page)).not.toContainText("did not answer");
+      await expect(cdrValue(page)).not.toContainText("stub (");
       await expectNoAxeViolations(page);
-      await cdrValue.getByRole("button", { name: "Try again" }).click();
-      await expect(cdrValue).toHaveText(
+      await cdrValue(page).getByRole("button", { name: "Try again" }).click();
+      await expect(cdrValue(page)).toHaveText(
         "stub (version not reported; ITS-REST 1.1.0; configured for this launcher)",
       );
     },
@@ -109,8 +94,8 @@ ownCdrTest.describe("what your app connects to, when the CDR fails", () => {
       "OPTIONS",
     );
     await page.goto("/");
-    await expect(strip(page).getByRole("definition").nth(3)).toContainText(
-      "The CDR's answer to OPTIONS does not parse: The configured CDR answered OPTIONS / with JSON that is not the ITS-REST Options object: solution is missing.",
+    await expect(cdrValue(page)).toContainText(
+      "The launcher could not read the CDR's name: The configured CDR answered OPTIONS / with JSON that is not the ITS-REST Options object: solution is missing.",
     );
   });
 });

@@ -33,6 +33,7 @@ export const PresetPicker = withForm({
     const [previous, setPrevious] = useState<PersonAccessValues | undefined>(undefined);
     const [undone, setUndone] = useState(false);
     const helpId = useId();
+    const statusId = useId();
     const presetButton = useRef<HTMLButtonElement>(null);
 
     const put = (values: PersonAccessValues) => {
@@ -72,9 +73,12 @@ export const PresetPicker = withForm({
             ref={presetButton}
             type="button"
             variant="outline"
-            className="h-9"
             disabled={!hydrated}
-            aria-describedby={helpId}
+            // NOTE: WCAG 2.2 SC 4.1.2: while the form holds the preset a press changes nothing, so
+            // the button says so and points at the status that names the preset.
+            aria-disabled={matches || undefined}
+            aria-describedby={matches ? `${helpId} ${statusId}` : helpId}
+            className="h-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             onClick={apply}
           >
             <UserRoundIcon aria-hidden="true" data-icon="inline-start" />
@@ -92,7 +96,7 @@ export const PresetPicker = withForm({
           patient/ scopes. Not a compliance check;{" "}
           <a href={EHDS_DOCS_URL}>how it maps to the EHDS</a>.
         </FieldDescription>
-        <p role="status" className="text-sm">
+        <p id={statusId} role="status" className="text-sm">
           {matches ? (
             <>
               <CircleCheckIcon

@@ -26,6 +26,7 @@ const client = (...answers: (CdrAnswer | Error)[]) => {
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
   });
   const cdr: CdrClient = {
+    name: "the configured CDR",
     get: () => Promise.reject(new Error("not called")),
     queryAql: () => Promise.reject(new Error("not called")),
     options,

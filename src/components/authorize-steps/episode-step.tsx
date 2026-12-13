@@ -19,9 +19,9 @@ const ERROR_ID = "episode-error";
 function describeList(list: Extract<EpisodeListResult, { ok: true }>): string {
   switch (list.directory) {
     case "none":
-      return "This EHR has no directory, so it has no episodes. Type an episodeId below to use one anyway.";
+      return "This EHR has no directory, so it has no episodes. Type one in the episodeId field to use it anyway.";
     case "no-episodes-folder":
-      return `This EHR's directory has no folder at ${list.episodesPath}. Type the path of another folder below.`;
+      return `This EHR's directory has no folder at ${list.episodesPath}. Type the path of another folder in the episodeId field.`;
     case "present":
       return list.episodes.length === 0
         ? `The folder ${list.episodesPath} of this EHR's directory holds no episodes.`
@@ -74,7 +74,7 @@ export function EpisodeStep({ view }: Readonly<{ view: EpisodePickerView }>) {
               ? "No EHR is in context, so no episode can be chosen."
               : list?.ok === true
                 ? describeList(list)
-                : "Continue without an episode, or type its path below."}
+                : "Choose No episode, or type the episode's path in the episodeId field."}
           </FieldDescription>
           <div className="flex flex-col gap-2">
             <ChoiceCard

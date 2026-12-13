@@ -39,6 +39,8 @@ test.describe("the Person access (EHDS) preset", () => {
     await expect(presetStatus(page)).toContainText(
       "The form holds the Person access (EHDS) preset.",
     );
+    // A press while the form holds the preset changes nothing, so the button says it is unavailable.
+    await expect(presetButton(page)).toHaveAttribute("aria-disabled", "true");
 
     await page.getByRole("combobox", { name: "Launch type" }).click();
     await page.getByRole("option", { name: "Practitioner EHR launch" }).click();
@@ -126,7 +128,11 @@ test.describe("the Person access (EHDS) preset", () => {
       "Practitioner EHR launch",
     );
     await expect(page.getByRole("switch", { name: "Skip the consent screen" })).toBeChecked();
-    await expect(page.getByText(/^Simulated error: Token: invalid_client/)).toBeVisible();
+    await expect(
+      page.getByText(
+        /^Simulated error: Token: the client fails to authenticate \(invalid_client\)/,
+      ),
+    ).toBeVisible();
     await expect(page).not.toHaveURL(/clientMode=/);
     await expectNoAxeViolations(page);
   });

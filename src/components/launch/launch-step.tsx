@@ -18,9 +18,13 @@ import { type ReactNode, Suspense, useEffect } from "react";
 import { withForm } from "@/components/form/app-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { appConfigurationRows } from "@/lib/launch/app-configuration";
+import { type AppConfigurationRow, appConfigurationRows } from "@/lib/launch/app-configuration";
 import { type LaunchFormIssue, toLaunchRequest } from "@/lib/launch/form-request";
-import { DEFAULT_LAUNCH_FORM_VALUES, type LaunchFormValues } from "@/lib/launch/form-values";
+import {
+  DEFAULT_LAUNCH_FORM_VALUES,
+  type LaunchFormValues,
+  sameLaunchFormValues,
+} from "@/lib/launch/form-values";
 import { sampleAppMisfits } from "@/lib/launch/sample-app-client";
 import { cn } from "@/lib/utils";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
@@ -73,28 +77,52 @@ function Encoded({
 }
 
 const ACTION_BUTTON = "h-9 w-full sm:w-auto";
+const UNAVAILABLE = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
-/** Opens the bundled sample app on a standalone launch's issuer. */
-function SampleAppLink({ iss }: Readonly<{ iss: string }>) {
+/**
+ * Opens the bundled sample app on a standalone launch's issuer; while the form settles, a button
+ * that cannot be followed and points at the status line that says why.
+ */
+function SampleAppLink({ iss, updating }: Readonly<{ iss: string; updating: boolean }>) {
+  const content = (
+    <>
+      <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
+      Launch the sample app
+    </>
+  );
+  if (updating) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        aria-disabled="true"
+        aria-describedby={STATUS_ID}
+        className={cn(ACTION_BUTTON, UNAVAILABLE)}
+      >
+        {content}
+      </Button>
+    );
+  }
   return (
     <Button asChild variant="outline" className={ACTION_BUTTON}>
       <Link to="/sample-app/launch" search={{ iss }}>
-        <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
-        Launch the sample app
+        {content}
       </Link>
     </Button>
   );
 }
 
-/** Says what the bar will do, or what stops it, as text with an icon (WCAG 2.2 SC 1.4.1). */
+/** Says what the step will do, or what stops it, as text with an icon (WCAG 2.2 SC 1.4.1). */
 function StatusLine({
   hydrated,
+  updating,
   problems,
   missingUrl,
   summary,
   onFocusField,
 }: Readonly<{
   hydrated: boolean;
+  updating: boolean;
   problems: readonly LaunchFormIssue["field"][];
   missingUrl: boolean;
   summary: string;
@@ -106,7 +134,15 @@ function StatusLine({
     return (
       <>
         <LoaderIcon aria-hidden="true" className={cn(icon, "text-muted-foreground")} />
-        The launcher is loading; Launch is available once the page has loaded. {summary}
+        The launcher is loading; its buttons work once the page has loaded. {summary}
+      </>
+    );
+  }
+  if (updating) {
+    return (
+      <>
+        <LoaderIcon aria-hidden="true" className={cn(icon, "text-muted-foreground")} />
+        Updating the launch for your change; the launch and copy buttons wait until it is ready.
       </>
     );
   }
@@ -152,6 +188,9 @@ function StatusLine({
  * launch, or the sample app for a standalone launch, only when its client fits the options, with
  * a note that offers to fit it otherwise; then the status line and, for an EHR launch, the
  * details. It stays in the page flow (owner decision).
+ *
+ * `settled` holds the values last encoded. While the form's values differ from them, every action
+ * that carries the encoded launch is unavailable and the status line says why (#286).
  */
 export const LaunchStep = withForm({
   ...launchFormOptions,
@@ -169,6 +208,9 @@ export const LaunchStep = withForm({
     const sampleAppFits = sampleAppMisfits(values, site.origin).length === 0;
     const request = toLaunchRequest(values);
     const settledRequest = toLaunchRequest(settled);
+    // NOTE: no specification governs this: our own design (#286); a launch always carries the
+    // options the form shows, never the ones encoded before the last change.
+    const updating = !sameLaunchFormValues(values, settled);
     const ehr = values.launchType === "ehr";
     const problems = request.ok ? [] : inPageOrder(request.error.map((issue) => issue.field));
     const missingUrl = ehr && values.launchUrl.trim() === "";
@@ -193,15 +235,20 @@ export const LaunchStep = withForm({
 
     // NOTE: no specification governs this: our own design; without an EHR launch the issuer's
     // copy button is the form's submit, so a press shows each problem on its field.
-    const issuerCopy = (
+    const issuerCopy = (row: AppConfigurationRow) => (
       <form.AppForm>
         <form.SubmitButton
           variant="ghost"
           size="icon-sm"
-          label="Copy the iss"
+          label={row.content.kind === "value" ? "Copy the iss" : "Show why the iss is missing"}
+          unavailable={updating}
           describedBy={STATUS_ID}
         >
-          <CopyIcon aria-hidden="true" />
+          {row.content.kind === "value" ? (
+            <CopyIcon aria-hidden="true" />
+          ) : (
+            <CircleAlertIcon aria-hidden="true" />
+          )}
         </form.SubmitButton>
       </form.AppForm>
     );
@@ -209,7 +256,9 @@ export const LaunchStep = withForm({
     const configuration = (output: ReturnType<typeof useEncoded> | undefined) => (
       <AppConfiguration
         rows={appConfigurationRows(values, output)}
-        copy={ehr ? undefined : (row) => (row.key === "iss" ? issuerCopy : null)}
+        copy={ehr ? undefined : (row) => (row.key === "iss" ? issuerCopy(row) : null)}
+        updating={updating}
+        describedBy={STATUS_ID}
       />
     );
 
@@ -224,8 +273,10 @@ export const LaunchStep = withForm({
                   className={ACTION_BUTTON}
                   // An empty URL leaves nothing to launch; an invalid one is a form error, which a
                   // press reveals like any other (react-ui.md §2).
-                  unavailable={missingUrl}
-                  onUnavailable={() => onFocusField("launchUrl")}
+                  unavailable={missingUrl || updating}
+                  onUnavailable={() => {
+                    if (missingUrl && !updating) onFocusField("launchUrl");
+                  }}
                   describedBy={STATUS_ID}
                 >
                   <RocketIcon aria-hidden="true" data-icon="inline-start" />
@@ -236,6 +287,7 @@ export const LaunchStep = withForm({
                     variant="outline"
                     className={ACTION_BUTTON}
                     meta={SAMPLE_APP}
+                    unavailable={updating}
                     describedBy={STATUS_ID}
                   >
                     <AppWindowIcon aria-hidden="true" data-icon="inline-start" />
@@ -249,7 +301,7 @@ export const LaunchStep = withForm({
               (output) =>
                 output.kind === "standalone" ? (
                   <div className="flex flex-col sm:flex-row">
-                    <SampleAppLink iss={output.iss} />
+                    <SampleAppLink iss={output.iss} updating={updating} />
                   </div>
                 ) : null,
               null,
@@ -262,6 +314,7 @@ export const LaunchStep = withForm({
             <p id={STATUS_ID} role="status" className="min-w-0 flex-[1_1_16rem] text-sm">
               <StatusLine
                 hydrated={hydrated}
+                updating={updating}
                 problems={problems}
                 missingUrl={missingUrl}
                 summary={summary}
@@ -277,7 +330,14 @@ export const LaunchStep = withForm({
               )}
               {ehr
                 ? encode(
-                    (output) => (output.kind === "ehr" ? <DetailsSheet output={output} /> : null),
+                    (output) =>
+                      output.kind === "ehr" ? (
+                        <DetailsSheet
+                          output={output}
+                          unavailable={updating}
+                          describedBy={STATUS_ID}
+                        />
+                      ) : null,
                     null,
                   )
                 : null}

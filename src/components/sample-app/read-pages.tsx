@@ -19,6 +19,7 @@ import {
   SERVER_OPTIONS_FIELDS,
   USERINFO_CLAIMS,
 } from "./field-meanings";
+import { LaunchCdrName } from "./launch-cdr";
 
 /** Sends one read with the access token, once per token; none when `request` is `undefined`. */
 function useRead(what: string, session: SampleSession, request: HttpRequest | undefined) {
@@ -70,7 +71,7 @@ export function CdrPage({ session }: Readonly<{ session: SampleSession }>) {
       source={
         <>
           Read with <RequestLine request={request} /> and the access token (ITS-REST 1.1.0, System
-          API). The proxy forwards it to the CDR this launcher is configured with.
+          API). The proxy forwards it to <LaunchCdrName session={session} />.
         </>
       }
     >

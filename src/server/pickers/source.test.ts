@@ -31,7 +31,7 @@ import { CREDENTIAL_COOKIE } from "../remote-cdr/credential";
 import { createAddressLimiter, createRateLimiter } from "../remote-cdr/rate-limit";
 import { checkEhr, listEhrs, REMOTE_DISCOVERY_LIMIT } from "./ehrs";
 import { CONFIGURED_PICKER_READS_PER_MINUTE } from "./rate-limit";
-import { remoteProblem, remoteStepDirectory } from "./remote";
+import { remoteStepDirectory } from "./remote";
 import { type PickerSourceContext, pickerSource } from "./source";
 
 const clock = fixedClock(1_800_000_000);
@@ -295,19 +295,20 @@ describe("pickerSource (docs/architecture.md 3.12)", () => {
     });
   });
 
-  it("names the remote CDR by its host in a problem, never the configured CDR's variables", () => {
-    expect(
-      remoteProblem(
-        {
-          kind: "unreachable",
-          message:
-            "The configured CDR cannot be reached. Check that the CDR is running and that CDR_BASE_URL names it.",
-        },
-        CONFIG,
-      ).message,
-    ).toBe(
-      "The CDR at cdr.example.test cannot be reached. Check that the CDR is running and that the base URL in the launch form names it.",
-    );
+  it("names the remote CDR by its host in a problem, never the configured CDR's variables", async () => {
+    const source = await pickerSource(choice(), context());
+    if (!source.ok) throw new Error(source.error.message);
+    stub.answerNext(`/ehr/${STUB_EHR.active}`, { status: 500 });
+    const result = await checkEhr(source.value.client, source.value.fixture, ACTIVE, clock, {
+      discoveryLimit: REMOTE_DISCOVERY_LIMIT,
+    });
+    const host = new URL(source.value.remote?.baseUrl ?? "").host;
+    expect(result).toMatchObject({
+      ok: false,
+      problem: {
+        message: `The CDR at ${host} answered 500 to GET /ehr/${ACTIVE}, where ITS-REST defines 200.`,
+      },
+    });
   });
 
   it("serves the step pages from the remote CDR: the fixture's practitioners, no fixture patients", async () => {
@@ -324,10 +325,13 @@ describe("pickerSource (docs/architecture.md 3.12)", () => {
     const paths = stub.received.slice(before).map((request) => request.path);
     expect(paths.some((path) => path.endsWith("/ehr_status"))).toBe(false);
     const missing = await directory.checkEhr(ehrIdSchema.parse(STUB_EHR.missing));
+    const host = new URL(source.value.remote.baseUrl).host;
     expect(missing).toMatchObject({
       ok: false,
       problem: {
-        message: expect.stringContaining(`The CDR holds no EHR with ehr_id ${STUB_EHR.missing}`),
+        message: expect.stringContaining(
+          `The CDR at ${host} holds no EHR with ehr_id ${STUB_EHR.missing}`,
+        ),
       },
     });
   });
