@@ -34,7 +34,8 @@ describe("the one server logger", () => {
       }
     }
     expect(offenders).toEqual([]);
-  });
+    // NOTE: it reads every server source file, which takes about 5 s on a busy machine.
+  }, 20_000);
 
   it("writes to standard error itself", async () => {
     expect(await readFile(join(ROOT, LOGGER), "utf8")).toContain("process.stderr.write");

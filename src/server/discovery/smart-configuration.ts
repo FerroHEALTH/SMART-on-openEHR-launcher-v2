@@ -163,7 +163,8 @@ const PROXY_ITS_REST_RELEASE = "1.1.0";
 /** Returns the specification page of an ITS-REST release. */
 const itsRestDocumentation = (release: string) =>
   `https://specifications.openehr.org/releases/ITS-REST/Release-${release}`;
-// TODO(#22): name the configured CDR in the description once the proxy reads its configuration.
+// NOTE: discovery answers without a CDR call, so an unreachable CDR never breaks it; the launch
+// page names the CDR from its OPTIONS answer (section 3.13, U2).
 const OPENEHR_REST_DESCRIPTION =
   "openEHR ITS-REST API of the configured CDR, behind the launcher's proxy. Tokens are signed with sandbox keys.";
 
