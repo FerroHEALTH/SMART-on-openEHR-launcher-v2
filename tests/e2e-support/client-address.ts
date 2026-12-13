@@ -1,18 +1,32 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Page, TestInfo } from "@playwright/test";
+import { createHash } from "node:crypto";
+import type { TestInfo } from "@playwright/test";
 
 /**
- * Makes every request of `page` name a client address of this test run alone in
- * `X-Forwarded-For`, which the e2e launcher trusts as the hosted instance does behind its proxy.
+ * Returns the client address one test run names in `X-Forwarded-For`, which the e2e launchers
+ * trust as the hosted instance does behind its proxy (#287).
  *
- * The per-address limits of the launcher (SSRF R15) then count this test apart from the journeys
- * that run beside it, which all reach the launcher from 127.0.0.1. Each address sits in a /24 of
- * its own, so the network tier of the limits counts it apart too.
+ * Every journey reaches the launchers from 127.0.0.1, so without it they would all spend one
+ * budget of the per-address limits (SSRF R15, #248). The address is an IPv6 unique local address
+ * (RFC 4193) whose 40-bit global id hashes the test's title path, project, worker, repeat and
+ * retry, so each run sits in a /48 of its own and the network tier of the limits counts it apart
+ * too. The `test` of `hydration.ts` sends it on every request; a journey that tests a limit
+ * names its address itself, with `test.use({ extraHTTPHeaders })` or `page.setExtraHTTPHeaders`.
  */
-export async function useOwnClientAddress(page: Page, info: TestInfo): Promise<string> {
-  const address = `10.${info.workerIndex % 256}.${(info.repeatEachIndex * 4 + info.retry) % 256}.1`;
-  await page.setExtraHTTPHeaders({ "x-forwarded-for": address });
-  return address;
+export function clientAddressFor(info: TestInfo): string {
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify([
+        info.titlePath,
+        info.project.name,
+        info.workerIndex,
+        info.repeatEachIndex,
+        info.retry,
+      ]),
+    )
+    .digest("hex");
+  // fd00::/8 plus the first 40 bits of the digest: fdXX:XXXX:XXXX::/48.
+  return `fd${digest.slice(0, 2)}:${digest.slice(2, 6)}:${digest.slice(6, 10)}::1`;
 }
