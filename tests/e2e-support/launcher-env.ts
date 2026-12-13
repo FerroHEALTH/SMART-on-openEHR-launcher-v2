@@ -38,6 +38,9 @@ export function e2eLauncherEnv(launcher: E2eLauncher): Record<string, string> {
       ? {}
       : {
           REMOTE_CDR_MODE: "session",
+          // As the hosted instance behind its proxy, so a journey can name a client address of its
+          // own and keep its count of the per-address limits apart (#283).
+          REMOTE_CDR_TRUST_PROXY: "true",
           REMOTE_CDR_SEAL_KEY_FILE: `${launcher.remoteCdr.dir}/seal-key`,
           REMOTE_CDR_ALLOWED_PORTS: `443,${launcher.remoteCdr.port}`,
           REMOTE_CDR_DENY_CIDRS: "192.0.2.0/24",

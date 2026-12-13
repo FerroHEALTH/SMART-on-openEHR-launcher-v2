@@ -1,9 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { fixedClock } from "../../src/server/clock";
+import { decodeOptionsCode } from "../../src/server/launch/codec";
 import { expectNoAxeViolations, pressTo, textSpacingProblems } from "../e2e-support/a11y";
+import { useOwnClientAddress } from "../e2e-support/client-address";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
+import { e2eSealingKeys } from "../e2e-support/keys";
 import { test as ownCdrTest } from "../e2e-support/own-cdr";
 import { authorizeUrl, everyStep, simIssuer } from "../e2e-support/sim-launch";
 import { STUB_HOST } from "../fixtures/https-stub";
@@ -36,6 +40,21 @@ async function frameWithSimulatedError(page: Page): Promise<Page> {
   await expect(frame).toHaveTitle(/^Simulated EHR · /);
   await waitForHydration(frame);
   return frame;
+}
+
+/** Opens the issuer the sample app link carries and returns its CDR kind and its EHRs. */
+async function linkedCdr(link: Locator) {
+  const href = (await link.getAttribute("href")) ?? "";
+  const iss = new URL(href, "http://localhost").searchParams.get("iss") ?? "";
+  const code = iss.split("/sim/")[1] ?? "";
+  const options = await decodeOptionsCode(
+    await e2eSealingKeys(),
+    code,
+    fixedClock(Math.floor(Date.now() / 1000)),
+  );
+  if (!options.ok) throw new Error(options.error.description);
+  const opened = options.value;
+  return { cdr: opened.cdr.kind, ehrIds: "ehrIds" in opened ? opened.ehrIds : undefined };
 }
 
 /** Walks a standalone launch with every step shown to the step named by its title. */
@@ -79,7 +98,12 @@ test.describe("the accessibility pass: axe journeys (WCAG 2.2 A and AA)", () => 
     await expectNoAxeViolations(page);
   });
 
-  test("the sign-in step as a typed id, when nothing names a user", async ({ page, baseURL }) => {
+  test("the sign-in step as a typed id, when nothing names a user", async ({
+    page,
+    baseURL,
+  }, info) => {
+    // The CDR check is limited per client address, which every journey beside this one shares.
+    await useOwnClientAddress(page, info);
     // A CDR the developer names comes with no fixture patients, so the patient types the ehr_id.
     // A CDR with a credential needs a registered client (RFC 9700 §4.1.3).
     const search = new URLSearchParams({
@@ -93,7 +117,6 @@ test.describe("the accessibility pass: axe journeys (WCAG 2.2 A and AA)", () => 
     });
     await page.goto(`/?${search.toString()}`);
     const sampleApp = page.getByRole("link", { name: "Launch the sample app" });
-    const configured = (await sampleApp.getAttribute("href")) ?? "";
     await page.getByRole("button", { name: "More options" }).click();
     await page.getByLabel("CDR base URL").fill(REMOTE_BASE);
     await page.getByRole("radio", { name: "Basic: user and password" }).check();
@@ -106,8 +129,9 @@ test.describe("the accessibility pass: axe journeys (WCAG 2.2 A and AA)", () => 
     // With no EHR picked, the launch names no patient.
     const picked = page.getByRole("list", { name: "Picked EHRs" }).getByRole("button");
     while ((await picked.count()) > 0) await picked.first().click();
-    // The form settles after a pause, and the link then carries the checked CDR's issuer.
-    await expect(sampleApp).not.toHaveAttribute("href", configured);
+    // The form settles after a pause, and the link then carries the checked CDR's issuer. Every
+    // edit seals a fresh issuer, so a changed link alone does not say the check has reached it.
+    await expect.poll(() => linkedCdr(sampleApp)).toEqual({ cdr: "remote", ehrIds: [] });
     await sampleApp.click();
     // The sign-in page renders on the server after the checked CDR's issuer resolves, which
     // can take longer than the 5 s default while the whole suite runs in parallel.

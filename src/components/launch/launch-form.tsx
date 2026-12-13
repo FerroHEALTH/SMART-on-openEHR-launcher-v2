@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { startTransition, useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form/app-form";
@@ -39,6 +39,7 @@ function focusControl(field: LaunchFormIssue["field"]) {
  */
 export function LaunchForm({ initialValues }: Readonly<{ initialValues: LaunchFormValues }>) {
   const navigate = useNavigate({ from: "/" });
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [settled, setSettled] = useState(initialValues);
 
@@ -50,6 +51,9 @@ export function LaunchForm({ initialValues }: Readonly<{ initialValues: LaunchFo
   const sync = (values: LaunchFormValues) => {
     // A transition keeps the encoded values on screen while the new ones are encoded.
     startTransition(() => setSettled(values));
+    // NOTE: no specification governs this: our own design (#283); a debounced write that fires
+    // after a link has left the form would navigate the developer back to it.
+    if (router.latestLocation.pathname !== "/") return;
     void navigate({ search: searchOf(values), replace: true, resetScroll: false });
   };
 
