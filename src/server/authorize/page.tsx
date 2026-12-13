@@ -32,11 +32,6 @@ function FlowPage({ title, heading, paragraphs }: FlowPageContent) {
               {text}
             </p>
           ))}
-          <p className="text-muted-foreground">
-            This is the SMART on openEHR launcher, a test sandbox with synthetic demo data only. Its
-            tokens are signed with sandbox keys. Never use it against a production system or with
-            real patient data.
-          </p>
         </CardContent>
       </Card>
     </FlowDocument>

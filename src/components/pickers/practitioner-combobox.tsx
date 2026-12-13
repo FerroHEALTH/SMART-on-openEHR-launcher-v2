@@ -103,9 +103,8 @@ function ComboboxBody({ value, onChange }: PractitionerComboboxProps) {
         </ComboboxContent>
       </Combobox>
       <FieldDescription id={descriptionId}>
-        Synthetic practitioners. The one who signs in becomes the token&rsquo;s{" "}
-        <code className="font-mono">sub</code>. With none picked, the sign-in screen offers every
-        practitioner.
+        The one who signs in becomes the token&rsquo;s <code className="font-mono">sub</code>. With
+        none picked, the sign-in screen offers every practitioner.
       </FieldDescription>
     </Field>
   );

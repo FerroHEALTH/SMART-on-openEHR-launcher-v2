@@ -88,8 +88,8 @@ export const PresetPicker = withForm({
           ) : null}
         </div>
         <FieldDescription id={helpId}>
-          A person signs in and reads their own EHR: patient standalone launch, registered public
-          client, PKCE, read-only patient/ scopes. Not a compliance check;{" "}
+          Sets a patient standalone launch of a registered public client with PKCE and read-only
+          patient/ scopes. Not a compliance check;{" "}
           <a href={EHDS_DOCS_URL}>how it maps to the EHDS</a>.
         </FieldDescription>
         <p role="status" className="text-sm">
@@ -99,8 +99,8 @@ export const PresetPicker = withForm({
                 aria-hidden="true"
                 className="mr-1.5 inline size-4 align-text-bottom text-success"
               />
-              The form holds the Person access (EHDS) preset. Enter your client id and redirect URIs
-              under Registered client, below.
+              The form holds the Person access (EHDS) preset. Enter your client id and redirect
+              URIs.
             </>
           ) : undone ? (
             "The preset is undone: the earlier launch settings are back."

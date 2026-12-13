@@ -8,12 +8,14 @@ import { Button } from "@/components/ui/button";
 import { APP_NAME, ERROR_PAGE_NAME, NOT_FOUND_PAGE_NAME } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 import { PAGE_WIDTH } from "./page-width";
+import { SANDBOX_STATEMENT } from "./sandbox-statement";
 
 /** Lays out a page outside the route tree (not found, error) with one heading and a way home. */
 function StatusPage({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
     <main id="main" className={cn(PAGE_WIDTH, "flex flex-col gap-4 py-16")}>
       <h1 className="font-heading text-2xl font-semibold">{title}</h1>
+      <p className="text-sm text-muted-foreground">{SANDBOX_STATEMENT}</p>
       {children}
     </main>
   );
@@ -23,10 +25,7 @@ function StatusPage({ title, children }: Readonly<{ title: string; children: Rea
 export function NotFound() {
   return (
     <StatusPage title={NOT_FOUND_PAGE_NAME}>
-      <p className="text-muted-foreground">
-        The {APP_NAME} has no page at this address. Check the address, or start again from the
-        launcher.
-      </p>
+      <p className="text-muted-foreground">The {APP_NAME} has no page at this address.</p>
       <div>
         <Button asChild>
           <Link to="/">Back to the launcher</Link>
@@ -53,8 +52,7 @@ export function RouteError({ reset }: ErrorComponentProps) {
     <StatusPage title={ERROR_PAGE_NAME}>
       <p role="alert" className="text-muted-foreground">
         The launcher&rsquo;s server did not answer, or answered with an error, while it loaded this
-        page. Choose Try again to load it once more. If it fails again, go back to the launcher and
-        start the launch again; the launcher&rsquo;s server log names the cause.
+        page. If Try again fails as well, the launcher&rsquo;s server log names the cause.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={tryAgain}>Try again</Button>

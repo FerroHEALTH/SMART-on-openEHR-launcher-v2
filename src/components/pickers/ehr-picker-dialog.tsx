@@ -84,8 +84,7 @@ function DialogBody({
       <DialogHeader>
         <DialogTitle>{mode === "single" ? "Choose the EHR" : "Choose EHRs"}</DialogTitle>
         <DialogDescription>
-          The patient details are synthetic. The Status column shows what the CDR reported when the
-          list was read.
+          The Status column shows what the CDR reported when the list was read.
         </DialogDescription>
       </DialogHeader>
       <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">

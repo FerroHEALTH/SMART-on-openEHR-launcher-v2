@@ -70,11 +70,12 @@ function UserSelectOrInput({
   problem,
 }: Readonly<{
   label: string;
-  help: string;
+  help: string | undefined;
   choices: readonly ChoiceView[];
   problem: FieldProblem | undefined;
 }>) {
-  const describedBy = problem === undefined ? "user-help" : `user-help ${ERROR_ID}`;
+  const ids = [help === undefined ? null : "user-help", problem === undefined ? null : ERROR_ID];
+  const describedBy = ids.filter((id) => id !== null).join(" ") || undefined;
   const invalid = problem === undefined ? undefined : true;
   return (
     <Field data-invalid={invalid}>
@@ -105,7 +106,7 @@ function UserSelectOrInput({
           spellCheck={false}
         />
       )}
-      <FieldDescription id="user-help">{help}</FieldDescription>
+      {help === undefined ? null : <FieldDescription id="user-help">{help}</FieldDescription>}
       {problem === undefined ? null : <FieldError id={ERROR_ID}>{problem.message}</FieldError>}
     </Field>
   );
@@ -133,7 +134,7 @@ export function SignInStep({ view }: Readonly<{ view: SignInView }>) {
             label={label}
             help={
               choices.length > 0
-                ? "The synthetic users the launch offers."
+                ? undefined
                 : patient
                   ? "The launch names no patient: type the ehr_id to sign in as, in the 8-4-4-4-12 hex form of a UUID."
                   : "The launch names no practitioner: type a practitioner id of a to z, 0 to 9 and hyphens."
@@ -144,7 +145,7 @@ export function SignInStep({ view }: Readonly<{ view: SignInView }>) {
         )}
         <p className="flex gap-2 text-sm text-muted-foreground">
           <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          This is a simulated sign-in; no password is asked.
+          No password is asked.
         </p>
         <div>
           <Button type="submit">Sign in</Button>

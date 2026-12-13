@@ -144,7 +144,7 @@ test.describe("the visual pass (#193)", () => {
   test("the launch URL's help line and the status line say different things", async ({ page }) => {
     await page.goto("/");
     const field = page.getByRole("textbox", { name: "Your app's launch URL" });
-    const help = "An absolute https URL, or an http URL on a loopback address.";
+    const help = "An https URL, or http on a loopback host.";
     await expect(field).toHaveAccessibleDescription(new RegExp(`^${help}`));
     const status = page.getByRole("region", { name: "Launch" }).getByRole("status");
     await expect(status).toHaveText(

@@ -268,15 +268,14 @@ test.describe("the launch form", () => {
   test("explains the proxy's simulated token errors in the field's help text", async ({ page }) => {
     await page.goto("/");
     const field = page.getByRole("combobox", { name: "Simulated error" });
-    await expect(field).toHaveAccessibleDescription(
-      "The launcher answers with this error at its step.",
-    );
+    // A step error's label names its step and error, so it carries no help text (U4).
+    await expect(field).toHaveAccessibleDescription("");
     await field.click();
     await page
       .getByRole("option", { name: "Proxy: the access token has expired (invalid_token)" })
       .click();
     await expect(field).toHaveAccessibleDescription(
-      /proxy refuses every call with 401 invalid_token, as for an expired token/,
+      /proxy then refuses every call with 401 invalid_token, as for an expired token/,
     );
     await expect(
       page.getByText(/^Simulated error: Proxy: the access token has expired/),

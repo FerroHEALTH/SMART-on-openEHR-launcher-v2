@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { SIMULATED_ERROR_LABELS } from "@/components/launch/choices";
+import { SANDBOX_STATEMENT } from "@/components/layout/sandbox-statement";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ function FrameShell({
             <h1 className="font-heading text-2xl font-semibold tracking-tight">Simulated EHR</h1>
             <Badge className="bg-warning-ground text-warning">
               <FlaskConicalIcon aria-hidden="true" />
-              Sandbox: synthetic data
+              Sandbox
             </Badge>
           </div>
           <nav aria-label="Simulated EHR" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -60,11 +61,7 @@ function FrameShell({
             </Link>
           </nav>
         </div>
-        <p className="text-sm text-muted-foreground">
-          This is a simulated EHR in a test sandbox, not a real clinical system. Tokens are signed
-          with sandbox keys and every record is synthetic demo data; never use it with real patient
-          data or a production system.
-        </p>
+        <p className="text-sm text-muted-foreground">{SANDBOX_STATEMENT}</p>
         {aside}
       </header>
       <main id="main" className="flex min-w-0 flex-col gap-4">
@@ -175,8 +172,8 @@ export function EhrFramePage({ view }: Readonly<{ view: EhrFrameView }>) {
           className="h-[75vh] min-h-96 w-full rounded-lg border bg-background"
         />
         <p id="frame-end" tabIndex={-1} className="text-sm text-muted-foreground">
-          End of the app frame. If your app does not load inside a frame, open it in a new tab with
-          the link at the top of the page.
+          End of the app frame. An app that refuses to load in a frame opens with &ldquo;Open the
+          app in a new tab&rdquo;.
         </p>
       </section>
     </FrameShell>

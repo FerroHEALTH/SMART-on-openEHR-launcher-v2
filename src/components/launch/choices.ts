@@ -25,27 +25,27 @@ export const LAUNCH_KIND_CHOICES: readonly ChoiceGroup<LaunchKind>[] = [
       {
         value: "practitioner-ehr",
         label: "Practitioner EHR launch",
-        description: "A practitioner opens your app inside the EHR.",
+        description: "The EHR opens your app's launch URL with iss and launch.",
       },
       {
         value: "patient-portal",
         label: "Patient portal launch",
-        description: "A patient opens your app inside the patient portal.",
+        description: "The portal opens your app's launch URL with iss and launch.",
       },
       {
         value: "practitioner-standalone",
         label: "Practitioner standalone launch",
-        description: "A practitioner opens your app directly; it asks for its context.",
+        description: "Your app starts on its own and asks for its context in the scope.",
       },
       {
         value: "patient-standalone",
         label: "Patient standalone launch",
-        description: "A patient opens your app directly; it asks for its context.",
+        description: "Your app starts on its own and asks for its context in the scope.",
       },
       {
         value: "backend-service",
         label: "Backend service",
-        description: "Your service gets a token with no user.",
+        description: "No user: your service gets a token for system/ scopes.",
       },
     ],
   },
@@ -107,14 +107,6 @@ export const CLIENT_MODE_CHOICES: readonly Choice<LaunchFormValues["clientMode"]
   { value: "registered", label: "Registered client" },
 ];
 
-/** What the launcher accepts from an open client, shown as a checklist. */
-export const OPEN_CLIENT_RULES: readonly string[] = [
-  "Any client_id is accepted as a public client.",
-  "The redirect_uri your app sends is bound to the code (https, or http on a loopback host).",
-  "Any scope the launcher offers can be requested.",
-  "PKCE follows the rule below.",
-];
-
 /** The client types of SMART App Launch 2.2, "Client Authentication". */
 export const CLIENT_TYPE_CHOICES: readonly Choice<ClientType>[] = [
   { value: "public", label: "Public", description: "No credential; PKCE protects the code." },
@@ -135,7 +127,7 @@ export const ASSERTION_AUDIENCE_CHOICES: readonly Choice<AssertionAudience>[] = 
   {
     value: "either",
     label: "Issuer or token endpoint",
-    description: "Accepts the issuer or the token endpoint URL. The launcher's own default.",
+    description: "The launcher's default: either URL is accepted.",
   },
   {
     value: "rfc10070",
@@ -234,17 +226,17 @@ export const SIMULATED_ERROR_LABELS: Readonly<Record<SimulatedError, string>> = 
 };
 
 /**
- * The help text of the simulated error field: what the chosen error does, or the general rule
- * when no error or a step error is chosen.
+ * The help text of the simulated error field: what a proxy error does to the tokens, or nothing
+ * when no error or a step error is chosen, since its label names the step and the error.
  */
-export function simulatedErrorHelp(value: LaunchFormValues["simulatedError"]): string {
+export function simulatedErrorHelp(value: LaunchFormValues["simulatedError"]): string | undefined {
   switch (value) {
     case "request-invalid-token":
-      return "The token endpoint issues normal tokens, then the proxy refuses every call with 401 invalid_token, as for a token it cannot accept. Its error_description says the error was simulated.";
+      return "Tokens are issued as normal; the proxy then refuses every call with 401 invalid_token and an error_description that says the error is simulated.";
     case "request-expired-token":
-      return "The token endpoint issues normal tokens with their real expiry, then the proxy refuses every call with 401 invalid_token, as for an expired token. Its error_description says the error was simulated.";
+      return "Tokens are issued with their real expiry; the proxy then refuses every call with 401 invalid_token, as for an expired token, and says the error is simulated.";
     default:
-      return "The launcher answers with this error at its step.";
+      return undefined;
   }
 }
 

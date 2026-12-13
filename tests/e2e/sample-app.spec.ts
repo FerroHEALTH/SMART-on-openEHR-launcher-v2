@@ -299,7 +299,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
     const response = await openSamplePage(app, "Token response");
     await expect(response).toContainText("the authorization_code grant");
     await expect(response).toContainText(/Expires .* \(in (59 minutes|60 minutes|1 hour)\)/);
-    await expect(response).toContainText("Sandbox only");
+    await expect(response).toContainText("never paste it anywhere real");
     await expectNoAxeViolations(app);
     await expect(await openSamplePage(app, "Access token")).toContainText("RFC 9068 §2.2.3");
     await expect(await openSamplePage(app, "ID token")).toContainText("OpenID Connect Core 1.0 §2");
@@ -338,7 +338,7 @@ test.describe("the bundled sample app (SMART App Launch 2.2; SMART on openEHR)",
 
     // SMART App Launch 2.2, "Refresh access token".
     const refresh = await openSamplePage(app, "Refresh token");
-    await expect(refresh).toContainText("Sandbox only");
+    await expect(refresh).toContainText("never paste it anywhere real");
     const firstToken = await app
       .getByRole("region", { name: "Refresh token (sealed)" })
       .textContent();

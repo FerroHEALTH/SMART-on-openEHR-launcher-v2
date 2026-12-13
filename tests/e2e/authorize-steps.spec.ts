@@ -65,7 +65,10 @@ async function expectSandboxFrame(page: Page, step: string) {
   await expect(page.getByText(step, { exact: true })).toBeVisible();
   await expect(page.getByText("Simulated", { exact: true })).toBeVisible();
   await expect(
-    page.getByText("SMART on openEHR launcher sandbox. No real data, no real accounts."),
+    page.getByText(
+      "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
 }
@@ -108,9 +111,7 @@ test.describe("the simulated steps of the authorize flow", () => {
       "Sign in to the simulated EHR",
     );
     await expectSandboxFrame(page, "Step 1 of 3");
-    await expect(
-      page.getByText("This is a simulated sign-in; no password is asked."),
-    ).toBeVisible();
+    await expect(page.getByText("No password is asked.", { exact: true })).toBeVisible();
     await expect(page.locator("input[type=password]")).toHaveCount(0);
     await expectNoAxeViolations(page);
     await page.getByRole("radio", { name: /Daan Leeuwerik/ }).check();

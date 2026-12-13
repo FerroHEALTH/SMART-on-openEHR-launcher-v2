@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useStore } from "@tanstack/react-form";
-import { CircleCheckIcon } from "lucide-react";
 import { withForm } from "@/components/form/app-form";
 import {
   CLIENT_MODE_CHOICES,
@@ -10,7 +9,6 @@ import {
   type LaunchKind,
   launchKindOf,
   launchKindParts,
-  OPEN_CLIENT_RULES,
   PKCE_CHOICES,
 } from "./choices";
 import { ClientRegistration } from "./client-registration";
@@ -65,7 +63,7 @@ export const YourAppStep = withForm({
               {(field) => (
                 <field.TextField
                   label="Your app's launch URL"
-                  description="An absolute https URL, or an http URL on a loopback address. Launch opens it with iss and launch."
+                  description="An https URL, or http on a loopback host."
                   type="url"
                   autoComplete="url"
                   spellCheck={false}
@@ -74,25 +72,13 @@ export const YourAppStep = withForm({
             </form.AppField>
           ) : null}
           {backend ? null : (
-            <>
-              <div className="md:col-start-1">
-                <form.AppField name="clientMode">
-                  {(field) => (
-                    <field.ToggleGroupField label="Client mode" choices={CLIENT_MODE_CHOICES} />
-                  )}
-                </form.AppField>
-              </div>
-              {registered ? null : (
-                <ul className="flex flex-col gap-2 text-sm" aria-label="What an open client may do">
-                  {OPEN_CLIENT_RULES.map((rule) => (
-                    <li key={rule} className="flex items-start gap-2">
-                      <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                      {rule}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
+            <div className="md:col-start-1">
+              <form.AppField name="clientMode">
+                {(field) => (
+                  <field.ToggleGroupField label="Client mode" choices={CLIENT_MODE_CHOICES} />
+                )}
+              </form.AppField>
+            </div>
           )}
           {registered ? (
             <div className="md:col-span-2">

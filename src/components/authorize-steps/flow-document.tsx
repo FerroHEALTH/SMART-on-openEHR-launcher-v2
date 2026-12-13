@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { ReactNode } from "react";
+import { SANDBOX_STATEMENT } from "@/components/layout/sandbox-statement";
 import { SiteFooterContent } from "@/components/layout/site-footer-content";
 import type { BuildInfo } from "@/lib/build-info";
 import { cn } from "@/lib/utils";
@@ -49,10 +50,7 @@ export function FlowDocument({
         </a>
         <main id="main" className={cn(pageWidth, "flex flex-1 flex-col gap-4 pt-10 pb-6")}>
           {children}
-          <p className="text-center text-sm text-muted-foreground">
-            SMART on openEHR launcher sandbox. No real data, no real accounts. Tokens are signed
-            with sandbox keys.
-          </p>
+          <p className="text-center text-sm text-muted-foreground">{SANDBOX_STATEMENT}</p>
         </main>
         {buildInfo === undefined ? null : <SiteFooterContent info={buildInfo} width={pageWidth} />}
       </body>

@@ -50,8 +50,7 @@ function PractitionerPickerBody({
     <FieldSet disabled={disabled}>
       <FieldLegend variant="label">{legend}</FieldLegend>
       <FieldDescription>
-        Synthetic practitioners. The one who signs in becomes the token&rsquo;s{" "}
-        <code className="font-mono">sub</code>.
+        The one who signs in becomes the token&rsquo;s <code className="font-mono">sub</code>.
       </FieldDescription>
       <FieldGroup className="gap-3">
         {practitioners.map((practitioner) => {
