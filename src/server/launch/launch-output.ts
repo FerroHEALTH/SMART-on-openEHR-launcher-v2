@@ -9,7 +9,8 @@ import type { SimulatedError } from "../../lib/launch/options";
 import { sampleAppLaunchUrl } from "../../lib/sample-app/config";
 import type { Clock } from "../clock";
 import type { LauncherOrigin } from "../config/origin";
-import { plainIssuer, simIssuer } from "../discovery/issuer";
+import { type Issuer, openehrRestBase, plainIssuer, simIssuer } from "../discovery/issuer";
+import { ENDPOINT_PATHS } from "../discovery/smart-configuration";
 import type { SealingKeys } from "../keys/key-ring";
 import { encodeLaunchValue, encodeOptionsCode, type LaunchEncodeError } from "./codec";
 
@@ -17,6 +18,10 @@ import { encodeLaunchValue, encodeOptionsCode, type LaunchEncodeError } from "./
 interface OutputCommon {
   readonly iss: string;
   readonly discoveryUrl: string;
+  /** The token endpoint the discovery document of `iss` names. */
+  readonly tokenUrl: string;
+  /** The `org.openehr.rest` base the discovery document of `iss` names: the launcher's proxy. */
+  readonly openehrBaseUrl: string;
   /** The registered client id; absent for an open client, which may present any. */
   readonly clientId?: string;
   readonly simulatedError?: SimulatedError;
@@ -45,6 +50,16 @@ export interface LaunchOutputContext {
   readonly origin: LauncherOrigin;
   readonly sealing: SealingKeys;
   readonly clock: Clock;
+}
+
+/** Returns the URLs the discovery document of `iss` names, which the launch form shows. */
+function issuerUrls(iss: Issuer) {
+  return {
+    iss,
+    discoveryUrl: `${iss}/.well-known/smart-configuration`,
+    tokenUrl: `${iss}${ENDPOINT_PATHS.token_endpoint}`,
+    openehrBaseUrl: openehrRestBase(iss),
+  };
 }
 
 function capitalise(text: string): string {
@@ -98,8 +113,7 @@ export async function buildLaunchOutput(
     );
     return {
       kind: "ehr",
-      iss,
-      discoveryUrl: `${iss}/.well-known/smart-configuration`,
+      ...issuerUrls(iss),
       launch: launch.value,
       appLaunchUrl: appUrl,
       ...(options.simulateEhrFrame ? { frameUrl: ehrFrameUrl(context.origin, appUrl) } : {}),
@@ -111,11 +125,9 @@ export async function buildLaunchOutput(
   }
   const code = await encodeOptionsCode(context.sealing, options, context.clock);
   if (!code.ok) return refusal(request, code.error);
-  const iss = simIssuer(context.origin, code.value);
   return {
     kind: options.launchType,
-    iss,
-    discoveryUrl: `${iss}/.well-known/smart-configuration`,
+    ...issuerUrls(simIssuer(context.origin, code.value)),
     ...optional,
   };
 }

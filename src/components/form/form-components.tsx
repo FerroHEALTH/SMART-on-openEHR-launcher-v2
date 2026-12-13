@@ -21,11 +21,14 @@ import { useFormContext } from "./form-context";
  * `meta` submits the form with that meta from a plain button, for a second way to submit.
  * `unavailable` marks the button `aria-disabled` and calls `onUnavailable` in place of a submit:
  * it stays in the tab order, and `describedBy` names the text that says why (WCAG 2.2 SC 4.1.2).
+ * `label` names an icon button (`size` `icon-sm`), whose icon the spinner replaces.
  */
 export function SubmitButton({
   children,
   className,
   variant = "default",
+  size = "default",
+  label,
   meta,
   unavailable = false,
   onUnavailable,
@@ -33,7 +36,9 @@ export function SubmitButton({
 }: Readonly<{
   children: ReactNode;
   className?: string;
-  variant?: "default" | "outline";
+  variant?: "default" | "outline" | "ghost";
+  size?: "default" | "icon-sm";
+  label?: string;
   meta?: unknown;
   unavailable?: boolean;
   onUnavailable?: () => void;
@@ -43,10 +48,14 @@ export function SubmitButton({
   const submitting = useStore(form.store, (state) => state.isSubmitting);
   const hydrated = useHydrated();
   const plain = meta !== undefined;
+  const icon = size === "icon-sm";
   return (
     <Button
       type={plain ? "button" : "submit"}
       variant={variant}
+      size={size}
+      aria-label={label}
+      title={label}
       disabled={submitting || !hydrated}
       aria-disabled={unavailable || undefined}
       aria-describedby={describedBy}
@@ -68,7 +77,7 @@ export function SubmitButton({
       }}
     >
       {submitting ? <Spinner aria-hidden="true" data-icon="inline-start" /> : null}
-      {children}
+      {submitting && icon ? null : children}
     </Button>
   );
 }

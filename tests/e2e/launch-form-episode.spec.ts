@@ -3,6 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { appConfigurationValue } from "../e2e-support/app-configuration";
 import { arriveAtApp } from "../e2e-support/app-redirect";
 import { expect, test } from "../e2e-support/hydration";
 import { REDIRECT_URI, s256, VERIFIER } from "../fixtures/authorize";
@@ -35,9 +36,9 @@ async function authorizeUrl(issuer: string): Promise<string> {
 const FORM = `/?launchType=standalone&ehrIds=${EHR_1}&practitionerIds=practitioner-01&skipLogin=true`;
 
 async function issuerOf(page: Page): Promise<string> {
-  const field = page.getByRole("textbox", { name: "Issuer URL (iss)" });
-  await expect(field).toHaveValue(/\/sim\//);
-  return field.inputValue();
+  const value = appConfigurationValue(page, "iss");
+  await expect(value).toHaveText(/\/sim\//);
+  return (await value.textContent()) ?? "";
 }
 
 async function chooseEpisode(page: Page, name: string) {
@@ -68,8 +69,7 @@ test.describe("the episode mode of the launch form (#128)", () => {
     const askIssuer = await issuerOf(page);
     await chooseEpisode(page, "No episode");
     await expect(page).toHaveURL(/episodeMode=none/);
-    const field = page.getByRole("textbox", { name: "Issuer URL (iss)" });
-    await expect(field).not.toHaveValue(askIssuer);
+    await expect(appConfigurationValue(page, "iss")).not.toHaveText(askIssuer);
     const issuer = await issuerOf(page);
     await expectNoAxeViolations(page);
 

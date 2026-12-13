@@ -6,6 +6,7 @@ import { PERSON_ACCESS_SCOPE } from "../../src/lib/launch/presets";
 import { fixedClock } from "../../src/server/clock";
 import { decodeOptionsCode } from "../../src/server/launch/codec";
 import { expectNoAxeViolations, pressTo } from "../e2e-support/a11y";
+import { appConfigurationValue } from "../e2e-support/app-configuration";
 import { expect, test } from "../e2e-support/hydration";
 import { e2eSealingKeys } from "../e2e-support/keys";
 
@@ -78,9 +79,9 @@ test.describe("the Person access (EHDS) preset", () => {
     await expectNoAxeViolations(page);
     await expect(statusLine(page)).toContainText("Ready. Patient standalone launch");
 
-    const issuer = page.getByRole("textbox", { name: "Issuer URL (iss)" });
-    await expect(issuer).toHaveValue(/\/sim\//);
-    const code = (await issuer.inputValue()).split("/sim/")[1] ?? "";
+    const issuer = appConfigurationValue(page, "iss");
+    await expect(issuer).toHaveText(/\/sim\//);
+    const code = ((await issuer.textContent()) ?? "").split("/sim/")[1] ?? "";
     const options = await decodeOptionsCode(
       await e2eSealingKeys(),
       code,
