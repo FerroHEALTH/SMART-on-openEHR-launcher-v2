@@ -33,7 +33,7 @@ const PREVIEWS: readonly Preview[] = [
   {
     out: "public/og-image.png",
     eyebrow: "Developer sandbox",
-    line: "Launch your SMART on openEHR app against a mock authorization server and an openEHR proxy.",
+    line: "Launch your SMART on openEHR app against a simulated authorization server and a real openEHR CDR.",
     footer: "Synthetic demo data · sandbox keys · Apache-2.0",
   },
   {

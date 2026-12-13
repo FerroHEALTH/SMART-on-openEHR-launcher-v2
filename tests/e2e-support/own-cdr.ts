@@ -71,7 +71,7 @@ export const test = base.extend<
       const delegate: StubCdr = {
         answer: (method, path, authorization) => stub.answer(method, path, authorization),
         failNext: (prefix) => stub.failNext(prefix),
-        answerNext: (prefix, answer) => stub.answerNext(prefix, answer),
+        answerNext: (prefix, answer, method) => stub.answerNext(prefix, answer, method),
         handle: (request) => stub.handle(request),
         get received() {
           return stub.received;

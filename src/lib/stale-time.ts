@@ -12,6 +12,8 @@ export const STALE_TIME = {
   pickerEhrs: 60_000,
   /** The episodes come from the EHR directory, which an app may write. */
   pickerEpisodes: 60_000,
+  /** The CDR's name and version change only with an upgrade; a failed read is retried soon. */
+  pickerCdrAbout: 60_000,
   /** The practitioners come from the fixture, which is fixed for the life of the process. */
   pickerPractitioners: Number.POSITIVE_INFINITY,
   /** A `launch` value lives one hour, so a reused tab never hands out one near its expiry. */

@@ -54,6 +54,15 @@ test.describe("a CDR the developer names (docs/architecture.md 3.12)", () => {
     const status = page.getByRole("status").filter({ hasText: "The CDR passed the check" });
     await expect(status).toBeVisible();
     await expect(status).toContainText("ITS-REST 1.1.0");
+    // "What your app connects to" follows the checked CDR (docs/architecture.md 3.13, U2).
+    await expect(
+      page
+        .getByRole("region", { name: "What your app connects to" })
+        .getByRole("definition")
+        .nth(3),
+    ).toHaveText(
+      `stub (version not reported; ITS-REST 1.1.0; the CDR you named, at ${new URL(REMOTE_BASE).host})`,
+    );
     await expectNoAxeViolations(page);
 
     // A shared link never carries the check of this browser (docs/architecture.md 3.12, B1).

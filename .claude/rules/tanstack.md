@@ -126,6 +126,7 @@ table.
 | Build info (`buildInfoKeys`, `src/server/build-info/queries.ts`) | `Infinity` | The version and commit are fixed for the life of the server process. |
 | Picker EHRs (list and typed-id check) | 60 s | the CDR's EHRs and their status change with the nightly reseed or an app's write |
 | Picker episodes (list and typed-id check) | 60 s | the episodes come from the EHR directory, which an app may write |
+| Picker CDR identity (`pickerKeys.cdrAbout`) | 60 s | the CDR's name and version change only with an upgrade, and a failed `OPTIONS /` read is retried within a minute |
 | Picker practitioners | `Infinity` | they come from the fixture, which is fixed for the life of the process |
 | Remote CDR mode (`remoteCdrKeys`, `src/server/remote-cdr/queries.ts`) | `Infinity` | `REMOTE_CDR_MODE` is read once at startup and fixed for the life of the process |
 | Launcher origin (`siteKeys`, `src/server/site/queries.ts`) | `Infinity` | `LAUNCHER_ORIGIN` is read once at startup and fixed for the life of the process; the home page's canonical and preview URLs start with it |

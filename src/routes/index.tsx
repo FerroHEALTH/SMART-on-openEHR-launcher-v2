@@ -29,7 +29,7 @@ import { siteQueries } from "@/server/site/queries";
 const DOCS_URL = "https://ferrohealth.github.io/SMART-on-openEHR-launcher-v2/";
 
 const HOME_DESCRIPTION =
-  "Launch your SMART on openEHR app against a mock authorization server and an openEHR proxy, with synthetic demo data and tokens signed with sandbox keys.";
+  "Launch your SMART on openEHR app against the simulated authorization server and the openEHR API, through the launcher's proxy, with synthetic demo data in a real openEHR CDR and tokens signed with sandbox keys.";
 
 export const Route = createFileRoute("/")({
   validateSearch: launchSearchSchema,
@@ -43,6 +43,8 @@ export const Route = createFileRoute("/")({
       queryClient.ensureQueryData(siteQueries.origin()),
       queryClient.ensureQueryData(remoteCdrQueries.mode()),
       queryClient.ensureQueryData(pickerQueries.practitioners()),
+      queryClient.ensureQueryData(siteQueries.endpoints()),
+      queryClient.ensureQueryData(pickerQueries.cdrAbout(cdr)),
     ]);
     const values = withDefaultEhr(deps, ehrs);
     const only = onlyEhrId(values.ehrIds);
@@ -111,7 +113,7 @@ function Home() {
         </p>
       </header>
       <main id="main">
-        {/* TODO(#268): the "What your app connects to" strip goes here, above step 1. */}
+        {/* LaunchForm opens with the "What your app connects to" strip, above step 1. */}
         <LaunchForm initialValues={withDefaultEhr(values, ehrs)} />
       </main>
     </div>

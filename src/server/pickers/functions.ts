@@ -5,6 +5,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { setResponseHeader, setResponseStatus } from "@tanstack/react-start/server";
 import type { z } from "zod";
 import { ehrIdSchema, episodeIdSchema } from "../../lib/launch/ids";
+import type { CdrAboutResult } from "../../lib/pickers/cdr-about";
 import type { CdrProblem, PickerPractitioner } from "../../lib/pickers/types";
 import { getCdrClient } from "../cdr/runtime";
 import { systemClock } from "../clock";
@@ -14,6 +15,7 @@ import { getKeyRing } from "../keys/runtime";
 import { newRequestId, type PickerRead, type RequestId, serverLog } from "../log/logger";
 import { browserRequest } from "../remote-cdr/request";
 import { getPickerLimiter, getRemoteContext } from "../remote-cdr/runtime";
+import { readCdrAbout } from "./cdr-about";
 import { checkEhr, listEhrs, REMOTE_DISCOVERY_LIMIT } from "./ehrs";
 import { checkEpisode, listEpisodes } from "./episodes";
 import { getConfiguredPickerLimiter } from "./rate-limit";
@@ -111,6 +113,20 @@ export const listPickerEpisodes = createServerFn({ method: "GET" })
     withSource("episode-list", data, (source) =>
       listEpisodes(source.client, source.fixture, data.ehrId, remoteRead(source)),
     ),
+  );
+
+/**
+ * Reads the name and version the picker CDR gives in its `OPTIONS /` answer, for the launch
+ * page's "What your app connects to" strip; a CDR the developer named also gives its host.
+ */
+export const describePickerCdr = createServerFn({ method: "GET" })
+  .validator(pickerCdrSchema)
+  .handler(({ data }) =>
+    withSource("cdr-about", data, async (source): Promise<CdrAboutResult> => {
+      const result = await readCdrAbout(source.client);
+      if (!result.ok || source.remote === undefined) return result;
+      return { ...result, remoteHost: new URL(source.remote.baseUrl).host };
+    }),
   );
 
 /** Checks an `episodeId` typed by hand against the EHR's directory. */

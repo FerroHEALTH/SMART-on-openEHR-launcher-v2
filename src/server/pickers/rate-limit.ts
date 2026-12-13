@@ -10,7 +10,8 @@ import { type AddressLimiter, createAddressLimiter } from "../remote-cdr/rate-li
  * for its IPv6 /48 or IPv4 /24 (#248, decision R24).
  *
  * Twice the remote default of `REMOTE_CDR_REQUESTS_PER_MINUTE`: a read of the launcher's own CDR
- * is cheap, a server render of the launch form counts one, and the pickers cache each answer
+ * is cheap, a server render of the launch form counts two (the EHR list and the
+ * CDR's `OPTIONS /`), and the pickers cache each answer
  * for 60 s and debounce what a person types, so a person browsing makes a few reads a minute.
  */
 export const CONFIGURED_PICKER_READS_PER_MINUTE = 600;

@@ -8,6 +8,7 @@ import { STALE_TIME } from "../../lib/stale-time";
 import {
   checkPickerEhr,
   checkPickerEpisode,
+  describePickerCdr,
   listPickerEhrs,
   listPickerEpisodes,
   listPickerPractitioners,
@@ -31,6 +32,7 @@ export const pickerKeys = {
   ehrCheck: (ehrId: EhrId, cdr?: RemoteCdrChoice) =>
     [...pickerKeys.ehrs(), "check", ehrId, cdrKey(cdr)] as const,
   practitioners: () => [...pickerKeys.all, "practitioners"] as const,
+  cdrAbout: (cdr?: RemoteCdrChoice) => [...pickerKeys.all, "cdr-about", cdrKey(cdr)] as const,
   episodes: (ehrId: EhrId) => [...pickerKeys.all, "episodes", ehrId] as const,
   episodeList: (ehrId: EhrId, cdr?: RemoteCdrChoice) =>
     [...pickerKeys.episodes(ehrId), "list", cdrKey(cdr)] as const,
@@ -60,6 +62,13 @@ export const pickerQueries = {
       queryKey: pickerKeys.practitioners(),
       queryFn: () => listPickerPractitioners(),
       staleTime: STALE_TIME.pickerPractitioners,
+    }),
+  /** The name and version the CDR gives in its `OPTIONS /` answer. */
+  cdrAbout: (cdr?: RemoteCdrChoice) =>
+    queryOptions({
+      queryKey: pickerKeys.cdrAbout(cdr),
+      queryFn: () => describePickerCdr({ data: cdrInput(cdr) }),
+      staleTime: STALE_TIME.pickerCdrAbout,
     }),
   /** The episodes of one EHR. */
   episodeList: (ehrId: EhrId, cdr?: RemoteCdrChoice) =>

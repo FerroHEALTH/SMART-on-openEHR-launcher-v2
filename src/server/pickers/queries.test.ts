@@ -18,6 +18,16 @@ describe("pickerKeys", () => {
       pickerKeys.episodes(ehrId),
     );
     expect(pickerKeys.practitioners()[0]).toBe(pickerKeys.all[0]);
+    expect(pickerKeys.cdrAbout()[0]).toBe(pickerKeys.all[0]);
+  });
+
+  it("keys the CDR's OPTIONS answer by the CDR it reads", () => {
+    expect(pickerKeys.cdrAbout()).toEqual(["pickers", "cdr-about", "configured"]);
+    expect(pickerKeys.cdrAbout({ kind: "remote", auth: "none", descriptor: "sealed" })).toEqual([
+      "pickers",
+      "cdr-about",
+      "sealed",
+    ]);
   });
 });
 
@@ -26,6 +36,7 @@ describe("pickerQueries", () => {
     ["ehrList", pickerQueries.ehrList(), STALE_TIME.pickerEhrs],
     ["ehrCheck", pickerQueries.ehrCheck(ehrId), STALE_TIME.pickerEhrs],
     ["practitioners", pickerQueries.practitioners(), STALE_TIME.pickerPractitioners],
+    ["cdrAbout", pickerQueries.cdrAbout(), STALE_TIME.pickerCdrAbout],
     ["episodeList", pickerQueries.episodeList(ehrId), STALE_TIME.pickerEpisodes],
     ["episodeCheck", pickerQueries.episodeCheck(ehrId, episodeId), STALE_TIME.pickerEpisodes],
   ])("sets the domain's staleTime on %s", (_name, options, staleTime) => {

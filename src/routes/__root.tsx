@@ -46,7 +46,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       {
         name: "description",
-        content: "A developer sandbox for SMART on openEHR apps, with synthetic demo data only.",
+        content:
+          "A developer sandbox for SMART on openEHR apps, with synthetic demo data in a real openEHR CDR.",
       },
       { title: matchedPageTitle(matches) },
       { name: "theme-color", content: THEME_COLOUR },

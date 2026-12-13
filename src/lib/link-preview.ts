@@ -12,7 +12,7 @@ export const PREVIEW_IMAGE = {
   type: "image/png",
   width: 1200,
   height: 630,
-  alt: "SMART on openEHR launcher: a developer sandbox with a mock authorization server and an openEHR proxy.",
+  alt: "SMART on openEHR launcher: a developer sandbox with a simulated authorization server and the openEHR API, through the launcher's proxy.",
 } as const;
 
 /**
