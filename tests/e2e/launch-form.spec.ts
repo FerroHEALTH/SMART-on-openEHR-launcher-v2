@@ -3,6 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
+import { appConfigurationRow, appConfigurationValue } from "../e2e-support/app-configuration";
 import { expect, test } from "../e2e-support/hydration";
 import { EHR_1, EPISODE_1, testPublicJwks } from "../fixtures/launch-options";
 
@@ -84,7 +85,8 @@ test.describe("the launch form", () => {
     // A shift-tab round trip keeps the order logical in both directions (WCAG 2.4.3).
     await tabTo(page, launch);
     await page.keyboard.press("Shift+Tab");
-    await expect(page.getByRole("button", { name: "More options" })).toBeFocused();
+    // The last value of "Configure your app with these values" comes before Launch.
+    await expect(page.getByRole("button", { name: "Copy the aud" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(launch).toBeFocused();
     const opened = context.waitForEvent("page");
@@ -106,7 +108,29 @@ test.describe("the launch form", () => {
     await expectNoAxeViolations(page);
   });
 
-  test("shows the launch URL and the decoded launch context in the details sheet", async ({
+  test("lists the values an EHR launch configures the app with (#269; sal app-launch, Launch App: EHR Launch)", async ({
+    page,
+  }) => {
+    await page.goto(`/?launchUrl=${encodeURIComponent(APP_LAUNCH_URL)}&ehrIds=${EHR_1}`);
+    const origin = new URL(page.url()).origin;
+    await expect(appConfigurationValue(page, "Launch URL")).toHaveText(APP_LAUNCH_URL);
+    await expect(appConfigurationValue(page, "iss")).toHaveText(origin);
+    await expect(appConfigurationValue(page, "launch")).not.toBeEmpty();
+    await expect(appConfigurationValue(page, "aud")).toHaveText(`${origin}/openehr/rest/v1`);
+    await expect(appConfigurationRow(page, "client_id")).toContainText("Any value");
+    await expect(appConfigurationRow(page, "scope")).toContainText("include launch");
+    await expect(appConfigurationRow(page, "PKCE")).toContainText("S256");
+    await expect(page.getByRole("button", { name: "Copy the launch", exact: true })).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    // Without a launch URL the row says what is missing, in one sentence.
+    await page.getByRole("textbox", { name: "Your app's launch URL" }).fill("");
+    await expect(appConfigurationRow(page, "Launch URL")).toContainText(
+      "Enter your app's launch URL in step 1, Your app.",
+    );
+  });
+
+  test("keeps the full launch URL, the decoded launch context and the launch value in the details sheet", async ({
     page,
   }) => {
     await page.goto(
@@ -117,12 +141,13 @@ test.describe("the launch form", () => {
     await expect(sheet).toBeVisible();
     // The scan reads the sheet once its entry animation has finished.
     await expect(sheet).toHaveCSS("opacity", "1");
-    await expect(sheet.getByRole("definition").first()).toContainText(APP_LAUNCH_URL);
+    await expect(sheet.getByRole("definition").first()).toContainText(`${APP_LAUNCH_URL}?iss=`);
     await expect(
       sheet.getByRole("term").filter({ hasText: "Launch context: ehrId" }),
     ).toBeVisible();
     await expect(sheet.getByRole("definition").filter({ hasText: EPISODE_1 })).toBeVisible();
-    await expect(sheet.getByRole("button", { name: "Copy the iss" })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Copy the launch", exact: true })).toBeVisible();
+    await expect(sheet.getByRole("term").filter({ hasText: /^iss$/ })).toHaveCount(0);
     await expectNoAxeViolations(page);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
@@ -140,11 +165,8 @@ test.describe("the launch form", () => {
       });
     });
     await page.goto(`/?launchUrl=${encodeURIComponent(APP_LAUNCH_URL)}&ehrIds=${EHR_1}`);
-    await page.getByRole("button", { name: "Details" }).click();
-    const sheet = page.getByRole("dialog", { name: "Launch details" });
-    await expect(sheet).toHaveCSS("opacity", "1");
-    await sheet.getByRole("button", { name: "Copy the iss" }).click();
-    const failed = sheet.getByRole("button", {
+    await page.getByRole("button", { name: "Copy the iss" }).click();
+    const failed = page.getByRole("button", {
       name: "Could not copy the iss: select it and copy it by hand",
     });
     await expect(failed).toBeVisible();
@@ -234,7 +256,7 @@ test.describe("the launch form", () => {
     await page
       .getByRole("textbox", { name: "Allowed scopes" })
       .fill("launch patient/composition-*.rx");
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await page.getByRole("button", { name: "Copy the iss" }).click();
 
     const scope = page.getByRole("textbox", { name: "Allowed scopes" });
     await expect(scope).toBeFocused();
@@ -279,12 +301,16 @@ test.describe("the launch form", () => {
     await expect(page.getByText(/^Simulated error: /)).toBeVisible();
     await expectNoAxeViolations(page);
 
-    const issuerField = page.getByRole("textbox", { name: "Issuer URL (iss)" });
-    await expect(issuerField).toHaveValue(/\/sim\//);
-    const issuer = await issuerField.inputValue();
+    const issuerValue = appConfigurationValue(page, "iss");
+    await expect(issuerValue).toHaveText(/\/sim\//);
+    const issuer = (await issuerValue.textContent()) ?? "";
+    await expect(appConfigurationValue(page, "Discovery URL")).toHaveText(
+      `${issuer}/.well-known/smart-configuration`,
+    );
+    await expect(appConfigurationRow(page, "scope")).toContainText("include launch/patient");
 
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
-    const toast = page.getByRole("listitem").filter({ hasText: "Issuer URL copied" });
+    await page.getByRole("button", { name: "Copy the iss" }).click();
+    const toast = page.getByRole("listitem").filter({ hasText: "iss copied" });
     await expect(toast).toBeVisible();
     // The scan reads the toast once its entry animation has finished.
     await expect(toast).toHaveCSS("opacity", "1");
@@ -305,7 +331,21 @@ test.describe("the launch form", () => {
     await page.goto(`/?${search.toString()}`);
     await expect(page.getByRole("button", { name: "Browse EHRs" })).toHaveCount(0);
     await expect(page.getByRole("switch")).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).toHaveValue(/\/sim\//);
+    const issuer = appConfigurationValue(page, "iss");
+    await expect(issuer).toHaveText(/\/sim\//);
+    // sal backend-services: the token URL, the client id, the assertion aud and the scopes.
+    const iss = (await issuer.textContent()) ?? "";
+    await expect(appConfigurationValue(page, "Token URL")).toHaveText(`${iss}/auth/token`);
+    await expect(appConfigurationValue(page, "client_id")).toHaveText("my-service");
+    await expect(appConfigurationValue(page, "Client assertion aud")).toHaveText(
+      `${iss}/auth/token`,
+    );
+    await expect(appConfigurationValue(page, "scope")).toHaveText("system/composition-*.rs");
+    await expect(appConfigurationRow(page, "Client authentication")).toContainText(
+      "private_key_jwt",
+    );
+    await expect(appConfigurationRow(page, "redirect_uri")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Details" })).toHaveCount(0);
     await expect(page.getByText("A backend service is always a registered client")).toBeVisible();
     await expectNoAxeViolations(page);
   });
@@ -366,7 +406,7 @@ test.describe("the launch form", () => {
     const jwks = page.getByRole("textbox", { name: "JWKS", exact: true });
     await jwks.fill(REPEATED_JWKS);
     await expect(page).toHaveURL(/jwks=/);
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await page.getByRole("button", { name: "Copy the iss" }).click();
     await expect(jwks).toHaveAttribute("aria-invalid", "true");
     await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
     await expectNoAxeViolations(page);
@@ -374,7 +414,7 @@ test.describe("the launch form", () => {
     // The page URL keeps the text as typed, so a reload still sees the repeated member.
     await page.reload();
     await expect(jwks).toHaveValue(REPEATED_JWKS);
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await page.getByRole("button", { name: "Copy the iss" }).click();
     await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
   });
 
@@ -385,10 +425,10 @@ test.describe("the launch form", () => {
     const jwks = page.getByRole("textbox", { name: "JWKS", exact: true });
     await expect(jwks).toHaveValue(REPEATED_JWKS);
     // Only valid options are encoded, so the refused key set gives no issuer.
-    await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).not.toHaveValue(
-      /\/sim\//,
+    await expect(appConfigurationRow(page, "iss")).toContainText(
+      "Fix the problems the status line lists to get the issuer.",
     );
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await page.getByRole("button", { name: "Copy the iss" }).click();
     await expect(jwks).toHaveAccessibleDescription(/The JWKS repeats the member `kty`/);
   });
 

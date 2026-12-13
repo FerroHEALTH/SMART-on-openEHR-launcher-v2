@@ -3,7 +3,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
+import { startTransition, useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form/app-form";
 import { fieldControlId } from "@/components/form/field-parts";
@@ -47,7 +47,8 @@ export function LaunchForm({ initialValues }: Readonly<{ initialValues: LaunchFo
   }, []);
 
   const sync = (values: LaunchFormValues) => {
-    setSettled(values);
+    // A transition keeps the encoded values on screen while the new ones are encoded.
+    startTransition(() => setSettled(values));
     void navigate({ search: searchOf(values), replace: true, resetScroll: false });
   };
 
@@ -95,7 +96,7 @@ export function LaunchForm({ initialValues }: Readonly<{ initialValues: LaunchFo
           return;
         case "standalone":
         case "backend-service":
-          await copyText(output.iss, "Issuer URL");
+          await copyText(output.iss, "iss");
           return;
         default: {
           const unreachable: never = output;

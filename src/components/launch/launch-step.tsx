@@ -18,15 +18,14 @@ import { type ReactNode, Suspense, useEffect } from "react";
 import { withForm } from "@/components/form/app-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { appConfigurationRows } from "@/lib/launch/app-configuration";
 import { type LaunchFormIssue, toLaunchRequest } from "@/lib/launch/form-request";
 import { DEFAULT_LAUNCH_FORM_VALUES, type LaunchFormValues } from "@/lib/launch/form-values";
 import { sampleAppMisfits } from "@/lib/launch/sample-app-client";
 import { cn } from "@/lib/utils";
 import { launchOutputQueryOptions } from "@/server/launch/launch-queries";
 import { siteQueries } from "@/server/site/queries";
+import { AppConfiguration } from "./app-configuration";
 import {
   FIELD_NAMES,
   inPageOrder,
@@ -45,7 +44,6 @@ export type RefusalHandler = (issue: LaunchFormIssue | undefined) => void;
 /** Moves focus to the control of a field. */
 export type FocusField = (field: LaunchFormIssue["field"]) => void;
 
-const ISSUER_ID = "launch-issuer";
 const STATUS_ID = "launch-status";
 const ignoreRefusal: RefusalHandler = () => undefined;
 
@@ -72,19 +70,6 @@ function Encoded({
   children: (output: ReturnType<typeof useEncoded>) => ReactNode;
 }>) {
   return <>{children(useEncoded(values, onRefusal))}</>;
-}
-
-function IssuerInput({ value }: Readonly<{ value: string }>) {
-  return (
-    <Input
-      id={ISSUER_ID}
-      readOnly
-      value={value}
-      placeholder="Fix the problems below to get the issuer"
-      aria-describedby={STATUS_ID}
-      className="h-9 font-mono text-xs"
-    />
-  );
 }
 
 const ACTION_BUTTON = "h-9 w-full sm:w-auto";
@@ -163,9 +148,10 @@ function StatusLine({
 }
 
 /**
- * Step 4, launch: Launch and the sample app for an EHR launch, or the issuer joined to Copy for
- * the others; the sample app only when its client fits the options, a note that offers to fit it
- * otherwise; then the status line and the details. It stays in the page flow (owner decision).
+ * Step 4, launch: the values to configure the app with, then Launch and the sample app for an EHR
+ * launch, or the sample app for a standalone launch, only when its client fits the options, with
+ * a note that offers to fit it otherwise; then the status line and, for an EHR launch, the
+ * details. It stays in the page flow (owner decision).
  */
 export const LaunchStep = withForm({
   ...launchFormOptions,
@@ -205,9 +191,32 @@ export const LaunchStep = withForm({
         fallback
       );
 
+    // NOTE: no specification governs this: our own design; without an EHR launch the issuer's
+    // copy button is the form's submit, so a press shows each problem on its field.
+    const issuerCopy = (
+      <form.AppForm>
+        <form.SubmitButton
+          variant="ghost"
+          size="icon-sm"
+          label="Copy the iss"
+          describedBy={STATUS_ID}
+        >
+          <CopyIcon aria-hidden="true" />
+        </form.SubmitButton>
+      </form.AppForm>
+    );
+
+    const configuration = (output: ReturnType<typeof useEncoded> | undefined) => (
+      <AppConfiguration
+        rows={appConfigurationRows(values, output)}
+        copy={ehr ? undefined : (row) => (row.key === "iss" ? issuerCopy : null)}
+      />
+    );
+
     return (
       <StepSection step={4} title="Launch">
         <div className="flex flex-col gap-4 rounded-lg border bg-muted p-4">
+          {encode(configuration, configuration(undefined), onRefusal)}
           {ehr ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <form.AppForm>
@@ -235,35 +244,17 @@ export const LaunchStep = withForm({
                 ) : null}
               </form.AppForm>
             </div>
-          ) : (
-            <Field>
-              <FieldLabel htmlFor={ISSUER_ID}>Issuer URL (iss)</FieldLabel>
-              <div className="flex flex-wrap gap-2">
-                <ButtonGroup className="w-auto min-w-0 flex-[1_1_16rem]">
-                  {encode(
-                    (output) => (
-                      <IssuerInput value={output.kind === "refused" ? "" : output.iss} />
-                    ),
-                    <IssuerInput value="" />,
-                    onRefusal,
-                  )}
-                  <form.AppForm>
-                    <form.SubmitButton className="h-9" describedBy={STATUS_ID}>
-                      <CopyIcon aria-hidden="true" data-icon="inline-start" />
-                      Copy
-                    </form.SubmitButton>
-                  </form.AppForm>
-                </ButtonGroup>
-                {values.launchType === "standalone" && sampleAppFits
-                  ? encode(
-                      (output) =>
-                        output.kind === "standalone" ? <SampleAppLink iss={output.iss} /> : null,
-                      null,
-                    )
-                  : null}
-              </div>
-            </Field>
-          )}
+          ) : values.launchType === "standalone" && sampleAppFits ? (
+            encode(
+              (output) =>
+                output.kind === "standalone" ? (
+                  <div className="flex flex-col sm:flex-row">
+                    <SampleAppLink iss={output.iss} />
+                  </div>
+                ) : null,
+              null,
+            )
+          ) : null}
           {values.launchType === "backend-service" ? null : (
             <SampleAppClientNote form={form} origin={site.origin} />
           )}
@@ -284,11 +275,12 @@ export const LaunchStep = withForm({
                   Simulated error: {SIMULATED_ERROR_LABELS[values.simulatedError]}
                 </Badge>
               )}
-              {encode(
-                (output) => (output.kind === "refused" ? null : <DetailsSheet output={output} />),
-                null,
-                ehr ? onRefusal : ignoreRefusal,
-              )}
+              {ehr
+                ? encode(
+                    (output) => (output.kind === "ehr" ? <DetailsSheet output={output} /> : null),
+                    null,
+                  )
+                : null}
             </div>
           </div>
         </div>

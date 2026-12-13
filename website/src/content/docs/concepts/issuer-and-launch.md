@@ -67,5 +67,6 @@ repeated member is refused with `invalid_request` naming the member. An app
 that treats `launch` as opaque works unchanged, because it only echoes it.
 
 The launch form at `/` makes the code from your choices. Its last step,
-Launch, shows the issuer, and **Details** shows the decoded launch context and the
+Launch, shows the issuer under "Configure your app with these values", and
+for an EHR launch **Details** shows the decoded launch context and the
 `launch` value.

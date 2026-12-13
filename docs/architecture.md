@@ -2047,17 +2047,22 @@ choices: our own design.
   with each message on the field it concerns. Problems show next to their
   fields after the first press of the submit button; the encoder's size
   refusal shows at once on the JWKS field.
-- **Step 4, Launch** holds the submit button, which is never disabled, and
+- **Step 4, Launch** opens with "Configure your app with these values"
+  (U3, below), then holds the submit button, which is never disabled, and
   a status line (`role="status"`) that says "Ready." or lists each problem,
   in page order, as a button that focuses its field; a refused submit
   focuses the first of them. For an EHR launch "Launch" opens the app's
   launch URL from step 1 in a new tab, with "Launch the sample app" beside
-  it; the other types show the `/sim/{code}` issuer and "Copy" copies it.
-  "Details" opens a sheet with the launch URL, `iss`, the decoded launch
-  context, the client id, the discovery URL and the `launch` value, each
-  with a copy button. The step sits in the page flow at the end of the
-  form and never floats over it, so it hides none of the options (owner
-  decision, 2026-12-12).
+  it. The other types have no Launch button: the copy button of their
+  `iss` row is the form's submit, so a press copies the issuer or shows
+  each problem on its field, and a standalone launch offers "Launch the
+  sample app". For an EHR launch "Details" opens a sheet with the full
+  launch URL Launch opens (and the simulated EHR frame URL when the frame
+  is on), the decoded launch context and the `launch` value, each with a
+  copy button; the other types have nothing beyond the block, so they have
+  no sheet. The step sits in the page flow at the end of the form and
+  never floats over it, so it hides none of the options (owner decision,
+  2026-12-12).
 - **The output.** An EHR launch takes exactly one EHR id, which becomes the
   `ehrId` of the `launch` value; `iss` is the plain issuer, since the sealed
   `launch` value carries the options (section 3.4). The app's launch URL must
@@ -2090,10 +2095,10 @@ v0.7.0 (2026-12-12) found the page hard to configure: the reviewer could
 not tell whether the data came from FerroEHR or a mock, could not find the
 values their app needed, and read the helper text as slogans. The page
 follows the design below (U1 to U4). The layout of U1 is built (#275): the
-four steps described under the launch form above. Still to come are the
-"What your app connects to" strip and the U2 wording (#268), the
-"Configure your app with these values" block of step 4 (U3, #269) and the
-helper text of U4 (#270). No specification governs the layout or the
+four steps described under the launch form above, and so is the
+"Configure your app with these values" block of step 4 (U3, #269). Still
+to come are the "What your app connects to" strip and the U2 wording
+(#268) and the helper text of U4 (#270). No specification governs the layout or the
 wording: our own design.
 
 - **One page: a strip and four steps (U1).** Under the title and the
@@ -2129,17 +2134,38 @@ wording: our own design.
   "Sandbox: synthetic data, tokens signed with sandbox keys; never use it
   with real patient data." The footer keeps the links and the version and
   drops its repeat of the warning.
-- **What the app needs, in one block (U3).** Step 4 lists, for the chosen
-  launch type and client, every value the app is configured with: for an
-  EHR launch, the launch URL the launcher opens and the `iss` and `launch`
-  it sends; for a standalone launch, the `iss` to enter in the app, the
-  discovery URL and the scopes to request; for a backend service, the token
-  URL, the client id and the assertion audience; and for every launch, the
-  client id rule, the redirect URI rule and PKCE. Each row has a copy
-  button. A value that cannot be computed yet names what is missing. The
-  Details sheet keeps the encoded `launch` value and the full launch URL.
-  The table of rows per launch type lives in one module that cites
-  `sal app-launch` and `sal conformance` for each row.
+- **What the app needs, in one block (U3, built on #269).** Step 4 opens
+  with "Configure your app with these values", a description list whose
+  rows `src/lib/launch/app-configuration.ts` builds from the form values
+  and the encoder's answer, each with the section that requires the app to
+  know it in a `// NOTE:`:
+
+  | Launch | Rows, in order |
+  |---|---|
+  | EHR launch | Launch URL (the app's own, from step 1), `iss`, `launch`, `client_id`, `redirect_uri`, `scope`, `aud`, PKCE, client authentication |
+  | Standalone launch | `iss` (the `/sim/{code}` issuer), discovery URL, `client_id`, `redirect_uri`, `scope`, `aud`, PKCE, client authentication |
+  | Backend service | `iss`, token URL, `client_id`, `scope`, client authentication, client assertion `aud` |
+
+  An asymmetric client of an interactive launch adds the client assertion
+  `aud` too. The sources are `sal app-launch` ("Register App with EHR",
+  "Launch App: EHR Launch", "Launch App: Standalone Launch", "Retrieve
+  .well-known/smart-configuration", "Obtain authorization code",
+  "Considerations for PKCE Support"), `sal backend-services`, `sal
+  client-confidential-symmetric`, `sal client-confidential-asymmetric` and
+  `soe master07` ("Context Selection", "Embedded iFrame Launch"); the
+  rules for an open client (D11), PKCE (D8), the authorization `aud` (D9)
+  and the assertion audience (T10) are the launcher's, as section 3.4 and
+  3.5 record. An open client's `client_id`, `redirect_uri` and `scope`
+  are rules, not values: any `client_id`, the app's own https or loopback
+  `redirect_uri`, and any offered scope with `launch` (EHR) or
+  `launch/patient` (standalone) for the context. A registered client's are
+  the values entered in step 1. Each value has a copy button whose name is
+  "Copy the" and the row's label, and every value wraps in full, since
+  clipped text fails WCAG 2.2 SC 1.4.12. A value that cannot be
+  computed yet says, in one sentence, what is missing: the field to fill
+  in step 1, the problems the status line lists, or the encoder's refusal.
+  The Details sheet keeps the full launch URL, the decoded launch context
+  and the encoded `launch` value of an EHR launch.
 - **Text (U4).** A field gets a helper sentence only when it says what the
   label does not: a format, a rule of the specification, or a consequence.
   A preset is applied by a button that names the action ("Apply Person

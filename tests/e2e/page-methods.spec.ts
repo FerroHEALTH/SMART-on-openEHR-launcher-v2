@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import { appConfigurationValue } from "../e2e-support/app-configuration";
 import { expect, test } from "../e2e-support/hydration";
 import { PAGE_ALLOW, PAGE_REFUSED_METHODS, PAGE_ROUTES } from "../fixtures/page-routes";
 
@@ -152,9 +153,9 @@ test("answers the launch encoder's POST server function, and the form never POST
   const response = await encoded;
   expect(response.status()).toBe(200);
   expect(response.headers()["allow"]).toBeUndefined();
-  await expect(page.getByRole("textbox", { name: "Issuer URL (iss)" })).toHaveValue(/\/sim\//);
+  await expect(appConfigurationValue(page, "iss")).toHaveText(/\/sim\//);
 
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Issuer URL copied" })).toBeVisible();
+  await page.getByRole("button", { name: "Copy the iss" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "iss copied" })).toBeVisible();
   expect(pagePosts).toEqual([]);
 });

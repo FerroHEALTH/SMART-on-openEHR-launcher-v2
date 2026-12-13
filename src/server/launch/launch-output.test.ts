@@ -44,6 +44,8 @@ describe("buildLaunchOutput", () => {
     expect(output).toMatchObject({
       iss: ORIGIN,
       discoveryUrl: `${ORIGIN}/.well-known/smart-configuration`,
+      tokenUrl: `${ORIGIN}/auth/token`,
+      openehrBaseUrl: `${ORIGIN}/openehr/rest/v1`,
       ehrId: EHR_1,
       episodeId: EPISODE_1,
       simulatedError: "request-expired-token",
@@ -97,6 +99,8 @@ describe("buildLaunchOutput", () => {
     expect(output.clientId).toBe("my-app");
     expect(output.iss.startsWith(`${ORIGIN}/sim/`)).toBe(true);
     expect(output.discoveryUrl).toBe(`${output.iss}/.well-known/smart-configuration`);
+    expect(output.tokenUrl).toBe(`${output.iss}/auth/token`);
+    expect(output.openehrBaseUrl).toBe(`${output.iss}/openehr/rest/v1`);
     const code = output.iss.slice(`${ORIGIN}/sim/`.length);
     const decoded = await decodeOptionsCode(sealing, code, clock);
     expect(decoded.ok && decoded.value).toEqual(launch.options);

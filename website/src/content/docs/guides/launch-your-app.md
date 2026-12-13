@@ -27,20 +27,32 @@ Open the launcher. The home page is the launch form, one page in four steps:
 3. **Simulation:** the simulated EHR frame, skipping the sign-in or the
    consent screen, the simulated error, and under "More options" the
    "Access token lifetime in seconds" and the CDR.
-4. **Launch:** the launch buttons, the status line and **Details**.
+4. **Launch:** "Configure your app with these values", the launch buttons,
+   the status line and, for an EHR launch, **Details**.
 
 Every value except a client secret is kept in the page URL, so you can
 bookmark or share a launch setup. The client secret never enters the URL; you
 type it again after a reload.
 
-Step 4, Launch, says "Ready." or lists each problem as a button that takes
-you to the field. A chosen simulated error shows as a warning
-badge. **Details** shows, each with a copy button:
+Step 4, Launch, opens with "Configure your app with these values": every
+value your app needs for the chosen launch type and client, each with a copy
+button.
 
-- for an EHR launch, the launch URL, the EHR frame URL when the frame is on,
-  the decoded launch context (`ehrId`, `episodeId`) and the `launch` value;
-- for every launch, the `iss`, the `client_id` when one is set, the
-  discovery URL and the simulated error when one is chosen.
+| Launch | Values |
+|---|---|
+| EHR launch | your launch URL, the `iss` and `launch` the launcher sends |
+| Standalone launch | the `iss` to enter in your app and its discovery URL |
+| Backend service | the `iss` and the token URL |
+| Every launch | `client_id`, `scope` and client authentication; for an interactive launch also `redirect_uri`, the `aud` of the authorize request and PKCE; for a client with a signed JWT the `aud` of the client assertion |
+
+An open client's `client_id`, `redirect_uri` and `scope` show as the rule
+the launcher applies; a registered client's show the values you entered. A
+value that cannot be computed yet says what is missing. Below the values,
+the status line says "Ready." or lists each problem as a button that takes
+you to the field. A chosen simulated error shows as a warning badge. For an
+EHR launch, **Details** shows the full launch URL, the EHR frame URL when the
+frame is on, the decoded launch context (`ehrId`, `episodeId`) and the
+`launch` value, each with a copy button.
 
 ## Pick a launch type
 
@@ -81,8 +93,8 @@ Your app must:
 
 ### Standalone launch
 
-Step 4, Launch, shows an issuer of the form
-`https://launch.ferrohealth.eu/sim/<code>` with a **Copy** button. The code
+Step 4, Launch, shows the `iss` of the form
+`https://launch.ferrohealth.eu/sim/<code>` with a copy button. The code
 is sealed and carries the options you chose. Configure your app with that
 issuer. A standalone app asks for its context with scopes:
 
