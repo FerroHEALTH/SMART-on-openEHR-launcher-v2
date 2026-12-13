@@ -1,15 +1,21 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { LaunchOptions } from "../../lib/launch/options";
 import { err, ok, type Result } from "../../lib/result";
 import type { CdrConfig } from "../cdr/config";
 import { type DiscoveryContext, type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
-import { credentialFor, type RemoteContext, remoteCdrConfig } from "../remote-cdr/context";
+import {
+  cdrTargetOf,
+  credentialFor,
+  type RemoteContext,
+  remoteCdrConfig,
+} from "../remote-cdr/context";
 import type { OpenedCredential } from "../remote-cdr/credential";
 import type { CdrTarget } from "../remote-cdr/descriptor";
 import { hostOf } from "../remote-cdr/url";
 import type { EndpointFlags } from "./endpoints";
-import type { ProxyFailure } from "./errors";
+import type { InvalidTokenFailure, ProxyFailure } from "./errors";
 import type { ProxyToken } from "./token";
 
 /** What choosing the CDR of a proxy request needs from the server. */
@@ -28,6 +34,9 @@ export type CheckedCdr =
       readonly remote: RemoteContext;
     };
 
+/** What checking the CDR of a verified token needs from the server. */
+export type TokenCdrContext = Pick<CdrContext, "remote" | "sealing" | "clock">;
+
 /**
  * Checks the CDR a verified token names: the configured CDR, or the CDR the launch named with the
  * credential sealed in the token. It spends no rate limit, so a real refusal here runs before a
@@ -39,8 +48,8 @@ export type CheckedCdr =
 export async function checkCdr(
   target: CdrTarget,
   token: ProxyToken,
-  context: CdrContext,
-): Promise<Result<CheckedCdr, ProxyFailure>> {
+  context: Pick<CdrContext, "remote" | "clock">,
+): Promise<Result<CheckedCdr, InvalidTokenFailure>> {
   if (target.kind === "configured") {
     return token.cdr === undefined
       ? ok({ kind: "configured" })
@@ -60,6 +69,51 @@ export async function checkCdr(
   });
   if (!opened.ok) return err({ kind: "invalid_token", description: opened.error });
   return ok({ kind: "remote", descriptor: target.descriptor, opened: opened.value, remote });
+}
+
+/** The CDR a verified token's calls go to, and that CDR checked with the token's credential. */
+export interface TokenCdr {
+  readonly target: CdrTarget;
+  readonly checked: CheckedCdr;
+}
+
+/**
+ * Returns the CDR the proxy forwards a verified token's calls to under the issuer at `path` with
+ * `options`, checked with {@link checkCdr}: the CDR a `/sim/{code}` issuer names, else the CDR the
+ * token's `cdr_choice` names, else the configured CDR (docs/architecture.md section 3.12).
+ *
+ * Under a `/sim/{code}` issuer, a token whose `cdr_choice` is not the CDR its launch names, the
+ * configured CDR included, is `invalid_token` (R21).
+ */
+export async function checkTokenCdr(
+  path: IssuerPath,
+  options: LaunchOptions,
+  token: ProxyToken,
+  context: TokenCdrContext,
+): Promise<Result<TokenCdr, InvalidTokenFailure>> {
+  const issuerCdr = options.cdr;
+  const tokenCdr = token.cdrChoice;
+  if (
+    path.kind === "sim" &&
+    tokenCdr !== undefined &&
+    !(issuerCdr.kind === "remote" && tokenCdr.descriptor === issuerCdr.descriptor)
+  ) {
+    return err({
+      kind: "invalid_token",
+      description: "the access token names another CDR than its issuer's launch",
+    });
+  }
+  // NOTE: docs/architecture.md section 3.12: a sim issuer names its CDR; under the plain issuer an
+  // EHR launch's signed token does, else the configured CDR serves.
+  const target = await cdrTargetOf(
+    { ...options, cdr: issuerCdr.kind === "remote" ? issuerCdr : (tokenCdr ?? issuerCdr) },
+    context.remote,
+    context.sealing,
+    context.clock,
+  );
+  if (!target.ok) return err({ kind: "invalid_token", description: target.error.description });
+  const checked = await checkCdr(target.value, token, context);
+  return checked.ok ? ok({ target: target.value, checked: checked.value }) : checked;
 }
 
 /**

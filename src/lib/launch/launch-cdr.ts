@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { z } from "zod";
-import { REMOTE_CDR_AUTH_KINDS } from "./options";
 
-/** The access token's `cdr_choice` claim: the CDR an EHR launch on the plain issuer names. */
-export const tokenCdrChoiceSchema = z.strictObject({
-  auth: z.enum(REMOTE_CDR_AUTH_KINDS),
-  descriptor: z.string().max(8192, "must be at most 8192 characters"),
-});
+/** The most characters of an access token the server reads to name a launch's CDR. */
+export const LAUNCH_CDR_TOKEN_MAX = 16_384;
 
-/** What the server reads to name a launch's CDR: its `iss` and its token's `cdr_choice`. */
+/**
+ * What the server reads to name a launch's CDR: its `iss` and its access token, which the server
+ * verifies as the proxy does before it reads the token's `cdr_choice`.
+ */
 export const launchCdrInputSchema = z.object({
   iss: z.string().max(8192, "must be at most 8192 characters"),
-  cdrChoice: tokenCdrChoiceSchema.optional(),
+  accessToken: z
+    .string()
+    .min(1, "is empty")
+    .max(LAUNCH_CDR_TOKEN_MAX, `must be at most ${LAUNCH_CDR_TOKEN_MAX} characters`),
 });
 
 /** The input that names a launch's CDR. */

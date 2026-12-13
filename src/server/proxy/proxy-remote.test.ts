@@ -3,7 +3,8 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { STUB_HOST } from "../../../tests/fixtures/https-stub";
-import { CDR_AUTHORIZATION, PROXY_T0 } from "../../../tests/fixtures/proxy-harness";
+import { ehrLaunchInput } from "../../../tests/fixtures/launch-options";
+import { CDR_AUTHORIZATION, PROXY_ORIGIN, PROXY_T0 } from "../../../tests/fixtures/proxy-harness";
 import { ip, remoteKeys, stubNetwork } from "../../../tests/fixtures/remote-cdr";
 import {
   createRemoteProxyHarness,
@@ -14,6 +15,7 @@ import {
 } from "../../../tests/fixtures/remote-proxy-harness";
 import { basicAuthorization, STUB_COMPOSITION, STUB_EHR } from "../../../tests/fixtures/stub-cdr";
 import { fixedClock } from "../clock";
+import { seal } from "../jose/seal";
 import { openCredential, sealCredential, sealTokenCredential } from "../remote-cdr/credential";
 import { limitOriginOf } from "./cdr-target";
 
@@ -175,6 +177,31 @@ describe("the proxy refuses a remote launch it cannot serve (SSRF R1)", () => {
     } finally {
       await other.close();
     }
+  });
+
+  it("refuses a token naming a remote CDR under a sim issuer whose options name the configured CDR (R21)", async () => {
+    const code = await seal(
+      h.base.sealing,
+      { typ: "sim+jwe", claims: { opt: ehrLaunchInput() }, lifetimeSeconds: 86_400 },
+      fixedClock(PROXY_T0),
+    );
+    const issuer = `${PROXY_ORIGIN}/sim/${code}`;
+    const token = await h.base.token({
+      iss: issuer,
+      aud: `${issuer}/openehr/rest/v1`,
+      cdr: h.sealedCredential,
+      fam: REMOTE_FAMILY,
+      cdr_choice: { auth: "basic", descriptor: h.descriptor },
+    });
+    const before = remoteHits();
+    const response = await h.base.call(
+      "GET",
+      EHR,
+      { token, prefix: `/sim/${code}/openehr/rest/v1`, issuerPath: { kind: "sim", code } },
+      { remote: h.remote },
+    );
+    await expectInvalidToken(response, "names another CDR");
+    expect(remoteHits()).toBe(before);
   });
 
   it("refuses the cookie's bytes as the token claim (S1)", async () => {

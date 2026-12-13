@@ -3,62 +3,99 @@
 
 import "@tanstack/react-start/server-only";
 import type { LaunchCdr, LaunchCdrInput } from "../../lib/launch/launch-cdr";
-import { type CdrChoice, cdrChoiceSchema } from "../../lib/launch/options";
-import type { Clock } from "../clock";
-import type { LauncherOrigin } from "../config/origin";
+import { type DiscoveryContext, type IssuerPath, resolveIssuerOptions } from "../discovery/handler";
 import { plainIssuer } from "../discovery/issuer";
-import type { SealingKeys } from "../keys/key-ring";
-import type { RemoteCdrMode } from "../remote-cdr/config";
-import { resolveCdrChoice } from "../remote-cdr/descriptor";
-import { decodeOptionsCode } from "./codec";
+import type { SigningKeys } from "../keys/key-ring";
+import { checkTokenCdr } from "../proxy/cdr-target";
+import { verifyProxyToken } from "../proxy/token";
+import type { ClientAddress } from "../remote-cdr/client-address";
+import type { AddressLimiter } from "../remote-cdr/rate-limit";
+import type { SpentIdStore } from "../spent-ids";
 
-/** What {@link describeLaunchCdr} needs from the server. */
-export interface LaunchCdrContext {
-  readonly origin: LauncherOrigin;
-  readonly sealing: SealingKeys;
-  readonly clock: Clock;
-  readonly mode: RemoteCdrMode;
+/** What {@link describeLaunchCdr} needs from the server: the proxy's keys, clock and spent ids. */
+export interface LaunchCdrContext extends DiscoveryContext {
+  readonly signing: SigningKeys;
+  readonly spent: SpentIdStore;
+  /** The limiter of configured-CDR picker reads, which this read counts against (R24). */
+  readonly limiter: AddressLimiter;
+  /** The client address of the request this context serves. */
+  readonly client: ClientAddress;
 }
 
-/** Returns the CDR choice the launch options under `iss` name, or why there is none. */
-async function issuerChoice(
-  iss: string,
-  context: LaunchCdrContext,
-): Promise<{ ok: true; choice: CdrChoice } | { ok: false; reason: string }> {
+/** The answer of {@link describeLaunchCdr}: the CDR, or 429 with the seconds to wait. */
+export type LaunchCdrAnswer =
+  | { readonly status: 200; readonly cdr: LaunchCdr }
+  | {
+      readonly status: 429;
+      readonly retryAfterSeconds: number;
+      readonly cdr: Extract<LaunchCdr, { kind: "unknown" }>;
+    };
+
+function unknown(reason: string): LaunchCdr {
+  return { kind: "unknown", reason };
+}
+
+/** Returns the issuer path `iss` names under this launcher's origin, or `undefined`. */
+function issuerPathOf(iss: string, context: LaunchCdrContext): IssuerPath | undefined {
   const plain = plainIssuer(context.origin);
-  if (iss === plain) return { ok: true, choice: { kind: "configured" } };
+  if (iss === plain) return { kind: "plain" };
   const prefix = `${plain}/sim/`;
-  if (!iss.startsWith(prefix)) {
-    return { ok: false, reason: "the iss is not an issuer of this launcher" };
-  }
-  const decoded = await decodeOptionsCode(context.sealing, iss.slice(prefix.length), context.clock);
-  return decoded.ok
-    ? { ok: true, choice: decoded.value.cdr }
-    : { ok: false, reason: `the iss is refused: ${decoded.error.description}` };
+  return iss.startsWith(prefix) ? { kind: "sim", code: iss.slice(prefix.length) } : undefined;
+}
+
+async function verifiedLaunchCdr(
+  input: LaunchCdrInput,
+  context: LaunchCdrContext,
+): Promise<LaunchCdr> {
+  const path = issuerPathOf(input.iss, context);
+  if (path === undefined) return unknown("the iss is not an issuer of this launcher");
+  const resolved = await resolveIssuerOptions(path, context);
+  if (!resolved.ok) return unknown(`the iss is refused: ${resolved.error.message}`);
+  const { issuer, options } = resolved.value;
+  // NOTE: ASVS 5.0 9.1.1: the proxy's own check (signature, typ, iss, aud, exp, revoked family),
+  // so the claims are read only once verified and the answer never names a CDR the proxy refuses.
+  const token = await verifyProxyToken(
+    input.accessToken,
+    issuer,
+    context.signing,
+    context.clock,
+    context.spent,
+  );
+  if (!token.ok) return unknown(`the proxy refuses the access token: ${token.error.description}`);
+  // NOTE: no specification governs this: our own design; a simulated invalid_token is left out,
+  // because the launch options chose it and the CDR of the launch is still the one named here.
+  const cdr = await checkTokenCdr(path, options, token.value, context);
+  if (!cdr.ok) return unknown(`the proxy refuses the access token: ${cdr.error.description}`);
+  const { target } = cdr.value;
+  return target.kind === "configured"
+    ? { kind: "configured" }
+    : { kind: "remote", host: new URL(target.descriptor.url).host };
 }
 
 /**
- * Returns the CDR the proxy forwards a launch's calls to, by the rule the proxy follows: the CDR
- * a `/sim/{code}` issuer names, else the CDR the access token names, else the configured CDR
- * (docs/architecture.md section 3.12). It reads no CDR.
+ * Returns the CDR the proxy forwards a launch's calls to, by the proxy's own checks: it verifies
+ * the access token as the proxy of `iss` does and reads `cdr_choice` only from the verified
+ * claims (docs/architecture.md sections 3.10 and 3.12, R21). It reads no CDR.
+ *
+ * Wherever the proxy would answer `invalid_token`, the answer is `unknown` with the reason. Each
+ * call counts against `context.limiter` per client address; past it the answer is 429.
  */
 export async function describeLaunchCdr(
   input: LaunchCdrInput,
   context: LaunchCdrContext,
-): Promise<LaunchCdr> {
-  const issuer = await issuerChoice(input.iss, context);
-  if (!issuer.ok) return { kind: "unknown", reason: issuer.reason };
-  const token =
-    input.cdrChoice === undefined
-      ? undefined
-      : cdrChoiceSchema.safeParse({ kind: "remote", ...input.cdrChoice });
-  if (token !== undefined && !token.success) {
-    return { kind: "unknown", reason: "the access token's cdr_choice does not parse" };
+): Promise<LaunchCdrAnswer> {
+  // NOTE: ASVS 5.0 2.4.1: each call verifies a token and may open sealed artefacts, so it counts
+  // against the configured-CDR picker limit of its client address (R24).
+  const decision = context.limiter.take(context.client);
+  if (!decision.ok) {
+    return {
+      status: 429,
+      retryAfterSeconds: decision.retryAfterSeconds,
+      cdr: {
+        kind: "unknown",
+        reason: `too many reads from this address; try again in ${decision.retryAfterSeconds} s`,
+      },
+    };
   }
-  const choice = issuer.choice.kind === "remote" ? issuer.choice : (token?.data ?? issuer.choice);
-  const target = await resolveCdrChoice(choice, context.mode, context.sealing, context.clock);
-  if (!target.ok) return { kind: "unknown", reason: target.error.description };
-  return target.value.kind === "configured"
-    ? { kind: "configured" }
-    : { kind: "remote", host: new URL(target.value.descriptor.url).host };
+  return { status: 200, cdr: await verifiedLaunchCdr(input, context) };
 }
