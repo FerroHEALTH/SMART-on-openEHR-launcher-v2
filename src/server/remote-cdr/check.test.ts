@@ -124,6 +124,29 @@ describe("runCompatibilityCheck (docs/architecture.md 3.12, R5)", () => {
     expect(result).toMatchObject({ ok: false, error: { step } });
   });
 
+  it.each([
+    ["solution", { solution: "Configured\u202ERDC", restapi_specs_version: "1.1.0" }],
+    [
+      "solution_version",
+      { solution: "x", solution_version: "1\u0007", restapi_specs_version: "1.1.0" },
+    ],
+    ["vendor", { solution: "x", vendor: "Acme\u2067", restapi_specs_version: "1.1.0" }],
+  ])(
+    "fails an OPTIONS answer whose %s carries a control or bidi character, never quoting it",
+    async (member, body) => {
+      const result = await check(options(body));
+      expect(result).toMatchObject({
+        ok: false,
+        error: {
+          step: "options",
+          description: `the CDR's OPTIONS answer is a malformed response: ${member} carries a control or bidirectional formatting character`,
+        },
+      });
+      expect(JSON.stringify(result)).not.toContain("Configured");
+      expect(JSON.stringify(result)).not.toContain("Acme");
+    },
+  );
+
   it("fails a Query API that answers no result set", async () => {
     const result = await check((request, response) =>
       request.method === "OPTIONS"

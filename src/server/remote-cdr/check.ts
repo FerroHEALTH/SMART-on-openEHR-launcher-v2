@@ -6,6 +6,7 @@ import type { Agent } from "node:https";
 import { z } from "zod";
 import { err, ok, type Result } from "../../lib/result";
 import type { CdrCredential } from "../cdr/config";
+import { isSafeDisplayText, UNSAFE_DISPLAY_TEXT } from "../cdr/display-text";
 import {
   type ItsRestVersion,
   optionsSchema,
@@ -153,6 +154,9 @@ function redirectFailure(
   );
 }
 
+/** The members of the `OPTIONS /` answer the launch form shows as the CDR's name. */
+const DISPLAYED_MEMBERS = ["solution", "solution_version", "vendor"] as const;
+
 /** Returns the known differences of a CDR from ITS-REST that the #8 research found. */
 function notesFor(solution: string | undefined): string[] {
   if (solution === undefined || !/ehrbase/i.test(solution)) return [];
@@ -193,6 +197,16 @@ export async function runCompatibilityCheck(
     return fail(
       "options",
       `the server at ${host} does not answer the openEHR System API (OPTIONS ${url}/ returned ${status}${status === 200 ? " without restapi_specs_version" : ""}); check that the base URL is the ITS-REST root, ending in /v1`,
+    );
+  }
+  const unsafe = DISPLAYED_MEMBERS.find((member) => {
+    const value = parsed.data[member];
+    return value !== undefined && !isSafeDisplayText(value);
+  });
+  if (unsafe !== undefined) {
+    return fail(
+      "options",
+      `the CDR's OPTIONS answer is a malformed response: ${unsafe} ${UNSAFE_DISPLAY_TEXT}`,
     );
   }
   const reported = parsed.data.restapi_specs_version;

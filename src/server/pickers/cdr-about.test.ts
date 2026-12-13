@@ -7,6 +7,7 @@ import { cdrAboutOf, cdrAboutSchema, readCdrAbout } from "./cdr-about";
 
 const json = (body: unknown): CdrAnswer => ({ kind: "json", body });
 const CONFIGURED = "the configured CDR";
+const readCdrAboutProblemOf = (error: CdrError) => error.toProblem().kind;
 
 function client(options: () => Promise<CdrAnswer>): CdrClient {
   return {
@@ -78,6 +79,35 @@ describe("cdrAboutOf", () => {
     expect(error.message).toContain(named);
     expect(error.message).not.toContain("yyyy");
   });
+
+  it.each([
+    ["U+202E", "solution", { solution: "Configured\u202ERDC" }],
+    ["U+2066", "solution", { solution: "Stub\u2066 CDR" }],
+    ["U+200F", "solution_version", { solution: "Stub CDR", solution_version: "1\u200F" }],
+    ["a C0 control", "solution", { solution: "Stub\u001b[31m CDR" }],
+    ["a leading C0 control", "solution", { solution: "\nStub CDR" }],
+    ["a C1 control", "solution", { solution: "Stub\u0085CDR" }],
+    ["DEL", "restapi_specs_version", { solution: "x", restapi_specs_version: "1.1.0\u007f" }],
+  ])(
+    "refuses %s in %s as malformed-response, naming the member and not its value",
+    (_what, member, body) => {
+      let thrown: unknown;
+      try {
+        cdrAboutOf(json(body), CONFIGURED);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(CdrError);
+      const error = thrown as CdrError;
+      expect(error.kind).toBe("malformed-response");
+      expect(error.message).toContain(
+        `${member} carries a control or bidirectional formatting character`,
+      );
+      expect(error.message).not.toContain("Stub");
+      expect(error.message).not.toContain("Configured");
+      expect(readCdrAboutProblemOf(error)).toBe("malformed-response");
+    },
+  );
 
   it("refuses a body that is not an object", () => {
     expect(() => cdrAboutOf(json("FerroEHR"), CONFIGURED)).toThrow(

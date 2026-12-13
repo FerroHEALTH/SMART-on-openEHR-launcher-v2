@@ -18,7 +18,7 @@ import { verifyJwt } from "../jose/jwt";
 import type { SigningKeys } from "../keys/key-ring";
 import { simulatedDescription } from "../launch/simulated";
 import type { SpentIdStore } from "../spent-ids";
-import type { ProxyFailure } from "./errors";
+import type { InvalidTokenFailure, ProxyFailure } from "./errors";
 
 /** What a verified access token grants at the proxy. */
 export interface ProxyToken {
@@ -52,7 +52,7 @@ const claimsSchema = z.object({
   sim_error: z.enum(REQUEST_SIMULATED_ERRORS).optional(),
 });
 
-function invalidToken(description: string): ProxyFailure {
+function invalidToken(description: string): InvalidTokenFailure {
   return { kind: "invalid_token", description };
 }
 
@@ -70,7 +70,7 @@ export async function verifyProxyToken(
   signing: SigningKeys,
   clock: Clock,
   spent: SpentIdStore,
-): Promise<Result<ProxyToken, ProxyFailure>> {
+): Promise<Result<ProxyToken, InvalidTokenFailure>> {
   let payload: unknown;
   try {
     ({ payload } = await verifyJwt(signing, token, { typ: "at+jwt", issuer }, clock));

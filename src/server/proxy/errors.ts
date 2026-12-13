@@ -38,6 +38,9 @@ export type ProxyFailure =
       readonly retryAfterSeconds: number;
     };
 
+/** A refusal of the access token itself: 401 `invalid_token` (RFC 6750 §3.1). */
+export type InvalidTokenFailure = Extract<ProxyFailure, { kind: "invalid_token" }>;
+
 /** Builds an `insufficient_scope` failure. */
 export function insufficientScope(description: string, scope?: string): ProxyFailure {
   return { kind: "insufficient_scope", description, scope };

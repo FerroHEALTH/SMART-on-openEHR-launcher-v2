@@ -10,10 +10,16 @@ import {
   malformedAnswer,
   sentenceStart,
 } from "../cdr/client";
+import { isSafeDisplayText, UNSAFE_DISPLAY_TEXT } from "../cdr/display-text";
 
 const OPTIONS_REQUEST = "OPTIONS /";
 
-const name = z.string().trim().min(1, "is empty").max(200, "is longer than 200 characters");
+const name = z
+  .string()
+  .refine(isSafeDisplayText, UNSAFE_DISPLAY_TEXT)
+  .trim()
+  .min(1, "is empty")
+  .max(200, "is longer than 200 characters");
 
 // NOTE: ITS-REST 1.1.0 `schemas/others/Options.yaml` makes every member optional; the launch page
 // names the CDR by `solution`, so an answer without one names nothing and is refused.

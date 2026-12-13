@@ -17,12 +17,12 @@ import {
   type RequestId,
   serverLog,
 } from "../log/logger";
-import { cdrTargetOf, type RemoteContext } from "../remote-cdr/context";
+import type { RemoteContext } from "../remote-cdr/context";
 import type { CdrTarget } from "../remote-cdr/descriptor";
 import type { SpentIdStore } from "../spent-ids";
 import { bearerFromHeader } from "../userinfo/bearer";
 import { type AccessFacts, type AccessSubject, checkAccess } from "./access";
-import { admitCdr, checkCdr, routeFlags } from "./cdr-target";
+import { admitCdr, checkTokenCdr, routeFlags } from "./cdr-target";
 import {
   type EndpointFlags,
   type EndpointMatch,
@@ -209,38 +209,15 @@ async function handle(
   );
   if (!token.ok) return fail(token.error);
   clientId = token.value.clientId;
-  const issuerCdr = resolved.value.options.cdr;
-  const tokenCdr = token.value.cdrChoice;
-  if (
-    tokenCdr !== undefined &&
-    issuerCdr.kind === "remote" &&
-    tokenCdr.descriptor !== issuerCdr.descriptor
-  ) {
-    return fail({
-      kind: "invalid_token",
-      description: "the access token names another CDR than its issuer's launch",
-    });
-  }
-  // NOTE: docs/architecture.md section 3.12: a sim issuer names its CDR; under the plain issuer an
-  // EHR launch's signed token does, else the configured CDR serves.
-  const target = await cdrTargetOf(
-    {
-      ...resolved.value.options,
-      cdr: issuerCdr.kind === "remote" ? issuerCdr : (tokenCdr ?? issuerCdr),
-    },
-    context.remote,
-    context.sealing,
-    context.clock,
-  );
-  if (!target.ok) return fail({ kind: "invalid_token", description: target.error.description });
-  const checked = await checkCdr(target.value, token.value, context);
-  if (!checked.ok) return fail(checked.error);
+  const cdrOfToken = await checkTokenCdr(issuerPath, resolved.value.options, token.value, context);
+  if (!cdrOfToken.ok) return fail(cdrOfToken.error);
+  const { target, checked } = cdrOfToken.value;
   // NOTE: RFC 6750 §3.1, invalid_token; simulated once the token's own checks and its CDR
   // credential pass, so a real refusal always wins, and before the rate limits and the scopes,
   // so no simulated call spends a limit or reaches a CDR (#24, #175).
   const simulated = simulatedTokenRefusal(token.value);
   if (simulated !== undefined) return fail(simulated);
-  const cdr = admitCdr(checked.value, context);
+  const cdr = admitCdr(checked, context);
   if (!cdr.ok) return fail(cdr.error);
   const body = await readBody(request, cdr.value.maxRequestBytes);
   if (!body.ok) return fail(body.error);
@@ -260,7 +237,7 @@ async function handle(
   };
   const plan = await checkAccess(
     match.endpoint,
-    subjectOf(token.value, context, target.value),
+    subjectOf(token.value, context, target),
     factsFor(match.endpoint, request, url, body.value, forwarding),
   );
   if (!plan.ok) return fail(plan.error);

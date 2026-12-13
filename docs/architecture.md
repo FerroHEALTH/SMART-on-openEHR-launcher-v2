@@ -2249,10 +2249,21 @@ context, runs a stored query and runs ad-hoc AQL with `POST /query/aql`,
 showing each answer, its rows and any RFC 6750 challenge. Where it says
 the proxy forwards a call, it names the CDR the launch
 uses: "the CDR configured for this launcher", or "the CDR you named, at
-{host}" (#288). A GET server function (`readLaunchCdr`) works that out
-from `iss` and the access token's `cdr_choice` claim by the proxy's own rule:
-the CDR a `/sim/{code}` issuer names, else the one the token names, else
-the configured CDR; it reads no CDR. It asks for
+{host}" (#288). A POST server function (`readLaunchCdr`) works that out
+from `iss` and the access token itself (#295). The token travels in the
+request body, never in a URL (ASVS 5.0 14.2.1), and the server verifies it
+with the proxy's own check of section 3.10 (signature, `typ`, `iss`, `aud`,
+`exp`, a revoked family) before it reads `cdr_choice` from the verified
+claims (ASVS 5.0 9.1.1). It then applies the proxy's own rule, from the same
+function the proxy calls: the CDR a `/sim/{code}` issuer names, else the one
+the token names, else the configured CDR, with the R21 refusal and the
+credential check of section 3.12. Wherever the proxy would answer
+`invalid_token` it answers "the launcher cannot tell which" with the reason;
+a simulated `invalid_token` is left out, because the launch options chose
+it and the CDR of the launch is still the one named. Each call counts
+against the configured-CDR picker limit of R24 and past it answers 429 with
+`Retry-After` (ASVS 5.0 2.4.1). It reads no CDR, and the browser decodes
+nothing for it. It asks for
 `user/aql-*.rs`, so the stored query and the AQL a developer types run as
 written (#214). Under `patient/aql-*.rs` the AQL check of section 3.10 holds
 both calls: its default ad-hoc query, `FROM EHR e[ehr_id/value='…']` with the
@@ -2704,6 +2715,7 @@ corrected D6, S4 and S7 and changed P1.
 | A stable release deploys itself: the `deploy` job in the `hosted` environment sends only `deploy <digest>` to a key restricted to `deploy.sh`, which writes its own copy of `compose.yml` (the job first checks its sha256 against the tag's file), runs docker under `env -i`, and checks the secret files and the CDR network, and the job requires `/version` to name the tag and commit; the two keys are handed to 65532 once at bootstrap, never by a deploy | no specification governs this: our own design, after FerroEHR's hosted deploy (section 5.1) | decided on #34 (owner delegated), 2026-12-11 |
 | U1: the launch page is one page: a strip saying what is simulated, what is real and which CDR serves the data, with no URL, then four steps (your app, patient and user, simulation, launch); the client fields sit in place under the client mode | no specification governs this: our own design (section 3.13) | decided on #267 (owner delegated), 2026-12-12, after an outside review; the strip lost its URLs on #289 (owner delegated), 2026-12-13 |
 | U2: one wording table for the simulated authorization server, the proxy, the CDR and the demo data; "mock" is never used on its own, the CDR is named from its `OPTIONS /` answer, and the sandbox statement appears once per page | `its-rest operations/options.yaml`; the wording is our own design | decided on #267 (owner delegated), 2026-12-12 |
+| U2a: the strip shows the configured CDR's `solution` and `solution_version` from its `OPTIONS /` answer to every visitor, a tolerance of ASVS 5.0 13.4.6 (Level 3), because naming the CDR that serves the data is the point of U2 in a developer sandbox; a `solution`, `solution_version`, `restapi_specs_version` or, in the check, `vendor` that carries a C0 or C1 control, DEL, or U+200E, U+200F, U+202A to U+202E or U+2066 to U+2069 is refused as a malformed response that names the member and never its value | ASVS 5.0 13.4.6; no specification governs this: our own design (#295) | decided on #295 (owner delegated), 2026-12-13 |
 | U3: one block lists every value the app is configured with, per launch type and client, each copyable, with the `iss`, discovery URL and openEHR API base URL of the chosen launch; the Details sheet keeps only the encoded values | `sal app-launch`, `sal conformance`; the layout is our own design | decided on #267 (owner delegated), 2026-12-12; the URL rows added on #289 (owner delegated), 2026-12-13 |
 | U4: a helper sentence must say what its label does not; a preset is applied by a button that names the action, and a status line always says which preset the form holds | WCAG 2.2 SC 2.4.6, SC 4.1.2; our own design | decided on #267 (owner delegated), 2026-12-12 |
 | The plan lives on milestones and the tracker only, with no project board | owner decision 2026-12-10 | none |
