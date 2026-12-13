@@ -21,11 +21,12 @@ test.describe("the home page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "SMART on openEHR launcher" }),
     ).toBeVisible();
-    const notice = page.getByRole("banner").getByText(/This is a test sandbox/);
-    await expect(notice).toContainText("every record is synthetic demo data");
-    await expect(notice).toContainText("Tokens are signed with sandbox keys");
-    await expect(notice).toContainText("never use it with real patient data");
-    await expect(page.getByRole("banner").getByText("Sandbox: synthetic data")).toBeVisible();
+    // U2: the badge and one sentence in the header, once on the page.
+    const statement =
+      "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.";
+    await expect(page.getByRole("banner").getByText(statement, { exact: true })).toBeVisible();
+    await expect(page.getByText(statement, { exact: true })).toHaveCount(1);
+    await expect(page.getByRole("banner").getByText("Sandbox", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute(
       "href",
       "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2",

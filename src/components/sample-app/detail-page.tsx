@@ -92,10 +92,7 @@ export function SandboxSecretNote({ what }: Readonly<{ what: string }>) {
   return (
     <p className="flex items-start gap-2 text-sm text-muted-foreground">
       <KeyRoundIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-      <span>
-        Sandbox only: {what} is the app's own credential, issued with sandbox keys. It reaches
-        synthetic data on this launcher and nothing else; never paste it anywhere real.
-      </span>
+      <span>App credential: {what} works on this launcher only; never paste it anywhere real.</span>
     </p>
   );
 }

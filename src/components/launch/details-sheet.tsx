@@ -45,8 +45,7 @@ export function DetailsSheet({ output }: Readonly<{ output: EhrOutput }>) {
         <SheetHeader>
           <SheetTitle>Launch details</SheetTitle>
           <SheetDescription>
-            Compare these with what your app receives at its launch URL. Every value is from this
-            sandbox.
+            Compare these with what your app receives at its launch URL.
           </SheetDescription>
         </SheetHeader>
         <dl className="flex flex-col gap-4 px-4 pb-6">

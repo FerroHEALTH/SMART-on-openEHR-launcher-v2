@@ -130,7 +130,7 @@ test.describe("the launch step", () => {
       // The launch URL is asked in step 1, with its help under it.
       const yourApp = page.getByRole("region", { name: "1 Your app" });
       const input = await box(yourApp.getByRole("textbox", { name: "Your app's launch URL" }));
-      const help = await box(yourApp.getByText(/^An absolute https URL/));
+      const help = await box(yourApp.getByText(/^An https URL, or http on a loopback host/));
       expect(help.y).toBeGreaterThanOrEqual(input.y + input.height);
       const launch = await box(launchButton(page));
       const sample = await box(sampleAppButton(page));

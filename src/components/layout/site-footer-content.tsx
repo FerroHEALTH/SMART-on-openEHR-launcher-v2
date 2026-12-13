@@ -81,9 +81,7 @@ export function SiteFooterContent({
         <FooterLink href={`${REPOSITORY_URL}/pulls`}>a pull request on GitHub</FooterLink>.
       </p>
       <p>
-        This sandbox holds synthetic demo data only, and its tokens are signed with sandbox keys:
-        never use it with real patient data or against a production system. Read the{" "}
-        <FooterLink href={DOCS_URL}>launcher documentation</FooterLink> and the{" "}
+        Read the <FooterLink href={DOCS_URL}>launcher documentation</FooterLink> and the{" "}
         <FooterLink href={`${REPOSITORY_URL}/security/policy`}>security policy</FooterLink>.
       </p>
       <p>

@@ -40,8 +40,7 @@ export const PatientStep = withForm({
       <StepSection step={2} title="Patient and user">
         {launchType === "backend-service" ? (
           <p className="text-sm">
-            A backend service gets a token with no user, so it has no patient, practitioner or
-            episode to pick.
+            A backend service has no user, so there is nothing to pick here.
           </p>
         ) : (
           <PickerCdrProvider value={pickerCdr}>

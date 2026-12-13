@@ -70,7 +70,7 @@ export const SimulationStep = withForm({
                           {(field) => (
                             <field.SwitchField
                               label="Show the patient banner in the EHR frame"
-                              description="While the frame shows it, the token response sends need_patient_banner false; switched off, it sends true and your app shows its own."
+                              description="On, the token response sends need_patient_banner false; off, it sends true and your app shows its own banner."
                             />
                           )}
                         </form.AppField>
@@ -128,7 +128,9 @@ export const SimulationStep = withForm({
                 {remote.mode === "off" ? (
                   <div className="flex flex-col gap-1">
                     <p className="text-sm font-medium">CDR</p>
-                    <FieldDescription>The CDR this launcher is configured with.</FieldDescription>
+                    <FieldDescription>
+                      The CDR configured for this launcher; this instance cannot use another.
+                    </FieldDescription>
                   </div>
                 ) : (
                   <div className="md:col-span-2">

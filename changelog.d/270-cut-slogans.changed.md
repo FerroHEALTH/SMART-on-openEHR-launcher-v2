@@ -1,0 +1,1 @@
+- Every page states the sandbox once, in its header, as one sentence beside a "Sandbox" badge, and the footer no longer repeats it. Helper text that repeated its label is cut, and the open-client checklist in step 1 is gone, since "Configure your app with these values" in step 4 lists the same rules.

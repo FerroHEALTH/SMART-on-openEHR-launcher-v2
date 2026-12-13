@@ -111,8 +111,8 @@ export const CdrSection = withForm({
         <form.Field name="cdrDescriptor">{() => null}</form.Field>
         <FieldLegend variant="label">CDR</FieldLegend>
         <FieldDescription>
-          Leave the base URL empty to use the CDR this launcher is configured with. A CDR you name
-          must hold synthetic data only: the launcher reads its EHR ids and directory.
+          Leave the base URL empty for the CDR configured for this launcher. A CDR you name must
+          hold synthetic data only: the launcher reads its EHR ids and directory.
         </FieldDescription>
         <FieldGroup className="gap-4">
           <form.AppField name="cdrUrl" listeners={{ onChange: changed }}>

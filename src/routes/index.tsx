@@ -7,6 +7,7 @@ import { FlaskConicalIcon } from "lucide-react";
 import { onlyEhrId } from "@/components/launch/context-pickers";
 import { LaunchForm } from "@/components/launch/launch-form";
 import { PAGE_WIDTH } from "@/components/layout/page-width";
+import { SANDBOX_STATEMENT } from "@/components/layout/sandbox-statement";
 import { PickerSkeleton } from "@/components/pickers/picker-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { REPOSITORY_URL } from "@/lib/build-info";
@@ -88,7 +89,7 @@ function Home() {
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{APP_NAME}</h1>
             <Badge className="bg-warning-ground text-warning">
               <FlaskConicalIcon aria-hidden="true" />
-              Sandbox: synthetic data
+              Sandbox
             </Badge>
           </div>
           <nav aria-label="Project" className="flex gap-4 text-sm">
@@ -106,11 +107,7 @@ function Home() {
             </a>
           </nav>
         </div>
-        <p className="max-w-[75ch] text-sm text-muted-foreground">
-          This is a test sandbox and every record is synthetic demo data. Tokens are signed with
-          sandbox keys and grant nothing outside this sandbox; never use it with real patient data
-          or a production system.
-        </p>
+        <p className="max-w-[75ch] text-sm text-muted-foreground">{SANDBOX_STATEMENT}</p>
       </header>
       <main id="main">
         {/* LaunchForm opens with the "What your app connects to" strip, above step 1. */}

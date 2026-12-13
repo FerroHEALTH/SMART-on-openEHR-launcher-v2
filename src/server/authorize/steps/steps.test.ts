@@ -85,8 +85,9 @@ describe("GET {iss}/auth/steps", () => {
     expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
     expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
     const html = await response.text();
-    expect(html).toContain("No real data, no real accounts.");
-    expect(html).toContain("signed with sandbox keys");
+    expect(html).toContain(
+      "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.",
+    );
     expect(html).toContain("Step 1 of 3");
     expect(html).toContain("Simulated");
     // A simulated step stands in for an EHR's screen, so it carries no launcher footer (#184).

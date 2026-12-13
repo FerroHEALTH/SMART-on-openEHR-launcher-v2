@@ -11,6 +11,8 @@ import { expect, test } from "../e2e-support/hydration";
 // WCAG 2.2 level A and AA (.claude/rules/testing.md): https://playwright.dev/docs/accessibility-testing
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const REPOSITORY = "https://github.com/FerroHEALTH/SMART-on-openEHR-launcher-v2";
+const SANDBOX_STATEMENT =
+  "Sandbox: synthetic data, tokens signed with sandbox keys; never use it with real patient data.";
 
 // The e2e server runs the local build of the checked-out commit, versioned as package.json says:
 // 0.0.0 is a development build, any other version a release.
@@ -38,7 +40,9 @@ async function expectFooter(page: Page) {
   for (const [name, href] of links) {
     await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   }
-  await expect(footer).toContainText("synthetic demo data only");
+  // The page states the sandbox once, in its header; the footer does not repeat it (U2).
+  await expect(footer).not.toContainText("sandbox keys");
+  await expect(page.getByText(SANDBOX_STATEMENT, { exact: true })).toHaveCount(1);
   await expect(footer.getByText("Version:")).toBeVisible();
   await expect(footer.getByText("Commit:")).toBeVisible();
 }
@@ -65,7 +69,6 @@ test.describe("the footer", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "The authorization request was refused",
     );
-    await expect(page.getByText("No real data, no real accounts.")).toBeVisible();
     await expectFooter(page);
     const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(results.violations).toEqual([]);
@@ -93,9 +96,17 @@ test.describe("the footer", () => {
   });
 
   for (const [kind, path, sandboxLine] of [
-    ["the sample app", "/sample-app/", /running in a test sandbox/],
-    ["the sample app's launch page", "/sample-app/launch", /running in a test sandbox/],
-    ["the simulated EHR frame", "/ehr", /simulated EHR in a test sandbox/],
+    ["the sample app", "/sample-app/", /^Sandbox: synthetic data, tokens signed with sandbox keys/],
+    [
+      "the sample app's launch page",
+      "/sample-app/launch",
+      /^Sandbox: synthetic data, tokens signed with sandbox keys/,
+    ],
+    [
+      "the simulated EHR frame",
+      "/ehr",
+      /^Sandbox: synthetic data, tokens signed with sandbox keys/,
+    ],
   ] as const) {
     test(`is not on ${kind}, which keeps its own sandbox line (#184)`, async ({ page }) => {
       await page.goto(path);

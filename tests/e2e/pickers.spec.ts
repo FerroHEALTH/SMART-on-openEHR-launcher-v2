@@ -63,7 +63,7 @@ test.describe("the pickers of the launch form", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "SMART on openEHR launcher" }),
     ).toBeVisible();
-    await expect(page.getByText(/Tokens are signed with\s+sandbox keys/)).toBeVisible();
+    await expect(page.getByText(/tokens signed with sandbox keys/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Remove Lotte Brandsma" })).toBeVisible();
     await expectNoAxeViolations(page);
   });
@@ -325,7 +325,7 @@ test.describe("the pickers of the launch form", () => {
     const practitioners = page.getByRole("combobox", { name: "Practitioners", exact: true });
     // The help says what the pick means for the token, never the launcher's internals (#195).
     await expect(practitioners).toHaveAccessibleDescription(
-      "Synthetic practitioners. The one who signs in becomes the token’s sub. With none picked, the sign-in screen offers every practitioner.",
+      "The one who signs in becomes the token’s sub. With none picked, the sign-in screen offers every practitioner.",
     );
     // The practitioners come before the episode, one Shift+Tab back.
     await pressTo(page, practitioners, "Shift+Tab");

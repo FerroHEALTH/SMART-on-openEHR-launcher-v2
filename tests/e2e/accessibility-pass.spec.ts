@@ -56,7 +56,7 @@ test.describe("the accessibility pass: titles of the pages that stand in for oth
   }) => {
     await breakTheLoader(page);
     await expect(page).toHaveTitle("This page could not load · SMART on openEHR launcher");
-    await expect(page.getByRole("alert")).toContainText("Choose Try again");
+    await expect(page.getByRole("alert")).toContainText("If Try again fails as well");
     await expectNoAxeViolations(page);
     await page.unroute("**/_serverFn/**");
     await page.getByRole("button", { name: "Try again" }).click();

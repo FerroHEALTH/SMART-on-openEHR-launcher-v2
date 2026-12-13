@@ -72,8 +72,7 @@ function SampleAppHome() {
           <EmptyHeader>
             <EmptyTitle>No launch in this tab</EmptyTitle>
             <EmptyDescription>
-              The sample app keeps its tokens in this browser tab only. Launch it from the launcher,
-              with an EHR launch or a standalone launch.
+              Launch it from the launcher, with an EHR launch or a standalone launch.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="flex-row flex-wrap justify-center">

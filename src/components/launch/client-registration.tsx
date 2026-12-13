@@ -79,7 +79,7 @@ export const ClientRegistration = withForm({
               {(field) => (
                 <field.TextField
                   label="JWKS URL"
-                  description="The https URL of your public keys; or paste the JWKS below."
+                  description="The https URL of your public keys. Fill in this or the JWKS, not both."
                   type="url"
                   autoComplete="off"
                   spellCheck={false}

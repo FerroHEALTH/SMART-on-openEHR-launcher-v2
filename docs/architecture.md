@@ -2099,9 +2099,10 @@ four steps described under the launch form above, and so is the
 "Configure your app with these values" block of step 4 (U3, #269). The
 "What your app connects to" strip and the U2 wording of the head
 description, the link preview and the manifest are built (#268), as
-described under "The strip" below. Still to come is the helper text of U4
-(#270). No specification governs the layout or the wording: our own
-design.
+described under "The strip" below. The helper text follows U4 and the
+sandbox statement follows U2 on every page (#270): the header of each page
+shows a "Sandbox" badge and the one sentence, and the footer carries none.
+No specification governs the layout or the wording: our own design.
 
 - **The strip, as built (#268).** A `section` under its own `h2`, above
   step 1 inside `main`, in two groups that sit side by side from the `lg`
@@ -2153,7 +2154,7 @@ design.
   |---|---|---|
   | The OAuth side of the launcher | "the simulated authorization server", or "sign-in and consent, simulated by this launcher" | "mock" on its own |
   | `/openehr/rest/v1` | "the openEHR API, through the launcher's proxy" | "fake API" |
-  | The configured CDR | its `solution` and `solution_version` from `OPTIONS /` (`its-rest operations/options.yaml`), and "the sandbox CDR" on the public instance | a hard-coded product name |
+  | The configured CDR | its `solution` and `solution_version` from `OPTIONS /` (`its-rest operations/options.yaml`), and "configured for this launcher" | a hard-coded product name |
   | The demo data | "synthetic demo data in a real openEHR CDR" | "mock data" |
 
   The sandbox statement is one sentence, once per page, in the header:

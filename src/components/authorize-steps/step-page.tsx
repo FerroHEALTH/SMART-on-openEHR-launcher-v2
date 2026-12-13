@@ -46,16 +46,16 @@ function description(view: StepView): string {
   switch (view.step) {
     case "sign-in":
       return view.userType === "patient"
-        ? "Pick the synthetic patient to sign in as. The patient's EHR becomes the ehrId the app receives."
-        : "Pick the synthetic practitioner to sign in as. The user id becomes the token's sub.";
+        ? "The patient's EHR becomes the ehrId the app receives."
+        : "The practitioner's id becomes the token's sub.";
     case "consent":
       return "Allow sends an authorization code to the app; Deny sends the error access_denied.";
     case "ehr-picker":
       return view.named
-        ? "The app asked for launch/patient. Choose one of the EHRs this launch names; it becomes the ehrId the app receives."
-        : "The app asked for launch/patient. The EHR you choose becomes the ehrId the app receives.";
+        ? "The app asked for launch/patient; the EHR you choose, of those this launch names, becomes the ehrId it receives."
+        : "The app asked for launch/patient; the EHR you choose becomes the ehrId it receives.";
     case "episode-picker":
-      return "The app asked for launch/episode. The episode you choose becomes the episodeId the app receives.";
+      return "The app asked for launch/episode; the episode you choose becomes the episodeId it receives.";
     default: {
       const unreachable: never = view;
       return unreachable;

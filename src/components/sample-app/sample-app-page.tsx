@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { PAGE_WIDTH } from "@/components/layout/page-width";
+import { SANDBOX_STATEMENT } from "@/components/layout/sandbox-statement";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +25,7 @@ export function SampleAppPage({
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
             <Badge className="bg-warning-ground text-warning">
               <FlaskConicalIcon aria-hidden="true" />
-              Sample app: synthetic data
+              Sandbox
             </Badge>
           </div>
           <nav aria-label="Sample app" className="flex gap-4 text-sm">
@@ -37,9 +38,7 @@ export function SampleAppPage({
           </nav>
         </div>
         <p className="text-sm text-muted-foreground">
-          This is the sample SMART on openEHR app the launcher bundles, running in a test sandbox.
-          Tokens are signed with sandbox keys, every record is synthetic demo data and the tokens
-          stay in this browser tab; never use it with real patient data or a production system.
+          {SANDBOX_STATEMENT} The sample app keeps its tokens in this browser tab.
         </p>
       </header>
       <main id="main" className="flex min-w-0 flex-col gap-6">
