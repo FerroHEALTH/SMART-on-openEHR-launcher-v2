@@ -5,7 +5,6 @@ import type { Locator, Page } from "@playwright/test";
 import { fixedClock } from "../../src/server/clock";
 import { decodeOptionsCode } from "../../src/server/launch/codec";
 import { expectNoAxeViolations, pressTo, textSpacingProblems } from "../e2e-support/a11y";
-import { useOwnClientAddress } from "../e2e-support/client-address";
 import { expect, test, waitForHydration } from "../e2e-support/hydration";
 import { e2eSealingKeys } from "../e2e-support/keys";
 import { test as ownCdrTest } from "../e2e-support/own-cdr";
@@ -98,12 +97,7 @@ test.describe("the accessibility pass: axe journeys (WCAG 2.2 A and AA)", () => 
     await expectNoAxeViolations(page);
   });
 
-  test("the sign-in step as a typed id, when nothing names a user", async ({
-    page,
-    baseURL,
-  }, info) => {
-    // The CDR check is limited per client address, which every journey beside this one shares.
-    await useOwnClientAddress(page, info);
+  test("the sign-in step as a typed id, when nothing names a user", async ({ page, baseURL }) => {
     // A CDR the developer names comes with no fixture patients, so the patient types the ehr_id.
     // A CDR with a credential needs a registered client (RFC 9700 §4.1.3).
     const search = new URLSearchParams({

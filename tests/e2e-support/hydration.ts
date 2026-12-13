@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { test as base, expect, type FrameLocator, type Page } from "@playwright/test";
+import { clientAddressFor } from "./client-address";
 
 /** The attribute the root document sets on `<html>`: "false" from the server, "true" once React owns the page. */
 export const HYDRATED_ATTRIBUTE = "data-hydrated";
@@ -37,9 +38,17 @@ async function settle(page: Page, waitUntil: string | undefined): Promise<void> 
  * Every context asks for reduced motion, which the app honours (src/styles/app.css), so no axe
  * scan measures a colour halfway through a transition. A spec about motion calls
  * `page.emulateMedia({ reducedMotion: "no-preference" })`.
+ *
+ * Every request of the context and of the `request` fixture names a client address of the test
+ * run alone in `X-Forwarded-For` ({@link clientAddressFor}), so the launchers' per-address limits
+ * count each test apart from the journeys beside it (#287). A journey that tests a limit names
+ * its address itself, and one that sets `extraHTTPHeaders` with `test.use` sends only its own.
  */
 export const test = base.extend({
   reducedMotion: "reduce",
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use, testInfo) => {
+    await use({ "x-forwarded-for": clientAddressFor(testInfo), ...extraHTTPHeaders });
+  },
   page: async ({ page, javaScriptEnabled }, use) => {
     const goto = page.goto.bind(page);
     const reload = page.reload.bind(page);
