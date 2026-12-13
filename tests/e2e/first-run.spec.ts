@@ -7,7 +7,6 @@ import { expectNoAxeViolations } from "../e2e-support/a11y";
 import { appConfigurationRow, appConfigurationValue } from "../e2e-support/app-configuration";
 import {
   authorize,
-  blockValue,
   chooseLaunchType,
   copyIssuer,
   discover,
@@ -26,21 +25,21 @@ import { expect, test } from "../e2e-support/hydration";
 
 // First-run journeys (#273): each starts at an empty form, sets only what a developer sets, and
 // configures its app with what step 4's "Configure your app with these values" shows by label
-// (docs/architecture.md section 3.13, U3; #289 moves every URL there). The app's own values (its
+// (docs/architecture.md section 3.13, U3; including every URL of the launch). The app's own values (its
 // launch URL, redirect URI, client id, secret and keys) are its own.
 
 const APP = "https://first-run.example.test";
 const PATIENT = { search: "lotte", name: /Lotte Brandsma/ };
 const PRACTITIONER = { search: "okafor", name: /Maren Okafor/ };
-const NO_BASE_ROW = `#289: step 4 has no "${OPENEHR_BASE_ROW}" row for this launch type, so the app cannot find the openEHR API`;
 
 function bar(page: Page) {
   return page.getByRole("region", { name: "Launch" });
 }
 
-/** Reads the openEHR API base URL from step 4; the journey stops as a fixme while #289 is open. */
-async function openehrBase(page: Page): Promise<string | undefined> {
-  return blockValue(page, OPENEHR_BASE_ROW);
+/** Reads the openEHR API base URL of the launch from step 4 (#289). */
+async function openehrBase(page: Page): Promise<string> {
+  await expect(appConfigurationValue(page, "iss")).not.toBeEmpty();
+  return textOf(appConfigurationValue(page, OPENEHR_BASE_ROW));
 }
 
 test.describe("first-run journeys: configure and launch from an empty form", () => {
@@ -63,7 +62,7 @@ test.describe("first-run journeys: configure and launch from an empty form", () 
 
     await expect(appConfigurationValue(page, "Launch URL")).toHaveText(launchUrl);
     const blockIss = await textOf(appConfigurationValue(page, "iss"));
-    const blockDiscovery = await blockValue(page, "Discovery URL");
+    const blockDiscovery = await textOf(appConfigurationValue(page, "Discovery URL"));
     const aud = await textOf(appConfigurationValue(page, "aud"));
     const base = await openehrBase(page);
     await expect(appConfigurationRow(page, "client_id")).toContainText("Any value");
@@ -89,7 +88,7 @@ test.describe("first-run journeys: configure and launch from an empty form", () 
 
     // SMART App Launch 2.2, "Retrieve .well-known/smart-configuration": discovery sits under iss.
     const discoveryUrl = `${iss}/.well-known/smart-configuration`;
-    if (blockDiscovery !== undefined) expect(blockDiscovery).toBe(discoveryUrl);
+    expect(blockDiscovery).toBe(discoveryUrl);
     const discovery = await discover(request, discoveryUrl);
     expect(discovery.services?.["org.openehr.rest"]?.baseUrl).toBe(aud);
     const scope = offeredScope(discovery, "launch");
@@ -121,9 +120,8 @@ test.describe("first-run journeys: configure and launch from an empty form", () 
       client_id: "first-run-ehr-app",
     });
     await verifyAccessToken(tokens.access_token, discovery, iss, aud);
-    test.fixme(base === undefined, NO_BASE_ROW);
     expect(base).toBe(aud);
-    await readEhr(request, base ?? "", tokens.access_token, tokens.ehrId ?? "");
+    await readEhr(request, base, tokens.access_token, tokens.ehrId ?? "");
   });
 
   for (const journey of [
@@ -196,9 +194,8 @@ test.describe("first-run journeys: configure and launch from an empty form", () 
         client_id: clientId,
       });
       await verifyAccessToken(tokens.access_token, discovery, iss, aud);
-      test.fixme(base === undefined, NO_BASE_ROW);
       expect(base).toBe(aud);
-      await readEhr(request, base ?? "", tokens.access_token, tokens.ehrId ?? "");
+      await readEhr(request, base, tokens.access_token, tokens.ehrId ?? "");
     });
   }
 
@@ -272,9 +269,8 @@ test.describe("first-run journeys: configure and launch from an empty form", () 
       { Authorization: `Basic ${basic}` },
     );
     await verifyAccessToken(tokens.access_token, discovery, iss, aud);
-    test.fixme(base === undefined, NO_BASE_ROW);
     expect(base).toBe(aud);
-    await readEhr(request, base ?? "", tokens.access_token, tokens.ehrId ?? "");
+    await readEhr(request, base, tokens.access_token, tokens.ehrId ?? "");
   });
 
   test("a backend service with a registered key set reaches a token and a CDR query (SMART App Launch 2.2, backend services)", async ({
@@ -325,7 +321,6 @@ test.describe("first-run journeys: configure and launch from an empty form", () 
     });
     expect(tokens.scope).toBe(scope);
     await verifyAccessToken(tokens.access_token, discovery, iss);
-    test.fixme(base === undefined, NO_BASE_ROW);
     await verifyAccessToken(tokens.access_token, discovery, iss, base);
 
     const response = await request.post(`${base}/query/aql`, {

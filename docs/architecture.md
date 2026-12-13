@@ -2211,7 +2211,8 @@ layout or the wording: our own design.
   and the assertion audience (T10) are the launcher's, as section 3.4 and
   3.5 record. An open client's `client_id`, `redirect_uri` and `scope`
   are rules, not values: any `client_id`, the app's own https or loopback
-  `redirect_uri`, and any offered scope with `launch` (EHR) or
+  `redirect_uri`, and any offered scope, or one with fewer of its letters in
+  the same order (S2), with `launch` (EHR) or
   `launch/patient` (standalone) for the context. A registered client's are
   the values entered in step 1. Each value has a copy button whose name is
   "Copy the" and the row's label, and every value wraps in full, since

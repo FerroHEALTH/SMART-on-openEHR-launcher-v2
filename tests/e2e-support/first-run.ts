@@ -6,7 +6,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { createRemoteJWKSet, type JWTPayload, jwtVerify } from "jose";
 import { STUB_CDR_PASSWORD, STUB_CDR_USERNAME } from "../fixtures/stub-cdr";
 import { expectNoAxeViolations } from "./a11y";
-import { appConfigurationRow, appConfigurationValue } from "./app-configuration";
+import { appConfigurationValue } from "./app-configuration";
 import { expect } from "./hydration";
 
 // The first-run journeys (#273) act as a developer's app that knows only what the launch page
@@ -19,16 +19,6 @@ export const OPENEHR_BASE_ROW = "openEHR API base URL";
 export async function textOf(value: Locator): Promise<string> {
   await expect(value).not.toBeEmpty();
   return (await value.textContent()) ?? "";
-}
-
-/**
- * Returns the value of the configuration block's row labelled `label`, or `undefined` when the
- * block, once it shows the launch's `iss`, has no such row.
- */
-export async function blockValue(page: Page, label: string): Promise<string | undefined> {
-  await expect(appConfigurationValue(page, "iss")).not.toBeEmpty();
-  if ((await appConfigurationRow(page, label).count()) === 0) return undefined;
-  return textOf(appConfigurationValue(page, label));
 }
 
 /** Picks a launch type in its select, as a developer does with the pointer. */
@@ -70,7 +60,7 @@ export async function pickPractitioner(page: Page, search: string, name: RegExp)
 export async function copyIssuer(page: Page): Promise<string> {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy the iss" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "iss copied" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Copied: iss." })).toBeVisible();
   const iss = await page.evaluate(() => navigator.clipboard.readText());
   // The block follows the values the submit settled, so every row is now for this issuer.
   await expect(appConfigurationValue(page, "iss")).toHaveText(iss);

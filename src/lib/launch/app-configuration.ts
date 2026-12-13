@@ -365,10 +365,14 @@ function scopeRow(
   const typed = splitList(values.scope).join(" ");
   const hint = CONTEXT_SCOPE[values.launchType];
   if (!registered) {
+    // NOTE: sal scopes-and-launch-context, "Scopes for requesting FHIR Resources": the letters are
+    // an in-order subset of cruds, so an app may ask for less than a listed scope (S2).
     return {
       key: "scope",
       label: "scope",
-      content: rule(`Any scope the discovery document lists in scopes_supported; ${hint}.`),
+      content: rule(
+        `Any scope scopes_supported lists, or a narrower one with fewer letters in the same order (patient/composition-*.rs for patient/composition-*.cruds); ${hint}.`,
+      ),
       copyable: false,
       encoded: false,
     };

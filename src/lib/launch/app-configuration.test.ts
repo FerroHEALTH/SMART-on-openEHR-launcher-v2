@@ -204,6 +204,8 @@ describe("appConfigurationRows: the values each launch needs", () => {
     const scope = content(rows, "scope");
     expect(scope.kind).toBe("rule");
     expect(scope.kind === "rule" && scope.text).toContain("include launch to receive");
+    // sal scopes-and-launch-context: a narrower scope than a listed one is a valid request (S2).
+    expect(scope.kind === "rule" && scope.text).toContain("or a narrower one with fewer letters");
     expect(row(rows, "scope").copyable).toBe(false);
   });
 
