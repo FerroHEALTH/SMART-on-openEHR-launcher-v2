@@ -23,7 +23,7 @@
 # index digest. Dependabot (docker ecosystem) bumps both node FROM lines below;
 # `bash scripts/checks/node-version.sh --sync` then carries the version into
 # .node-version and package.json, and CI fails until it does.
-FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 
 # Node.js 25 removed corepack, so pnpm comes from the npm registry at the exact
 # version package.json names in `packageManager`, checked against the
@@ -59,7 +59,7 @@ RUN pnpm build
 # ── node: the runtime binary for the target platform ─────────────────────────
 # The same image and digest as the build stage, so the server runs on exactly
 # the Node.js version of .node-version.
-FROM docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
+FROM docker.io/library/node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
 # ── runtime: the server ──────────────────────────────────────────────────────
 # distroless cc on Debian 13: glibc, libstdc++, ca-certificates, tzdata and
