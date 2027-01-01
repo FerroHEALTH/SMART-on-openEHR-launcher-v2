@@ -216,6 +216,16 @@
       "sex": "unknown",
       "tags": ["no-recorded-sex"],
       "note": "No recorded sex"
+    },
+    {
+      "ehrId": "391cfa59-887c-4b17-9d7c-228bc73dc5cb",
+      "id": "patient-25",
+      "name": { "given": ["Template Examples"], "family": "(generated values)" },
+      "identifier": { "system": "urn:oid:2.999.7.3", "value": "DEMO-000025" },
+      "birthDate": "1970-01-01",
+      "sex": "unknown",
+      "tags": ["generated-values"],
+      "note": "No person: the generated example of every template"
     }
   ],
   "practitioners": [

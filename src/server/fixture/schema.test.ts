@@ -11,8 +11,9 @@ import { describeFixtureIssues, launchFixtureSchema } from "./schema";
 
 const SCHEMA_FILE = resolve(import.meta.dirname, "../../../fixtures/launch-fixture.schema.json");
 
-// The launch set of the public sandbox CDR: patients 1 to 8 (FerroHEALTH/FerroEHR#7453) and 9 to
-// 24 (FerroHEALTH/FerroEHR#7502), as FerroEHR's deploy/hosted/README.md lists them.
+// The launch set of the public sandbox CDR: patients 1 to 8 (FerroHEALTH/FerroEHR#7453), 9 to
+// 24 (FerroHEALTH/FerroEHR#7502) and 25 (FerroHEALTH/FerroEHR#8892), as FerroEHR's
+// deploy/hosted/README.md lists them.
 const LAUNCH_SET = [
   "c89b7177-a5be-41bd-9d4f-92815ff2b310",
   "b6833da7-6206-498f-a240-bd009ebe7a0a",
@@ -38,6 +39,7 @@ const LAUNCH_SET = [
   "82f031e7-089e-4d12-aecc-24eec0bd66b9",
   "abf59e1d-1a7c-4f8b-baaf-9e578dac6777",
   "5fc5f732-8441-42e4-aaf3-3a4001a6a037",
+  "391cfa59-887c-4b17-9d7c-228bc73dc5cb",
 ];
 
 const minimal = () => ({
@@ -72,7 +74,7 @@ describe("the bundled fixture", () => {
     expect(launchFixtureSchema.safeParse(bundled).success).toBe(true);
   });
 
-  it("names exactly the 24 EHRs of the public sandbox's launch set", () => {
+  it("names exactly the 25 EHRs of the public sandbox's launch set", () => {
     const fixture = launchFixtureSchema.parse(bundled);
     expect(fixture.patients.map((patient) => patient.ehrId)).toEqual(LAUNCH_SET);
   });
@@ -116,6 +118,12 @@ describe("the bundled fixture", () => {
     const fixture = launchFixtureSchema.parse(bundled);
     expect(fixture.patients.find((p) => p.id === "patient-20")?.identifier).toBeUndefined();
     expect(fixture.patients.find((p) => p.id === "patient-24")?.sex).toBe("unknown");
+  });
+
+  it("says that patient 25 is no person but the generated examples (FerroHEALTH/FerroEHR#8892)", () => {
+    const fixture = launchFixtureSchema.parse(bundled);
+    const patient = fixture.patients.find((entry) => entry.id === "patient-25");
+    expect(patient?.note).toBe("No person: the generated example of every template");
   });
 
   it("is the e2e fixture's format too", () => {

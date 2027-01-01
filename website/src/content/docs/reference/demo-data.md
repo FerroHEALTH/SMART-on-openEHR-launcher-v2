@@ -32,11 +32,12 @@ list. The banner labels the names as synthetic display data.
 
 ## The launch set
 
-The public instance offers 24 EHRs at fixed ids in the FerroEHR sandbox
+The public instance offers 25 EHRs at fixed ids in the FerroEHR sandbox
 CDR. They survive its nightly wipe and reseed. Patients 1 to 8 each have
 the directory folder `episodes` holding `episode-1`, so `episodes/episode-1`
 is a valid `episodeId` for them. Patients 9 to 24 are the edge cases an app
-meets.
+meets. Patient 25 is no person: its record holds the generated example of every
+template, so its values do not fit together.
 
 | Patient | `ehr_id` | Status |
 |---|---|---|
@@ -64,6 +65,7 @@ meets.
 | 22 | `82f031e7-089e-4d12-aecc-24eec0bd66b9` | died 2009-03-15; not modifiable |
 | 23 | `abf59e1d-1a7c-4f8b-baaf-9e578dac6777` | died as an infant (born 2025-01-10, died 2025-03-28) |
 | 24 | `5fc5f732-8441-42e4-aaf3-3a4001a6a037` | no recorded sex |
+| 25 | `391cfa59-887c-4b17-9d7c-228bc73dc5cb` | no person: the generated example of every template |
 
 Patients 7 and 8 let you test how your app handles an EHR whose
 `EHR_STATUS` says `is_queryable` or `is_modifiable` is false. The openEHR RM

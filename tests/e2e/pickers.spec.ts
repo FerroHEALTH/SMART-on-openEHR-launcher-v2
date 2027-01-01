@@ -18,7 +18,7 @@ const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 // The pickers live in the launch form; a standalone launch takes several EHRs.
 const PAGE = "/?launchType=standalone";
 const TITLE = "SMART on openEHR launcher";
-// A second launcher on the bundled 24-EHR fixture, so the EHR list fills more than one page.
+// A second launcher on the bundled 25-EHR fixture, so the EHR list fills more than one page.
 const FULL_FIXTURE = `http://localhost:${process.env["LAUNCHER_E2E_FULL_FIXTURE_PORT"] ?? ""}`;
 
 async function expectNoAxeViolations(page: Page) {

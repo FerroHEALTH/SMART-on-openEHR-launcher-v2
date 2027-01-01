@@ -29,7 +29,7 @@ process.env["LAUNCHER_SEAL_KEY_FILE"] = DIRS.sealKeyFile;
 const STUB_CDR_PORT = await e2ePort("LAUNCHER_E2E_STUB_CDR_PORT");
 const STUB_CDR_AUTHORIZATION = basicAuthorization(STUB_CDR_USERNAME, STUB_CDR_PASSWORD);
 const CDR_PASSWORD_FILE = DIRS.cdrPasswordFile;
-// A second launcher on the same build reads the bundled fixture, whose 24 EHRs fill more than one
+// A second launcher on the same build reads the bundled fixture, whose 25 EHRs fill more than one
 // page of the EHR picker.
 const FULL_FIXTURE_PORT = await e2ePort("LAUNCHER_E2E_FULL_FIXTURE_PORT");
 const FULL_FIXTURE_URL = `http://localhost:${FULL_FIXTURE_PORT}`;

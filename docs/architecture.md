@@ -1591,7 +1591,7 @@ and labelled "synthetic display data" in the banner. An EHR without a
 fixture entry shows its `ehr_id` and subject reference and no invented name.
 The banner computes age from `birthDate` with the server clock. Fixture
 values render as text, never HTML. Patients 1 to 8 carry the launcher's own
-invented names; patients 9 to 24 carry the invented names, birth dates, sex
+invented names; patients 9 to 25 carry the invented names, birth dates, sex
 and death dates of FerroEHR's demographic seed (FerroHEALTH/FerroEHR#7502),
 so the picker and the sandbox's `PERSON` agree on the edge case each one
 stands for (E11).
@@ -1683,13 +1683,14 @@ file that fails, or a `synthetic` other than `true`, stops the server.
 | `practitioners[]` | at least one; `id`, `name`, `role` |
 | `episodes[]` | optional labels: `ehrId`, `episodeId`, `label`, optional `period` `{start, end?}`; existence comes from the CDR |
 
-**The launch set** of the public instance is 24 EHRs at fixed `ehr_id`s
-that survive the nightly wipe: patients 1 to 8 (FerroHEALTH/FerroEHR#7453)
-and the edge cases 9 to 24 (FerroHEALTH/FerroEHR#7502). Each has the
+**The launch set** of the public instance is 25 EHRs at fixed `ehr_id`s
+that survive the nightly wipe: patients 1 to 8 (FerroHEALTH/FerroEHR#7453),
+the edge cases 9 to 24 (FerroHEALTH/FerroEHR#7502) and 25, which holds
+generated values only (FerroHEALTH/FerroEHR#8892). Each has the
 directory `record` with the sub-folders `episodes` (holding `episode-1`) and
-`summaries`. Until the sandbox runs a FerroEHR release with #7502, the CDR
-answers 404 for patients 9 to 24, and the picker lists each as "Missing on
-the CDR" (E8), never a shorter list.
+`summaries`. While the sandbox runs a FerroEHR release without one of them, the
+CDR answers 404 for that patient, and the picker lists it as "Missing on the
+CDR" (E8), never a shorter list.
 
 | Patient | `ehr_id` | Status |
 |---|---|---|
@@ -1717,6 +1718,7 @@ the CDR" (E8), never a shorter list.
 | 22 | `82f031e7-089e-4d12-aecc-24eec0bd66b9` | died 2009-03-15; not modifiable |
 | 23 | `abf59e1d-1a7c-4f8b-baaf-9e578dac6777` | infant death (born 2025-01-10, died 2025-03-28) |
 | 24 | `5fc5f732-8441-42e4-aaf3-3a4001a6a037` | no recorded sex |
+| 25 | `391cfa59-887c-4b17-9d7c-228bc73dc5cb` | no person: the generated example of every template |
 
 **The pickers (#26).** The EHR, practitioner and episode pickers read the
 CDR through server functions over a read-only CDR client: `GET` on ITS-REST
