@@ -16,6 +16,10 @@ overrides:
   # css-what 8.1.0; svgo 4 (through astro, the documentation site only) and
   # its css-select 6 still ask for ^7.
   css-what: 8.1.0
+  # GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr: fixed in domutils 4.1.0; svgo 4
+  # (through astro, the documentation site only) brings css-select 6, which
+  # asks for ^3. Remove once svgo takes css-select 7, which asks for ^4.
+  domutils: 4.1.2
   # Compatibility, not an advisory: @astrojs/mdx 8.2.0 needs
   # @astrojs/markdown-satteri ^0.5.0, and @astrojs/starlight 0.43.2 brings
   # ^0.4.3, so the newest Starlight takes the newest mdx whose peers it
