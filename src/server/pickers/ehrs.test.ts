@@ -114,7 +114,7 @@ describe("listEhrs", () => {
 
   it("shows the bundled fixture's EHRs the CDR does not hold yet as missing, never fewer rows", async () => {
     const sandbox = launchFixtureSchema.parse(bundled);
-    // The stub holds six of the 24, as a CDR that runs a FerroEHR release without #7502 would
+    // The stub holds six of the 25, as a CDR that runs a FerroEHR release without #7502 would
     // hold only some of the launch set.
     const held = new Set<string>([
       STUB_EHR.active,
@@ -129,7 +129,7 @@ describe("listEhrs", () => {
       cdr: { ...sandbox.cdr, ehrDiscovery: "fixture" },
     });
     if (!result.ok) throw new Error(result.problem.message);
-    expect(result.ehrs).toHaveLength(24);
+    expect(result.ehrs).toHaveLength(25);
     for (const ehr of result.ehrs) {
       expect(ehr.display).not.toBeNull();
       if (held.has(ehr.ehrId)) {

@@ -100,6 +100,6 @@ describe("getFixture", () => {
     const { getFixture } = await import("./runtime");
     const first = getFixture();
     expect(getFixture()).toBe(first);
-    expect((await first).patients).toHaveLength(24);
+    expect((await first).patients).toHaveLength(25);
   });
 });
