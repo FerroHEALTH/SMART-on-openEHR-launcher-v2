@@ -1,0 +1,1 @@
+- The EHR picker offers patient 25 of the FerroEHR sandbox, "Template Examples (generated values)" (FerroHEALTH/FerroEHR#8892). It is no person: its record holds the generated example of every template. Until the sandbox runs a FerroEHR release that seeds it, the picker shows it as missing on the CDR.
