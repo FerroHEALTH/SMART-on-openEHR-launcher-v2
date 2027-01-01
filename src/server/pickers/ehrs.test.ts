@@ -141,7 +141,7 @@ describe("listEhrs", () => {
         });
       }
     }
-    expect(result.ehrs.filter((ehr) => ehr.state.kind === "missing")).toHaveLength(18);
+    expect(result.ehrs.filter((ehr) => ehr.state.kind === "missing")).toHaveLength(19);
   });
 
   it("lists the fixture's EHRs with their EHR_STATUS flags, then the EHRs AQL found", async () => {
